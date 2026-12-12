@@ -1,7 +1,6 @@
 import { createWebRuntime, type ApplicationRuntime } from './runtime';
-import { getBuildTarget } from '../platform/runtime';
 import { createAndroidLanguage } from '../platform/capacitor/androidLanguage';
-import { preferredLanguage } from '../i18n/preferredLanguage';
+import { browserLanguage } from '../i18n/preferredLanguage';
 import { connectAndroidLanguage } from './androidLanguage';
 
 /** Await the selected store; a native failure must never select an empty web store. */
@@ -17,12 +16,13 @@ export async function createApplicationRuntime(
     } else {
         runtime = await createWebRuntime(storage, backend, locks);
     }
-    const language = getBuildTarget() === 'mobile' && createAndroidLanguage();
-    if (language) {
-        runtime.setSystemLanguage(
-            preferredLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]),
-        );
-        await connectAndroidLanguage(runtime, language, storage);
+    // Let Vite remove the Android bridge and reconciliation code from the web build.
+    if (typeof __HRT_BUILD_TARGET__ !== 'undefined' && __HRT_BUILD_TARGET__ === 'mobile') {
+        const language = createAndroidLanguage();
+        if (language) {
+            runtime.setSystemLanguage(browserLanguage(navigator));
+            await connectAndroidLanguage(runtime, language, storage);
+        }
     }
     return runtime;
 }

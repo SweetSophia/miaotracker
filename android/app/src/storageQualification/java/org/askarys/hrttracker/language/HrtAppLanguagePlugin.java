@@ -23,9 +23,13 @@ public final class HrtAppLanguagePlugin extends Plugin {
     private volatile boolean destroyed;
 
     @Override public void load() {
-        supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-            && !bridge.getConfig().isUsingLegacyBridge() && bridge.getServerUrl() == null
-            && bridge.getAllowedOriginRules().equals(Collections.singleton("https://localhost"));
+        try {
+            supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                && !bridge.getConfig().isUsingLegacyBridge() && bridge.getServerUrl() == null
+                && bridge.getAllowedOriginRules().equals(Collections.singleton("https://localhost"));
+        } catch (RuntimeException unavailable) {
+            supported = false;
+        }
     }
 
     private void runOnBundledHost(PluginCall call, Runnable action) {
@@ -77,11 +81,12 @@ public final class HrtAppLanguagePlugin extends Plugin {
 
     // Signal only. Always re-read through the same origin check, also on
     // resume when the choice changed but the effective locale stayed the same.
-    @Override protected void handleOnConfigurationChanged(Configuration config) {
-        notifyListeners("change", new JSObject());
+    private void signalChange() {
+        if (supported && !destroyed) notifyListeners("change", new JSObject());
     }
 
-    @Override protected void handleOnResume() { notifyListeners("change", new JSObject()); }
+    @Override protected void handleOnConfigurationChanged(Configuration config) { signalChange(); }
+    @Override protected void handleOnResume() { signalChange(); }
     @Override protected void handleOnDestroy() { destroyed = true; }
 
     private static void reject(PluginCall call) {

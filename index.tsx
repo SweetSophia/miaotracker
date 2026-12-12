@@ -9,7 +9,7 @@ import { createApplicationRuntime } from './src/application/bootstrap';
 import { RuntimeProvider } from './src/contexts/RecordsContext';
 import { getBuildTarget } from './src/platform/runtime';
 import { TRANSLATIONS } from './src/i18n/translations';
-import { preferredLanguage } from './src/i18n/preferredLanguage';
+import { browserLanguage } from './src/i18n/preferredLanguage';
 
 if (getBuildTarget() === 'web') watchForAppUpdates();
 if (__HRT_MOBILE_PROBE__) void import('./mobile/probe/entry');
@@ -46,9 +46,7 @@ if (container) {
                 </React.StrictMode>,
             );
         } catch (err) {
-            const language = __HRT_NATIVE_RECORDS__
-                ? preferredLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
-                : 'en';
+            const language = __HRT_NATIVE_RECORDS__ ? browserLanguage(navigator) : 'en';
             const nativeCopy = __HRT_NATIVE_RECORDS__ ? TRANSLATIONS[language] : undefined;
             if (nativeCopy) console.error('Native record initialization failed');
             else console.error('Local record initialization failed:', err);

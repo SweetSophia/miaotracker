@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { connectAndroidLanguage } from '../../src/application/androidLanguage';
 import { createWebRuntime } from '../../src/application/runtime';
-import { ANDROID_LOCALES, preferredLanguage } from '../../src/i18n/preferredLanguage';
+import { ANDROID_LOCALES, browserLanguage, preferredLanguage } from '../../src/i18n/preferredLanguage';
 import { LANG_CODES } from '../../src/i18n/languages';
 import { planCompleteBackup } from '../../src/records';
 import { MemoryStorage as MapStorage } from '../memoryStorage';
@@ -37,6 +37,12 @@ it.each([
     ['UK-ua', 'uk'],
 ])('resolves %s in phone preference order to %s', (tags, expected) => {
     expect(preferredLanguage(tags.split(','))).toBe(expected);
+});
+
+it('falls back to a single browser language or English when the locale list is unavailable', () => {
+    expect(browserLanguage({ languages: ['ja'], language: 'de' })).toBe('ja');
+    expect(browserLanguage({ languages: [], language: 'de' })).toBe('de');
+    expect(browserLanguage({})).toBe('en');
 });
 
 it('advertises exactly the ten round-trippable app languages to Android', () => {
@@ -193,6 +199,50 @@ it('respects a new choice after a failed first read instead of importing an olde
     await runtime.setPreference('hrt-lang', 'ko');
     await vi.waitFor(() => expect(device.state.appLocales).toBe('ko'));
     expect(storage.getItem('hrt-lang')).toBe('ko');
+});
+
+it.each(['on first launch', 'after sync'])('keeps a return to system across a failed write %s', async phase => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('');
+    if (phase === 'on first launch') device.port.read.mockRejectedValueOnce(new Error('Unavailable'));
+    await connectAndroidLanguage(runtime, device.port, storage);
+
+    device.state.appLocales = 'de';
+    device.port.write.mockRejectedValueOnce(new Error('Unavailable'));
+    await runtime.setPreference('hrt-lang', 'ko');
+    await vi.waitFor(() => expect(device.port.write).toHaveBeenCalledWith('ko'));
+    await runtime.setPreference('hrt-lang', undefined);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe(''));
+    expect(storage.getItem('hrt-lang')).toBeNull();
+
+    // Once synced, a later change in Android Settings must still win.
+    device.state.appLocales = 'ja';
+    device.refresh();
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
+});
+
+it('keeps the in-memory checkpoint and identifies a failed device save', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'ko');
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('ko');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        await connectAndroidLanguage(runtime, device.port, {
+            getItem: () => null,
+            setItem() {
+                throw new Error('Storage full');
+            },
+        });
+        expect(warn).toHaveBeenCalledWith('Unable to save the Android language checkpoint');
+        device.state.appLocales = '';
+        device.refresh();
+        await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBeNull());
+        expect(device.port.write).not.toHaveBeenCalled();
+    } finally {
+        warn.mockRestore();
+    }
 });
 
 it('keeps the language picker available when the device checkpoint cannot be read', async () => {

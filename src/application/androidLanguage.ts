@@ -27,8 +27,8 @@ export async function connectAndroidLanguage(
     device: Pick<Storage, 'getItem' | 'setItem'>,
 ) {
     const saved = () => runtime.getState().preferences['hrt-lang'];
-    const initial = saved();
-    let observed = initial;
+    let observed = saved();
+    let pendingEdit = false;
     let last: string | null = null;
     try {
         const checkpoint = device.getItem(LAST_SYNC);
@@ -46,10 +46,10 @@ export async function connectAndroidLanguage(
 
         const local = isLangCode(before) ? before : 'system';
         const android = matchLanguage(appLocales.split(',')) ?? 'system';
-        // Migrate a legacy choice only if Android has no override. A confirmed
-        // in-app edit (including a restore during a service outage) wins even
-        // if we haven't established the first checkpoint yet.
-        const push = last === null ? before !== initial || android === 'system' : local !== last;
+        // A confirmed edit wins until synced, even if a failed write was
+        // followed by a switch back to the original choice. On first launch
+        // migrate a legacy choice only if Android has no override.
+        const push = pendingEdit || (last === null ? android === 'system' : local !== last);
         if (local !== android) {
             if (push) {
                 await languageCall(port.write(local === 'system' ? '' : ANDROID_LOCALES[local]));
@@ -57,7 +57,7 @@ export async function connectAndroidLanguage(
                 const receipt = await runtime.controller.dispatch(context =>
                     planRecordOperation(context, storage => {
                         // A newer manual selection may already be queued.
-                        if (storage.getItem('hrt-lang') !== (before ?? null)) return false;
+                        if (pendingEdit || storage.getItem('hrt-lang') !== (before ?? null)) return false;
                         if (android === 'system') storage.removeItem('hrt-lang');
                         else storage.setItem('hrt-lang', android);
                         return true;
@@ -67,9 +67,16 @@ export async function connectAndroidLanguage(
             }
         }
         const agreed = push ? local : android;
+        // The subscription also observes our own pull. Clear it only if
+        // another selection hasn't overtaken this operation.
+        if ((saved() ?? 'system') === agreed) pendingEdit = false;
         if (last !== agreed) {
             last = agreed;
-            device.setItem(LAST_SYNC, agreed);
+            try {
+                device.setItem(LAST_SYNC, agreed);
+            } catch {
+                console.warn('Unable to save the Android language checkpoint');
+            }
         }
     }
 
@@ -94,6 +101,7 @@ export async function connectAndroidLanguage(
     runtime.subscribe(() => {
         if (observed === saved()) return;
         observed = saved();
+        pendingEdit = true;
         refresh();
     });
     port.listen(refresh);

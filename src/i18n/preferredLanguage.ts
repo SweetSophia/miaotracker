@@ -31,3 +31,8 @@ export function matchLanguage(tags: readonly string[]): Lang | undefined {
 }
 
 export const preferredLanguage = (tags: readonly string[]): Lang => matchLanguage(tags) ?? 'en';
+
+/** Used before the Android locale service is available, including startup errors. */
+export function browserLanguage({ languages, language }: Partial<Pick<Navigator, 'languages' | 'language'>>): Lang {
+    return preferredLanguage(languages?.length ? languages : [language ?? '']);
+}
