@@ -2033,6 +2033,39 @@ describe('complete backup bundle data layer', () => {
 });
 
 describe('lab panel interchange', () => {
+    it.each([
+        [undefined, 'pmol/l'],
+        ['pg/mL', 'pg/ml'],
+    ] as const)('merges an inactive legacy lab with unit %s back alongside a missing reading', (unit, expected) => {
+        const storage = new MemoryStorage();
+        const labs = key('transmasc', 'lab-results');
+        const older = lab('older', { unit });
+        const missing = lab('shbg', { analyte: 'SHBG', unit: 'nmol/l', drawId: 'panel' });
+        storage.setItem(labs, JSON.stringify([older, missing]));
+        const bundle = build(storage);
+        storage.setItem(labs, JSON.stringify([older]));
+
+        const preview = inspectCompleteBackupBundle(bundle, context(storage));
+        expect(preview.blocked).not.toContain('transmasc.labResults');
+        expect(preview.stats.added).toBe(1);
+        expect(preview.stats.skipped).toBe(1);
+        const result = mergeCompleteBackupBundleToStorage(bundle, context(storage));
+        expect(result.blocked).not.toContain('transmasc.labResults');
+        expect(activeFrom(storage, 'transmasc').labResults).toEqual([{ ...older, unit: expected }, missing]);
+    });
+
+    it('still blocks a different value at the same edit time as an inactive unitless lab', () => {
+        const storage = new MemoryStorage();
+        const labs = key('transmasc', 'lab-results');
+        storage.setItem(labs, JSON.stringify([lab('older', { unit: undefined })]));
+        const bundle = build(storage);
+        bundle.modes.transmasc.labResults![0].concValue = 121;
+        const before = storage.getItem(labs);
+        const result = mergeCompleteBackupBundleToStorage(bundle, context(storage));
+        expect(result.blocked).toContain('transmasc.labResults');
+        expect(storage.getItem(labs)).toBe(before);
+    });
+
     it('preserves a unitless legacy lab from the inactive mode while flagging malformed tagged rows', () => {
         const storage = new MemoryStorage();
         const older = lab('older', { unit: undefined });

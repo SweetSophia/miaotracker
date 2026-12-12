@@ -477,6 +477,7 @@ export function mergeImportedDataToStorage(
     let incomingLabs: LabResult[] = [];
     let incomingTemplates: DoseTemplate[] = [];
     let mergedOther = 0;
+    let hasOtherRecords = false;
 
     const hasModes = parsed?.modes != null && typeof parsed.modes === 'object';
     if (hasModes) {
@@ -502,6 +503,7 @@ export function mergeImportedDataToStorage(
                 const lsIds = new Set(existingLs.map(l => l.id));
                 const tmpIds = new Set(existingTmps.map(tm => tm.id));
                 const acceptedEvs = safeImportedEvents(evs, existingEvs);
+                hasOtherRecords = acceptedEvs.length > 0 || ls.length > 0 || tmps.length > 0;
                 const newEvs = acceptedEvs.filter(e => !evIds.has(e.id));
                 const newLs = ls.filter(l => !lsIds.has(l.id));
                 const newTmps = tmps.filter(tm => !tmpIds.has(tm.id));
@@ -559,6 +561,18 @@ export function mergeImportedDataToStorage(
         if (Array.isArray(parsed.doseTemplates)) incomingTemplates = sanitizeImportedTemplates(parsed.doseTemplates);
     }
 
+    // Validate before splitting flat files by mode. A repeat import can contain
+    // valid records even when every ID is already present in the other mode.
+    if (
+        !hasOtherRecords &&
+        !incomingEvents.length &&
+        !incomingWeight &&
+        incomingBirthYear === undefined &&
+        !incomingLabs.length &&
+        !incomingTemplates.length
+    )
+        throw new Error('No valid entries');
+
     // v1 flat-format safety (merge): siphon wrong-mode events *and labs* into
     // the other mode's store so a transfem backup merged from transmasc mode
     // doesn't contaminate the transmasc record.
@@ -588,16 +602,6 @@ export function mergeImportedDataToStorage(
             incomingLabs = keepLs;
         }
     }
-
-    if (
-        !mergedOther &&
-        !incomingEvents.length &&
-        !incomingWeight &&
-        incomingBirthYear === undefined &&
-        !incomingLabs.length &&
-        !incomingTemplates.length
-    )
-        throw new Error('No valid entries');
 
     const result: MergeImportedDataResult = {
         events: [],

@@ -168,6 +168,48 @@ describe('production import reconciliation', () => {
         });
     }
 
+    it.each([
+        ['flat tagged lab', { mode: 'transmasc', labResults: [lab('e2', { analyte: 'E2' })] }],
+        ['flat dose', { events: [tEvent('dose')] }],
+        [
+            'mode-specific panel',
+            {
+                modes: {
+                    transmasc: { labResults: [], panelResults: [lab('shbg', { analyte: 'SHBG', unit: 'nmol/l' })] },
+                },
+            },
+        ],
+    ] as const)('reports zero additions on a repeated other-mode merge of a %s', (_, payload) => {
+        const storage = new MemoryStorage();
+        const target = context(storage, 'transfem');
+        const first = mergeImportedDataToStorage(payload, target, { now: NOW });
+        expect(first.mergedCount).toBe(1);
+        expect(first.labResults).toEqual([]);
+        expect(first.events).toEqual([]);
+        const before = storage.snapshot();
+        const repeated = mergeImportedDataToStorage(payload, target, { now: NOW + 1 });
+        expect(repeated.mergedCount).toBe(0);
+        expect(storage.snapshot()).toBe(before);
+    });
+
+    it('rejects a merge with no valid other-mode labs and leaves storage untouched', () => {
+        const storage = new MemoryStorage();
+        const payload = { mode: 'transmasc', labResults: [lab('bad', { timeH: 'invalid', analyte: 'E2' })] };
+        expect(() => mergeImportedDataToStorage(payload, context(storage, 'transfem'))).toThrow('No valid entries');
+        expect(storage.map.size).toBe(0);
+    });
+
+    it('accepts other-mode templates without counting them as new doses or labs', () => {
+        const storage = new MemoryStorage();
+        const target = context(storage, 'transfem');
+        const payload = { modes: { transmasc: { doseTemplates: [template('t', { ester: Ester.TE })] } } };
+        expect(mergeImportedDataToStorage(payload, target).mergedCount).toBe(0);
+        expect(ids(JSON.parse(storage.getItem(key('transmasc', 'dose-templates'))!))).toEqual(['t']);
+        const before = storage.snapshot();
+        expect(mergeImportedDataToStorage(payload, target).mergedCount).toBe(0);
+        expect(storage.snapshot()).toBe(before);
+    });
+
     it('still routes a flat panel when the file contains a null modes block', () => {
         const storage = new MemoryStorage();
         const result = processImportedDataToStorage(

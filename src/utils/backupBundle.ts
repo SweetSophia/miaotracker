@@ -1005,6 +1005,16 @@ const readBoundedStampString = (
     return stamp;
 };
 
+/** Compare inactive labs in the same units we export, without masking invalid rows. */
+const readStoredCategory = (storage: StorageLike, key: string, category: ArrayCategory): unknown => {
+    const raw = loadJSONFromStorage<unknown>(storage, key, []);
+    if (category !== 'labResults' || !Array.isArray(raw)) return raw;
+    return raw.map(item => {
+        const identity = storedLabIdentity(item);
+        return identity && item.unit !== identity.unit ? { ...item, unit: identity.unit } : item;
+    });
+};
+
 /**
  * A mode the app is not showing, read the way the app would load it: supplies
  * saved before packs existed are upgraded, and cyproterone's old standalone
@@ -1017,15 +1027,10 @@ const readInactiveCategory = (storage: StorageLike, owner: string, mode: ModeKey
         const cpa = legacyCpaItem(storage.getItem(nsFor(owner, 'cpa-plan')));
         if (cpa) return [cpa];
     }
-    const raw = loadJSONFromStorage<unknown>(storage, key, []);
+    const raw = readStoredCategory(storage, key, category);
     if (!Array.isArray(raw)) return raw;
     // Anything the loader can't read is kept as it is, so the export report
     // still counts it as left out.
-    if (category === 'labResults')
-        return raw.map(item => {
-            const identity = storedLabIdentity(item);
-            return identity && item.unit !== identity.unit ? { ...item, unit: identity.unit } : item;
-        });
     if (category === 'supplies') return raw.map(item => normalizeSupply(item) ?? item);
     if (category === 'plan') return raw.map(item => normalizePlanItem(item) ?? item);
     return raw;
@@ -1433,10 +1438,10 @@ const countTombstones = (t: Tombstones): number =>
 
 const localArrayFor = (context: CompleteBackupContext, mode: ModeKey, category: ArrayCategory): unknown[] => {
     if (mode === context.mode) return context.active[category];
-    const raw = loadJSONFromStorage<unknown>(
+    const raw = readStoredCategory(
         context.storage,
         modeKeyFor(context.owner, mode, CATEGORY_SUFFIX[category]),
-        [],
+        category,
     );
     return Array.isArray(raw) ? raw : [];
 };
