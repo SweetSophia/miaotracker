@@ -12,11 +12,32 @@ English · [简体中文](./README.zh-CN.md)
 
 ## Android features
 
-### Redesigned interface
+### Doses, reminders, and planning
 
-- **Atmospheric Glass.** Frosted cards and soft background lighting adapt to light and dark mode. The app has a new purple cat icon.
-- **Appearance controls.** Preview Light, Dark, System, and Black & white in **Settings → Appearance**. Choose Terracotta, Plum, or Teal, and turn on **Reduce transparency** for solid cards. Complete backups include your saved palette.
-- **Quick logging and easier browsing.** Tap **+** in the bottom bar or **Quick log dose** in the landscape sidebar to log a dose and return to the same screen. In **History**, filter records by administration route. In **Supplies**, see how much stock remains on each progress bar.
+- **Intervals and dose times.** Set a custom interval in **Medication plan**. For timed reminders, turn on **Set dose times** and choose a local time for each dose. Both tracking modes support plans for nasal medication, subcutaneous injections, and pellets.
+- **Today's schedule.** **Overview** lists each scheduled dose with its planned time. Log or skip each dose separately and undo a skip if needed. A new plan can start today. Changes to an existing timed schedule start tomorrow.
+- **Calendar export.** In **Medication plan**, tap **Remind me in my calendar** to create an `.ics` file offline and save it using Android's file picker. Event titles include medication names and doses or patch release rates. Open the file in your calendar app to import the events. After a schedule change, export and import an updated file, then remove any old reminders that remain in your calendar.
+- **Offline dose reminders.** Turn on **Dose reminders** in **Settings → General** and allow notifications. The app schedules reminders for your active tracker mode. Notifications use generic text to keep medication names and doses private. Tap a reminder to review the matching dose before logging it. Android may deliver reminders late when precise timing is unavailable. Tap **Allow precise timing** when shown to open Android's alarm permission settings.
+- **Edit a dose from Overview.** Tap **Edit** next to the logging button to record the dose or patch release rate you used for that entry.
+- **Patch changes.** Enable **Replace previous patch** to log the removal of the old patch and the application of the new one together. When the entries share a time, History shows the old patch's removal first.
+- **Charts and forecasts.** Compare estimated hormone levels with lab results or try a what-if plan. If calibration uses your lab results to estimate estradiol clearance, the dashed forecast in **Overview** uses that estimate for upcoming doses.
+
+### Add past doses
+
+1. Open **Add past doses** from History or Quick Log. Enter the medication, date range, interval, and dose times for each period. If you switched from gel to patches, for example, enter two periods.
+2. Review overlaps with existing records, skip individual entries, and add patch removal times if you know them.
+3. Save the batch. If you spot a mistake, you can undo the whole batch in the wizard.
+
+History and exports label reconstructed doses. These entries can inform hormone estimates. To mark a scheduled dose as taken and clear its reminder, use regular dose logging.
+
+For an offline walkthrough with screenshots in all ten app languages, open **Settings → Help → Add past doses**.
+
+### Records and exports
+
+- **On-device records.** Log doses and lab results in feminizing and masculinizing modes. Records are encrypted at rest in a local SQLCipher database with a key protected by Android Keystore.
+- **Decimal entry.** Enter a dose or lab result as `1,5` or `1.5`. Both save the same value. Ambiguous entries such as `1,234` in English show a format hint.
+- **Complete backups.** Use Android's file picker to save records from both modes, plans, supplies, calibration, and portable settings as readable JSON or a password-protected backup. Choose to merge or replace when restoring. Losing the password makes the protected backup unrecoverable. You can also import compatible backups from the web tracker and earlier Android previews.
+- **Custom PDF exports.** Choose a date range, medications, and lab measurements. Add optional graphs for measured results and estimated levels. Review your selections and record counts before saving. The app generates the PDF offline in your app language.
 
 ### Home-screen widgets
 
@@ -25,34 +46,24 @@ English · [简体中文](./README.zh-CN.md)
 - **Estimates and lab results.** Select an estimated estradiol, testosterone, or cyproterone acetate level where available, or display your latest estradiol or testosterone lab result. Resize an estimate tile vertically to see up to 24 hours of history when chart data is available.
 - **Widget styles and layout.** Dose widgets have four background choices. Hormone widgets offer those same backgrounds and **App default**. Long medication names in dose widgets stay on one line and end in an ellipsis when they run out of room, leaving space for the action buttons. See **Settings → Help → Widgets** for dose widget setup.
 
-### Doses, reminders, and planning
+### Interface and appearance
 
-- **Dose times.** In **Medication plan**, turn on **Set dose times** to set a local time for each dose. **Overview** shows each of today's scheduled doses on its own row with the planned time. You can log or skip each dose separately and undo a skip. A new plan can start today. Changes to an existing timed schedule start tomorrow.
-- **Calendar export.** In **Medication plan**, tap **Remind me in my calendar** to create an `.ics` file offline and save it using Android's file picker. Event titles include medication names and doses or patch release rates. Open the file in your calendar app to import the events. After a schedule change, export and import an updated file, then remove any old reminders that remain in your calendar.
-- **Offline dose reminders.** Turn on **Dose reminders** in **Settings → General** and allow notifications. The app schedules reminders for your active tracker mode. Notifications use generic text to keep medication names and doses private. Tap a reminder to review the matching dose before logging it. Android may deliver reminders late when precise timing is unavailable. Tap **Allow precise timing** when shown to open Android's alarm permission settings.
-- **Edit a dose from Overview.** Tap **Edit** next to the logging button to record the dose or patch release rate you used for that entry.
-- **Patch changes.** Enable **Replace previous patch** to log the removal of the old patch and the application of the new one together. When the entries share a time, History shows the old patch's removal first.
-- **Charts and planning.** View estimated hormone levels over time, compare them with lab results, and use medication plans, supplies, and what-if forecasts.
-
-### Records and exports
-
-- **Add past doses.** Rebuild earlier treatment periods by entering the medication, date range, frequency, and dose times. Review overlaps and patch removals before saving. Reconstructed entries are labelled in History and can inform the model. An illustrated guide is available offline under **Settings → Help**.
-- **On-device records.** Log doses and lab results in feminizing and masculinizing modes. Records are encrypted at rest in a local SQLCipher database with a key protected by Android Keystore.
-- **Decimal entry.** Enter a dose or lab result as `1,5` or `1.5`. Both save the same value. Ambiguous entries such as `1,234` in English show a format hint.
-- **Complete backups.** Use Android's file picker to save records from both modes, plans, supplies, calibration, and portable settings as readable JSON or a password-protected backup. Choose to merge or replace when restoring. Losing the password makes the protected backup unrecoverable. You can also import compatible backups from the web tracker and earlier Android previews.
-- **Custom PDF exports.** Choose a date range, medications, and lab measurements. Add optional graphs for measured results and estimated levels. Review your selections and record counts before saving. The app generates the PDF offline in your app language.
+- **Atmospheric Glass.** Frosted cards and soft background lighting adapt to light and dark mode.
+- **Appearance controls.** Preview Light, Dark, System, and Black & white in **Settings → Appearance**. Choose Terracotta, Plum, or Teal, and turn on **Reduce transparency** for solid cards. Complete backups include your saved palette.
+- **Quick logging and easier browsing.** Tap **+** in the bottom bar or **Quick log dose** in the landscape sidebar to log a dose and return to the same screen. In **History**, filter records by administration route. In **Supplies**, see how much stock remains on each progress bar.
 
 ### Using the app
 
-- **Phone controls and ten languages.** On a narrow phone with text enlarged, History and Labs headings and the bottom tab labels wrap when needed. Logging buttons have 48 dp touch targets on touch screens. The app also supports Android Back. The interface offers Simplified Chinese, Traditional Chinese, Cantonese, English, German, Japanese, Korean, Turkish, Russian, and Ukrainian.
+- **Phone controls and ten languages.** On a narrow phone with text enlarged, date fields show the full year, and History and Labs headings and the bottom tab labels wrap when needed. Logging buttons have 48 dp touch targets on touch screens. The app also supports Android Back. The interface offers Simplified Chinese, Traditional Chinese, Cantonese, English, German, Japanese, Korean, Turkish, Russian, and Ukrainian.
 - **Launcher shortcut.** After initial setup, long-press the app icon and choose **Add dose**. The shortcut uses your app language and opens the dose form. Tap **Save** to record the dose.
-- **Optional update checks.** Check for new Android releases in **Settings → About**. Automatic checks are off by default and use public release information from GitHub. Tap **Download** and choose where to save the APK. Once it’s saved, Android opens its installer so you can confirm the update.
+- **Check for updates.** Check manually in **Settings → About**. Automatic checks are off by default and use public release information from GitHub.
+- **Install updates.** Starting with 2.3.0, tap **Download** and choose where to save the APK. Android opens its installer for you to confirm the update. The first time, Android may ask you to allow installs from MiaoTracker. You can also open the saved APK later.
 
 ## Download for Android
 
 [Download the signed Android APK (MiaoTracker 2.3.0)](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.3.0/hrt-tracker-2.3.0.apk) · [Release notes](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.3.0)
 
-The app runs on Android 7.0 or newer. The shortcut requires Android 7.1 or newer and a compatible launcher. To update an earlier signed release or the private **HRT Tracker** beta, open the APK and choose **Update**. MiaoTracker uses the same Android package ID, `org.askarys.hrttracker`. An iPhone version is planned.
+The app runs on Android 7.0 or newer. The shortcut requires Android 7.1 or newer and a compatible launcher. To update an earlier signed release or the private **HRT Tracker** beta, open the APK and choose **Update** to keep your records. If your installed version predates 2.3.0, open the downloaded APK manually this time. MiaoTracker’s package name (`org.askarys.hrttracker`) and signing key have passed Android developer verification. An iPhone version is planned.
 
 ## Build and contribute
 
