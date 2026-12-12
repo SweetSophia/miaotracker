@@ -1,5 +1,5 @@
 import type { LabResult, SimulationResult } from '../domain/types';
-import { isT_LabUnit } from '../domain/labs';
+import { labMarker } from '../domain/labMarkers';
 import {
     interpolateConcentration_CPA,
     interpolateConcentration_E2,
@@ -50,7 +50,7 @@ export function hormoneWidgetLab(
         const time = Math.round(result.timeH * 3_600_000);
         if (!Number.isSafeInteger(time) || time <= 0 || time > now) continue;
         if (!Number.isFinite(result.concValue) || result.concValue < 0) continue;
-        if (isT_LabUnit(result.unit) !== (analyte === 'testosterone')) continue;
+        if (labMarker(result) !== (analyte === 'testosterone' ? 'T' : 'E2')) continue;
         if (!latest || result.timeH > latest.timeH) latest = result;
     }
     if (!latest) return undefined;

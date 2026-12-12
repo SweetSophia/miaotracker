@@ -1,6 +1,8 @@
 import { Route } from '../domain/types';
 import { cleanDoseMG } from './cleanDose';
 
+export const MAX_IMPORT_ENTRIES = 20000;
+
 export const isObject = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value);
 

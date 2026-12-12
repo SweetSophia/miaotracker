@@ -1,3 +1,4 @@
+import { joinLabResults } from './labPanelBackup';
 import { decryptCloudPayload, isCloudEncrypted, deriveCloudKey, encryptCloudPayload } from '../../logic';
 
 /**
@@ -166,9 +167,10 @@ export function normalizeBackupPayload(parsed: any, preferredMode: 'transfem' | 
         const preferredBlock = modesBlock[preferredMode];
 
         if (preferredBlock && typeof preferredBlock === 'object') {
+            const labs = joinLabResults(preferredBlock);
             return {
                 events: Array.isArray(preferredBlock.events) ? preferredBlock.events : [],
-                labResults: Array.isArray(preferredBlock.labResults) ? preferredBlock.labResults : [],
+                labResults: Array.isArray(labs) ? labs : [],
                 doseTemplates: Array.isArray(preferredBlock.doseTemplates) ? preferredBlock.doseTemplates : [],
                 weight: typeof parsed.weight === 'number' ? parsed.weight : undefined,
             };
@@ -181,7 +183,8 @@ export function normalizeBackupPayload(parsed: any, preferredMode: 'transfem' | 
             const block = modesBlock[mode];
             if (!block || typeof block !== 'object') continue;
             if (Array.isArray(block.events)) events.push(...block.events);
-            if (Array.isArray(block.labResults)) labResults.push(...block.labResults);
+            const labs = joinLabResults(block);
+            if (Array.isArray(labs)) labResults.push(...labs);
             if (Array.isArray(block.doseTemplates)) doseTemplates.push(...block.doseTemplates);
         }
         return {
@@ -192,9 +195,10 @@ export function normalizeBackupPayload(parsed: any, preferredMode: 'transfem' | 
         };
     }
 
+    const labs = joinLabResults(parsed);
     return {
         events: Array.isArray(parsed.events) ? parsed.events : [],
-        labResults: Array.isArray(parsed.labResults) ? parsed.labResults : [],
+        labResults: Array.isArray(labs) ? labs : [],
         doseTemplates: Array.isArray(parsed.doseTemplates) ? parsed.doseTemplates : [],
         weight: typeof parsed.weight === 'number' ? parsed.weight : undefined,
     };

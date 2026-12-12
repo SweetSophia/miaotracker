@@ -1,6 +1,7 @@
+import { LAB_MARKERS, isModelMarker } from '../domain/labMarkers';
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { HRTMode } from '../../logic';
-import { hormoneLabel, labHormone, medicationLabel, reportModeLabel } from '../reports/labels';
+import { measurementLabel, labHormone, medicationLabel, reportModeLabel } from '../reports/labels';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useHRTMode } from '../contexts/HRTModeContext';
@@ -14,7 +15,7 @@ import {
     prepareReport,
     reportMedicationKey,
 } from '../reports/prepareReport';
-import type { ReportEstimateSource, ReportHormone, ReportRecords, ReportSelection } from '../reports/types';
+import type { ReportEstimateSource, ReportRecords, ReportSelection } from '../reports/types';
 import { DocumentTooLargeError } from '../platform/contracts/files';
 import { createDayLabelFormatter, LOCALE_MAP } from '../utils/helpers';
 import { fill } from '../utils/regimenText';
@@ -30,7 +31,6 @@ export interface ReportOptionsProps extends ReportRecords {
     onSelectionChange: (fields: Partial<ReportSelection>) => void;
 }
 
-const hormones: readonly ReportHormone[] = ['E2', 'T'];
 const rangeKeys = { '30': 'report.last30', '90': 'report.last90', all: 'report.all_time', custom: 'report.custom' };
 const estimateHints = {
     pending: 'model.loading',
@@ -54,7 +54,7 @@ function Choice({
     describedBy?: string;
 }) {
     return (
-        <label className="flex min-h-12 items-center gap-3 text-sm text-[var(--text)]">
+        <label className="flex min-h-12 items-center gap-3 text-sm text-[var(--text)] [overflow-wrap:anywhere]">
             <input
                 type="checkbox"
                 checked={checked}
@@ -100,6 +100,8 @@ export default function ReportOptions({
         selection.bothModes ||
         selection.medications !== null ||
         selection.hormones.length !== 2 ||
+        !selection.hormones.includes('E2') ||
+        !selection.hormones.includes('T') ||
         selection.measuredGraph ||
         selection.estimatedGraph;
     useLauncherShortcutBlocker(saving || (customSelection && !saveNotice));
@@ -128,6 +130,10 @@ export default function ReportOptions({
         }
     }, [events, labResults, mode, selection.bothModes, readOtherMode]);
 
+    const hormones = useMemo(() => {
+        const present = new Set(records.labResults.map(labHormone));
+        return LAB_MARKERS.filter(marker => isModelMarker(marker) || present.has(marker));
+    }, [records]);
     const medications = useMemo(() => {
         const items = new Map<string, string>();
         for (const event of records.events) {
@@ -221,9 +227,10 @@ export default function ReportOptions({
     const shownHormones = new Set(report.labResults.map(labHormone));
     const graphNames = report.charts.map(chart => {
         const kind = t(chart.kind === 'measured' ? 'report.measured' : 'report.estimated');
-        const hormone = hormoneLabel(chart.hormone, t);
+        const hormone = measurementLabel(chart.hormone, t);
+        const unit = isModelMarker(chart.hormone) ? '' : ' ' + chart.unit;
         const mode = selection.bothModes ? ' · ' + reportModeLabel(chart.mode, t) : '';
-        return `${kind} (${hormone}${mode})`;
+        return `${kind} (${hormone}${unit}${mode})`;
     });
 
     return (
@@ -265,7 +272,7 @@ export default function ReportOptions({
                 {hormones.map(hormone => (
                     <Choice
                         key={hormone}
-                        label={hormoneLabel(hormone, t)}
+                        label={measurementLabel(hormone, t)}
                         checked={selection.hormones.includes(hormone)}
                         onChange={() =>
                             change({
@@ -327,7 +334,7 @@ export default function ReportOptions({
                         </p>
                         <p className="text-sm">
                             {t('report.hormones')} ·{' '}
-                            {list.format([...shownHormones].map(hormone => hormoneLabel(hormone, t))) ||
+                            {list.format([...shownHormones].map(hormone => measurementLabel(hormone, t))) ||
                                 t('report.none')}
                         </p>
                         {graphNames.length > 0 && (

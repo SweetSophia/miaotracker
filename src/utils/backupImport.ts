@@ -10,13 +10,14 @@
  * No transaction is claimed: writes still happen one key at a time, exactly as
  * before. This module changes where the logic lives, not what it does.
  */
+import { joinLabResults } from './labPanelBackup';
+import { labMarker } from '../domain/labMarkers';
 import {
     BODY_WEIGHT_KG_MAX,
     BODY_WEIGHT_KG_MIN,
     DoseEvent,
     LabResult,
     PKCustomParams,
-    isT_LabUnit,
     isPlausibleBirthYear,
     isTestosteroneEster,
     sanitizePKParams,
@@ -33,7 +34,7 @@ import {
     sanitizeImportedTemplates,
     writeTombstonesToStorage,
 } from './backupState';
-import { conflictingPatchRemovals } from './backupRecords';
+import { conflictingPatchRemovals, isObject } from './backupRecords';
 import { MODE_KEYS, ModeKey, RecordKind } from './syncMerge';
 
 export interface ImportActiveRecords {
@@ -83,6 +84,26 @@ function assertUniqueImportIds(records: unknown) {
         seen.add(record.id);
     }
 }
+
+function unpackPanels(payload: unknown) {
+    if (!isObject(payload)) return payload;
+    if (!isObject(payload.modes)) {
+        return payload.panelResults === undefined ? payload : { ...payload, labResults: joinLabResults(payload) };
+    }
+    const modes = { ...payload.modes };
+    for (const mode of MODE_KEYS) {
+        const block = modes[mode];
+        if (isObject(block) && block.panelResults !== undefined) {
+            modes[mode] = { ...block, labResults: joinLabResults(block) };
+        }
+    }
+    return { ...payload, modes };
+}
+
+// Flat historical files route E2 and T by unit. Tagged readings belong
+// together in the destination mode, even when their units overlap.
+const labBelongs = (lab: LabResult, mode: ModeKey) =>
+    lab.analyte !== undefined || labMarker(lab) === (mode === 'transmasc' ? 'T' : 'E2');
 
 function validateLegacyImport(input: unknown) {
     if (Array.isArray(input)) {
@@ -219,6 +240,7 @@ export function processImportedDataToStorage(
     context: ImportStorageContext,
     { check = false, now }: { check?: boolean; now?: number } = {},
 ): ProcessImportedDataResult {
+    parsed = unpackPanels(parsed);
     validateLegacyImport(parsed);
     const { storage, owner, mode, active } = context;
     // Only the injected clock is fixed; otherwise each write is stamped when
@@ -370,10 +392,9 @@ export function processImportedDataToStorage(
             // A flat file with only other-mode events leaves this mode's events alone.
             if (!keepEvs.length) replaced.events = false;
         }
-        const labBelongs = (l: LabResult) => (mode === 'transmasc' ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit));
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of newLabs) (labBelongs(l) ? keepLs : otherLs).push(l);
+        for (const l of newLabs) (labBelongs(l, mode) ? keepLs : otherLs).push(l);
         if (otherLs.length) {
             otherModeWrites.push(() => {
                 const existing = readRecords<LabResult>(storage, owner, otherMode, 'lab-results');
@@ -452,6 +473,7 @@ export function mergeImportedDataToStorage(
     context: ImportStorageContext,
     { now }: { now?: number } = {},
 ): MergeImportedDataResult {
+    parsed = unpackPanels(parsed);
     validateLegacyImport(parsed);
     const { storage, owner, mode, active } = context;
     const clock = () => now ?? Date.now();
@@ -556,10 +578,9 @@ export function mergeImportedDataToStorage(
             mergedOther += appendOtherModeRecords(storage, owner, otherMode, 'events', 'events', otherEvs, clock());
             incomingEvents = keepEvs;
         }
-        const labBelongs = (l: LabResult) => (mode === 'transmasc' ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit));
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of incomingLabs) (labBelongs(l) ? keepLs : otherLs).push(l);
+        for (const l of incomingLabs) (labBelongs(l, mode) ? keepLs : otherLs).push(l);
         if (otherLs.length) {
             mergedOther += appendOtherModeRecords(
                 storage,

@@ -9,7 +9,8 @@
  * Pure and free of the PDF library, so a screen can import it without pulling
  * the renderer in.
  */
-import { ExtraKey, Route, isT_LabUnit, type DoseEvent, type HRTMode, type LabResult } from '../../logic';
+import { labMarker, type LabMarker } from '../domain/labMarkers';
+import { ExtraKey, Route, type DoseEvent, type HRTMode, type LabResult } from '../../logic';
 import type { Lang } from '../i18n/languages';
 import { LOCALE_MAP } from '../utils/helpers';
 import { clinicalUnit } from '../utils/clinicalUnit';
@@ -166,8 +167,7 @@ export const doseLabel = (event: DoseEvent, lang: Lang, t: T): string => {
     return formatDoseNumber(lang, event.doseMG) + ' mg';
 };
 
-/** The hormone a lab result measured, from the unit it was reported in. */
-export const labHormone = (lab: LabResult): 'E2' | 'T' => (isT_LabUnit(lab.unit) ? 'T' : 'E2');
+export const labHormone = labMarker;
 
 /**
  * The measured value and the unit it was reported in. The unit stays the one
@@ -178,6 +178,9 @@ export const labValueLabel = (lab: LabResult, lang: Lang): string => formatLabNu
 
 export const labUnitLabel = (lab: LabResult): string => clinicalUnit(lab.unit);
 
-/** The label a hormone goes by in the report. */
-export const hormoneLabel = (hormone: 'E2' | 'T', t: T): string =>
-    t(hormone === 'T' ? 'report.testosterone' : 'report.estradiol');
+/** Standard abbreviations fit the PDF chart titles and embedded font subsets. */
+export const hormoneLabel = (hormone: LabMarker, t: T): string =>
+    hormone === 'T' ? t('report.testosterone') : hormone === 'E2' ? t('report.estradiol') : hormone;
+
+export const measurementLabel = (marker: LabMarker, t: T): string =>
+    marker === 'E2' || marker === 'T' ? hormoneLabel(marker, t) : t(`lab.marker.${marker}`);

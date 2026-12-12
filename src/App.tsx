@@ -631,7 +631,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
             }
             const run = () => resolve(apply());
             const { modes } = buildExportPayload();
-            if (Object.values(modes).every(m => !m.events.length && !m.labResults.length && !m.doseTemplates.length)) {
+            if (
+                Object.values(modes).every(
+                    m => !m.events.length && !m.labResults.length && !m.panelResults?.length && !m.doseTemplates.length,
+                )
+            ) {
                 run();
                 return;
             }

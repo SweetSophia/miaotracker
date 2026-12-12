@@ -23,7 +23,8 @@ import {
     type CompleteBackupBundle,
     type CompleteBackupContext,
 } from '../src/utils/backupBundle';
-import { MAX_IMPORT_ENTRIES, modeKeyFor, nsFor } from '../src/utils/backupState';
+import { processImportedDataToStorage, mergeImportedDataToStorage } from '../src/utils/backupImport';
+import { buildExportPayloadFromStorage, MAX_IMPORT_ENTRIES, modeKeyFor, nsFor } from '../src/utils/backupState';
 import {
     TOMBSTONE_MAX_PER_KIND,
     TOMBSTONE_TTL_MS,
@@ -2028,5 +2029,94 @@ describe('complete backup bundle data layer', () => {
     it('truncates long id lists with a +N more suffix', () => {
         expect(formatIds(['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toBe('a, b, c, d, e, +2 more');
         expect(formatIds(['a'])).toBe('a');
+    });
+});
+
+describe('lab panel interchange', () => {
+    const source = () => {
+        const storage = new MemoryStorage();
+        storage.setItem(
+            key('transfem', 'lab-results'),
+            JSON.stringify([
+                lab('legacy'),
+                lab('t', { analyte: 'T', unit: 'nmol/l', drawId: 'draw', concValue: 5 }),
+                lab('shbg', { analyte: 'SHBG', unit: 'nmol/l', drawId: 'draw', concValue: 45 }),
+                lab('p4', { analyte: 'P4', unit: 'nmol/l', drawId: 'draw', concValue: 2.55, assay: 'lcms' }),
+            ]),
+        );
+        storage.setItem(
+            key('transmasc', 'lab-results'),
+            JSON.stringify([
+                lab('lh', { analyte: 'LH', unit: 'iu/l', drawId: 'other', concValue: 3 }),
+                lab('fsh', { analyte: 'FSH', unit: 'iu/l', drawId: 'other', concValue: 2 }),
+                lab('prl', { analyte: 'PRL', unit: 'miu/l', drawId: 'other', concValue: 11 }),
+            ]),
+        );
+        return storage;
+    };
+    const recordsContext = (storage: MemoryStorage, mode: ModeKey) => ({
+        owner: OWNER,
+        storage,
+        mode,
+        active: { ...activeFrom(storage, mode), birthYear: null },
+    });
+
+    it.each(['transfem', 'transmasc'] as const)(
+        'round-trips both modes on complete merge and replace with %s active',
+        mode => {
+            const storage = source();
+            const bundle = build(storage, mode);
+            expect(bundle.modes.transfem.labResults?.map(r => r.id)).toEqual(['legacy', 't']);
+            expect(bundle.modes.transfem.panelResults?.map(r => r.id)).toEqual(['shbg', 'p4']);
+            expect(bundle.modes.transmasc.labResults).toEqual([]);
+            expect(bundle.modes.transmasc.panelResults).toHaveLength(3);
+            for (const restore of [mergeCompleteBackupBundleToStorage, replaceCompleteBackupBundleToStorage]) {
+                const dest = new MemoryStorage();
+                const ctx = context(dest, mode);
+                expect(inspectCompleteBackupBundle(bundle, ctx).blocked).toEqual([]);
+                restore(bundle, ctx);
+                for (const m of ['transfem', 'transmasc'] as const) {
+                    const expected = activeFrom(storage, m).labResults;
+                    const actual = activeFrom(dest, m).labResults;
+                    expect(actual).toHaveLength(expected.length);
+                    expect(actual).toEqual(expect.arrayContaining(expected));
+                }
+            }
+        },
+    );
+    it.each(['transfem', 'transmasc'] as const)(
+        'keeps new markers out of legacy arrays and restores records-only and sync data for %s',
+        mode => {
+            const storage = source();
+            const { active } = recordsContext(storage, mode);
+            const payload = buildExportPayloadFromStorage(storage, OWNER, mode, active, CREATED_AT);
+            expect(payload.labResults.map(l => l.id)).toEqual(mode === 'transfem' ? ['legacy', 't'] : []);
+            expect(payload.modes.transmasc.labResults).toEqual([]);
+            expect(payload.modes.transfem.labResults.map(l => l.id)).toEqual(['legacy', 't']);
+            const state = normalizeSyncState(payload);
+            for (const m of ['transfem', 'transmasc'] as const)
+                expect(state.modes[m].labResults).toEqual(activeFrom(storage, m).labResults);
+            for (const restore of [processImportedDataToStorage, mergeImportedDataToStorage]) {
+                const dest = new MemoryStorage();
+                const result = restore(payload, recordsContext(dest, mode), { now: NOW });
+                expect(result.labResults).toEqual(active.labResults);
+                const other = mode === 'transfem' ? 'transmasc' : 'transfem';
+                expect(activeFrom(dest, other).labResults).toEqual(activeFrom(storage, other).labResults);
+            }
+        },
+    );
+    it('blocks malformed supplemental markers and repeated IDs across the two arrays before replacement', () => {
+        const storage = source();
+        for (const change of [{ unit: 'pg/ml' }, { analyte: undefined }, { id: 't' }, { analyte: 'T' }]) {
+            const bundle = build(storage);
+            const block = bundle.modes.transfem;
+            Object.assign(block.panelResults![0], change);
+            const dest = new MemoryStorage();
+            expect(inspectCompleteBackupBundle(bundle, context(dest)).blocked).toContain('transfem.labResults');
+            expect(() =>
+                processImportedDataToStorage({ modes: bundle.modes }, recordsContext(dest, 'transfem'), { now: NOW }),
+            ).toThrow();
+            expect(dest.map.size).toBe(0);
+        }
     });
 });

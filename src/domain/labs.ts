@@ -1,4 +1,5 @@
 // Lab unit conversion, E2 PK debug helpers, and lab timing.
+import { labMarker, isModelLab } from './labMarkers';
 import { ExtraKey, Route } from './types';
 import type { DoseEvent, LabResult, SimulationResult } from './types';
 import { T_ESTERS, isEstradiolEster } from './constants';
@@ -6,19 +7,20 @@ import { SL_TIER_ORDER, SublingualTierParams } from './constants';
 import { sublingualHoldFromTheta } from './transfem/e2-sublingual';
 import { interpolateConcentration_E2, interpolateConcentration_T } from './simulation/interpolate';
 
-export function convertToPgMl(val: number, unit: 'pg/ml' | 'pmol/l' | 'ng/dl' | 'nmol/l'): number {
+export function convertToPgMl(val: number, unit: LabResult['unit']): number {
     if (unit === 'pg/ml') return val;
     if (unit === 'pmol/l') return val / 3.671;
-    return val; // ng/dl / nmol/l are T units, not meaningful as pg/mL — caller should filter
+    return val; // Callers must select E2 by marker before converting.
 }
 
 // Convert a testosterone lab value to ng/dL (transmasc native unit).
-export function convertToNgDl(val: number, unit: 'pg/ml' | 'pmol/l' | 'ng/dl' | 'nmol/l'): number {
+export function convertToNgDl(val: number, unit: LabResult['unit']): number {
     if (unit === 'ng/dl') return val;
     if (unit === 'nmol/l') return val * 28.842; // 1 nmol/L T ≈ 28.842 ng/dL
-    return val; // pg/ml / pmol/l are E2 units — not meaningful as ng/dL
+    return val; // Callers must select T by marker before converting.
 }
 
+/** Legacy unit check only. Use labMarker(result) to identify a measurement. */
 export function isT_LabUnit(unit: LabResult['unit']): boolean {
     return unit === 'ng/dl' || unit === 'nmol/l';
 }
@@ -85,7 +87,8 @@ export function sublingualHoldMin(e: DoseEvent): number | null {
  * such dose falls in the 30 days before the draw.
  */
 export function labDoseContext(lab: LabResult, events: DoseEvent[]): LabDoseContext | null {
-    const isT = isT_LabUnit(lab.unit);
+    if (!isModelLab(lab)) return null;
+    const isT = labMarker(lab) === 'T';
     let best: DoseEvent | null = null;
     for (const e of events) {
         if (e.route === Route.patchRemove || e.timeH > lab.timeH) continue;
@@ -104,14 +107,16 @@ export function labDoseContext(lab: LabResult, events: DoseEvent[]): LabDoseCont
  * (no dose yet, or a level too small to compare with).
  */
 export function rawModelAtLab(sim: SimulationResult | null, lab: LabResult): number | null {
-    if (!sim) return null;
-    const v = isT_LabUnit(lab.unit)
-        ? interpolateConcentration_T(sim, lab.timeH)
-        : interpolateConcentration_E2(sim, lab.timeH);
+    if (!sim || !isModelLab(lab)) return null;
+    const v =
+        labMarker(lab) === 'T'
+            ? interpolateConcentration_T(sim, lab.timeH)
+            : interpolateConcentration_E2(sim, lab.timeH);
     return v != null && Number.isFinite(v) && v >= 1 ? v : null;
 }
 
 /** The lab converted to the unit the model uses for its hormone (pg/mL E2, ng/dL T). */
-export function labInModelUnit(lab: LabResult): number {
-    return isT_LabUnit(lab.unit) ? convertToNgDl(lab.concValue, lab.unit) : convertToPgMl(lab.concValue, lab.unit);
+export function labInModelUnit(lab: LabResult): number | null {
+    if (!isModelLab(lab)) return null;
+    return labMarker(lab) === 'T' ? convertToNgDl(lab.concValue, lab.unit) : convertToPgMl(lab.concValue, lab.unit);
 }

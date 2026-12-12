@@ -1,3 +1,4 @@
+import { LAB_MARKERS, isModelMarker } from '../domain/labMarkers';
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { isLabAssay } from '../../logic';
@@ -38,9 +39,6 @@ export type { FileSavePort, FileSaveResult };
 
 /** The file a report is written to. */
 const fileName = (generatedAt: Date): string => `hrt-report-${toDayKey(generatedAt)}.pdf`;
-
-/** The hormones the report names, in the order the app lists them. */
-const HORMONE_ORDER = ['E2', 'T'] as const;
 
 const listFormat = (lang: Lang): Intl.ListFormat => new Intl.ListFormat(reportLocale(lang));
 
@@ -207,13 +205,18 @@ export const buildReportDocument = async (
         // itself names it.
         const { bothModes } = report.selection;
         const graphs = report.charts.map(
-            chart => hormoneLabel(chart.hormone, t) + ' (' + seriesLabel(chart, t, bothModes) + ')',
+            chart =>
+                hormoneLabel(chart.hormone, t) +
+                (isModelMarker(chart.hormone) ? '' : ' ' + chart.unit) +
+                ' (' +
+                seriesLabel(chart, t, bothModes) +
+                ')',
         );
         // Only what the report actually holds: a selection can name a hormone
         // the report has no rows for, and a report is not a selection. An
         // estimate is not a measurement, so it does not fill this line.
         const represented = new Set(report.labResults.map(lab => labHormone(lab)));
-        const hormones = HORMONE_ORDER.filter(hormone => represented.has(hormone)).map(hormone =>
+        const hormones = LAB_MARKERS.filter(hormone => represented.has(hormone)).map(hormone =>
             hormoneLabel(hormone, t),
         );
         const medications = medicationNames(report, lang, t);

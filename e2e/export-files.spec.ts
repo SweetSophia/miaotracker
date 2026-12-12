@@ -1136,3 +1136,33 @@ test('the report options fit a narrow phone screen', async ({ page, context }, t
     await page.screenshot({ path, animations: 'disabled' });
     await testInfo.attach('report-options-narrow', { path, contentType: 'image/png' });
 });
+
+test('lab measurements opt in separately even when SHBG, progesterone and testosterone share a unit', async ({
+    page,
+    context,
+}, testInfo) => {
+    await page.clock.setFixedTime(NOW);
+    const panel = [
+        { ...reportLab, drawId: 'draw', id: 'shbg', analyte: 'SHBG', concValue: 45.23, unit: 'nmol/l' },
+        { ...reportLab, drawId: 'draw', id: 'p4', analyte: 'P4', concValue: 16.14, unit: 'nmol/l' },
+        { ...reportLab, drawId: 'draw', id: 'testosterone', analyte: 'T', concValue: 3.72, unit: 'nmol/l' },
+    ];
+    await seedStorage(context, reportStorage({ 'hrt-lab-results': JSON.stringify(panel) }));
+    await gotoApp(page);
+    await openReport(page);
+    await expectCounts(page, { doses: 1, labs: 1 });
+    const shbg = page.getByRole('checkbox', { name: /SHBG/ });
+    await expect(shbg).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: /Progesterone/ })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Testosterone', exact: true }).uncheck();
+    await expectCounts(page, { doses: 1, labs: 0 });
+    await shbg.check();
+    await measuredChoice(page).check();
+    await expectCounts(page, { doses: 1, labs: 1 });
+    const pdf = await download(page, () => saveReportButton(page).click(), `hrt-report-${DATE}.pdf`, testInfo);
+    const text = reportText(pdf);
+    expect(text).toMatch(/SHBG\s+45\.23\s+nmol\/L/);
+    expect(text).toMatch(/^SHBG\nMeasured lab results$/m);
+    expect(text).not.toContain('16.14');
+    expect(text).not.toContain('3.72');
+});

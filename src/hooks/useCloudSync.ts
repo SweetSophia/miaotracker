@@ -33,6 +33,7 @@
  * uploaded; a sync in flight absorbs any trigger that arrives while it runs;
  * and foreground/poll syncs are floored at one a minute.
  */
+import { splitLabResults } from '../utils/labPanelBackup';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorCode } from '../services/apiClient';
@@ -545,14 +546,18 @@ export const useCloudSync = ({
  */
 function toPayload(localPayload: any, merged: SyncState): any {
     const activeMode = localPayload?.mode === 'transmasc' ? 'transmasc' : 'transfem';
-    const active = merged.modes[activeMode];
+    const modes = {
+        transfem: { ...merged.modes.transfem, ...splitLabResults(merged.modes.transfem.labResults) },
+        transmasc: { ...merged.modes.transmasc, ...splitLabResults(merged.modes.transmasc.labResults) },
+    };
+    const active = modes[activeMode];
     return {
         ...localPayload,
         weight: merged.weight ?? localPayload?.weight,
         weightUpdatedAt: merged.weightUpdatedAt || undefined,
         birthYear: merged.birthYear ?? null,
         birthYearUpdatedAt: merged.birthYearUpdatedAt || undefined,
-        modes: merged.modes,
+        modes,
         events: active.events,
         labResults: active.labResults,
         doseTemplates: active.doseTemplates,

@@ -1,3 +1,4 @@
+import { isModelLab } from '../domain/labMarkers';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShowDialog } from '../contexts/DialogContext';
@@ -150,6 +151,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         const nowH = currentTime.getTime() / 3600000;
         return plan.length ? regimensFromPlan(plan, events, nowH) : detectRegimens(events, nowH);
     }, [plan, events, currentTime]);
+    const modeledLabs = useMemo(() => labResults.filter(isModelLab), [labResults]);
     const modeledEvents = useMemo(() => {
         const modeled = defaultModelEvents(events);
         // A removal can end a modeled patch's wear, but cannot supply a concentration on its own.
@@ -173,7 +175,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         events: modeledEvents,
         weightKG: weight,
         birthYear: modelBirthYear,
-        labs: labResults,
+        labs: modeledLabs,
         pkParams,
         calibrationMethod,
         historyMode: calibrationHistoryMode,

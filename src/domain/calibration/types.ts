@@ -1,5 +1,6 @@
+import { labMarker } from '../labMarkers';
 import type { DoseEvent, LabAssay, LabResult, Route, SimulationResult } from '../types';
-import { convertToPgMl, isT_LabUnit } from '../labs';
+import { convertToPgMl } from '../labs';
 import { interpolateConcentration_E2 } from '../simulation/interpolate';
 
 export type CalibrationMethod = 'off' | 'ekf' | 'ou_kalman' | 'mipd' | 'bayes' | 'mcmc';
@@ -38,7 +39,7 @@ export const clampRatio = (r: number) => Math.max(0.01, Math.min(100, r));
 /**
  * Compare each E2 lab result against the raw model prediction at the same time.
  * Returned points power both the calibration factor and the per-lab UI insight.
- * Testosterone-unit labs and points where the model predicts ~0 are excluded
+ * Other markers and points where the model predicts ~0 are excluded
  * (a near-zero prediction means the lab doesn't correspond to the simulated PK
  * state — e.g. a baseline draw before any dose — and would yield an absurd ratio).
  */
@@ -60,7 +61,7 @@ export function computeCalibrationPoints(sim: SimulationResult | null, results: 
     };
 
     return results
-        .filter(r => !isT_LabUnit(r.unit))
+        .filter(r => labMarker(r) === 'E2')
         .map(r => {
             const obs = convertToPgMl(r.concValue, r.unit);
             let pred = interpolateConcentration_E2(sim, r.timeH);

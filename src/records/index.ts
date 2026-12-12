@@ -35,7 +35,12 @@ function readModeList<T>(storage: StorageLike, owner: string, mode: HRTMode, suf
 export function readReportRecords(storage: StorageLike, owner: string, mode: HRTMode) {
     return {
         events: readModeList<DoseEvent>(storage, owner, mode, 'events'),
-        labResults: readModeList<LabResult>(storage, owner, mode, 'lab-results'),
+        // Some older records used display casing (pg/mL) in storage.
+        labResults: readModeList<LabResult>(storage, owner, mode, 'lab-results').map(lab =>
+            !lab.analyte && typeof lab.unit === 'string' && lab.unit !== lab.unit.toLowerCase()
+                ? { ...lab, unit: lab.unit.toLowerCase() as LabResult['unit'] }
+                : lab,
+        ),
     };
 }
 

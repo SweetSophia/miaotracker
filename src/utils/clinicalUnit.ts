@@ -5,6 +5,9 @@ const CLINICAL: Record<string, string> = {
     'ng/dl': 'ng/dL',
     'nmol/l': 'nmol/L',
     'ng/ml': 'ng/mL',
+    'miu/l': 'mIU/L',
+    'iu/l': 'IU/L',
+    'miu/ml': 'mIU/mL',
 };
 
 export function clinicalUnit(unit: string): string {

@@ -775,3 +775,35 @@ describe('report PDF size limit', () => {
         });
     });
 });
+
+describe('lab panels in PDF reports', () => {
+    const timeH = at('2026-02-01T10:00:00Z');
+    const labs: LabResult[] = [
+        { id: 't', analyte: 'T', concValue: 7.12, unit: 'nmol/l', timeH },
+        { id: 'shbg', analyte: 'SHBG', concValue: 38.23, unit: 'nmol/l', timeH },
+        { id: 'p4', analyte: 'P4', concValue: 6.34, unit: 'nmol/l', timeH },
+        { id: 'lh', analyte: 'LH', concValue: 3.27, unit: 'miu/ml', timeH },
+        { id: 'fsh', analyte: 'FSH', concValue: 2.45, unit: 'miu/ml', timeH },
+        { id: 'prl', analyte: 'PRL', concValue: 12.46, unit: 'miu/l', timeH },
+    ];
+    it.each(['en', 'zh'] as const)('only includes opted-in markers and measured charts in %s', async lang => {
+        const records = { events: [], labResults: labs };
+        expect(prepareReport(records, selection(), NOW).labResults.map(l => l.id)).toEqual(['t']);
+        const report = prepareReport(
+            records,
+            selection({ hormones: ['SHBG', 'P4', 'LH', 'PRL'], measuredGraph: true, estimatedGraph: true }),
+            NOW,
+            estimate(),
+        );
+        expect(report.charts.map(c => [c.kind, c.hormone, c.unit])).toEqual([
+            ['measured', 'P4', 'nmol/L'],
+            ['measured', 'PRL', 'mIU/L'],
+            ['measured', 'LH', 'mIU/mL'],
+            ['measured', 'SHBG', 'nmol/L'],
+        ]);
+        const text = await render(report, lang);
+        for (const value of ['P4', 'LH', 'PRL', 'SHBG', '38.23', '3.27', '12.46', '6.34', 'mIU/mL', 'nmol/L'])
+            expect(text).toContain(value);
+        for (const value of ['FSH', '7.12', '2.45']) expect(text).not.toContain(value);
+    });
+});

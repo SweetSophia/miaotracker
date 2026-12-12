@@ -20,6 +20,8 @@
  * snapshot after a crash or a failed write, but it is not a claim of storage
  * atomicity beyond localStorage's own guarantees.
  */
+import { joinLabResults, splitLabResults } from './labPanelBackup';
+import { labIdentity } from '../domain/labMarkers';
 import {
     BODY_WEIGHT_KG_MAX,
     BODY_WEIGHT_KG_MIN,
@@ -109,6 +111,7 @@ export interface PortablePreferences {
 export interface CompleteBackupMode {
     events?: DoseEvent[];
     labResults?: LabResult[];
+    panelResults?: LabResult[];
     doseTemplates?: DoseTemplate[];
     deletions?: Tombstones;
     quickDoses?: QuickDose[];
@@ -456,8 +459,8 @@ const validateLabResult = (raw: unknown, path: string, now?: number): Validation
     if (!isRecordId(raw.id)) return { error: `${path}: id must be a non-empty string and not a prototype name` };
     if (!isFiniteNumber(raw.timeH)) return { error: `${path}: timeH must be finite` };
     if (!isFiniteNumber(raw.concValue)) return { error: `${path}: concValue must be finite` };
-    if (raw.unit !== 'pg/ml' && raw.unit !== 'pmol/l' && raw.unit !== 'ng/dl' && raw.unit !== 'nmol/l')
-        return { error: `${path}: unknown lab unit` };
+    const identity = labIdentity(raw.unit, raw.analyte, raw.drawId);
+    if (!identity) return { error: `${path}: unknown lab unit or marker, or invalid draw ID` };
     if (raw.assay !== undefined && raw.assay !== null && !isLabAssay(raw.assay))
         return { error: `${path}: unknown lab assay` };
     const stamp = readStamp(raw.updatedAt, now);
@@ -466,7 +469,7 @@ const validateLabResult = (raw: unknown, path: string, now?: number): Validation
         id: raw.id,
         timeH: raw.timeH,
         concValue: raw.concValue,
-        unit: raw.unit,
+        ...identity,
     };
     if (raw.assay !== undefined && raw.assay !== null && isLabAssay(raw.assay)) value.assay = raw.assay;
     if (stamp.value !== undefined) value.updatedAt = stamp.value;
@@ -1070,6 +1073,7 @@ export function buildCompleteBackupBundleReportFromStorage(
             invalidRecords += cleaned.invalidRecords;
             cleaned.duplicateIds.forEach(id => duplicateIds.add(id));
         }
+        if (block.labResults) Object.assign(block, splitLabResults(block.labResults));
         block.deletions = cleanExportTombstones(
             readLocalTombstones(storage, owner, mode),
             `${mode}.deletions`,
@@ -1247,12 +1251,21 @@ const parseBundle = (raw: unknown, now: number): ParsedBundle => {
         const block: CompleteBackupMode = {};
         for (const category of ARRAY_CATEGORIES) {
             const path = `${mode}.${category}`;
-            if (blockRaw[category] === undefined) {
+            let records = blockRaw[category];
+            if (category === 'labResults') {
+                try {
+                    records = joinLabResults(blockRaw);
+                } catch {
+                    categoryErrors[path] = [`${path}: invalid lab panel`];
+                    continue;
+                }
+            }
+            if (records === undefined) {
                 missing.push(path);
                 continue;
             }
-            categoryCounts[path] = Array.isArray(blockRaw[category]) ? blockRaw[category].length : 0;
-            const result = validateArray(blockRaw[category], path, VALIDATORS[category], now);
+            categoryCounts[path] = Array.isArray(records) ? records.length : 0;
+            const result = validateArray(records, path, VALIDATORS[category], now);
             if (result.errors.length > 0) {
                 categoryErrors[path] = result.errors;
                 continue;

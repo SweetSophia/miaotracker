@@ -295,7 +295,8 @@ const Account: React.FC<AccountProps> = ({
             const backup = await cloudService.loadOne(token!, b.id);
             const res = await readCloudBackup(backup.data);
             if (res.status === 'ok') {
-                setExpandedData(prev => ({ ...prev, [b.id]: normalizeBackupPayload(res.data, mode) }));
+                const summary = normalizeBackupPayload(res.data, mode);
+                setExpandedData(prev => ({ ...prev, [b.id]: summary }));
             } else if (res.status === 'locked') {
                 // Encrypted but no key on this device — ask for the password.
                 setExpandLoading(null);
@@ -396,7 +397,8 @@ const Account: React.FC<AccountProps> = ({
             }
             const res = await unlockCloudBackup(unlockTarget.rawData, password, user.id);
             if (res.status === 'ok') {
-                setExpandedData(prev => ({ ...prev, [unlockTarget.backupId]: normalizeBackupPayload(res.data, mode) }));
+                const summary = normalizeBackupPayload(res.data, mode);
+                setExpandedData(prev => ({ ...prev, [unlockTarget.backupId]: summary }));
                 setExpandedId(unlockTarget.backupId);
                 setUnlockTarget(null);
             } else {

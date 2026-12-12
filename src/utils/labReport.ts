@@ -1,12 +1,5 @@
-import {
-    DoseEvent,
-    LabResult,
-    SimulationResult,
-    isT_LabUnit,
-    labDoseContext,
-    labInModelUnit,
-    rawModelAtLab,
-} from '../../logic';
+import { labMarker, isModelMarker } from '../domain/labMarkers';
+import { DoseEvent, LabResult, SimulationResult, labDoseContext, labInModelUnit, rawModelAtLab } from '../../logic';
 import { hasDefaultHormoneDose } from '../domain/dispatch';
 import { fill } from './regimenText';
 import { formatRecordSummary } from './recordDecimal';
@@ -32,7 +25,10 @@ export function reconstructedHormoneHistory(events: readonly DoseEvent[]): (lab:
         if (hasDefaultHormoneDose(event, 'E2')) first.E2 = Math.min(first.E2, event.timeH);
         else if (hasDefaultHormoneDose(event, 'T')) first.T = Math.min(first.T, event.timeH);
     }
-    return lab => first[isT_LabUnit(lab.unit) ? 'T' : 'E2'] <= lab.timeH;
+    return lab => {
+        const marker = labMarker(lab);
+        return isModelMarker(marker) && first[marker] <= lab.timeH;
+    };
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -80,13 +76,15 @@ export function labDetailsText(labs: LabResult[], events: DoseEvent[], sim: Simu
         .slice()
         .sort((a, b) => a.timeH - b.timeH)
         .map(lab => {
-            const isT = isT_LabUnit(lab.unit);
+            const marker = labMarker(lab);
+            const isT = marker === 'T';
             const ctx = labDoseContext(lab, events);
             const model = rawModelAtLab(sim, lab);
-            const pct = model != null ? labVsModelPct(labInModelUnit(lab), model) : null;
+            const measured = labInModelUnit(lab);
+            const pct = model != null && measured != null ? labVsModelPct(measured, model) : null;
             return [
                 localStamp(lab.timeH),
-                isT ? 'testosterone' : 'estradiol',
+                isT ? 'testosterone' : marker === 'E2' ? 'estradiol' : marker,
                 String(lab.concValue),
                 lab.unit,
                 lab.assay ? ASSAY_TEXT[lab.assay] : 'not sure',
@@ -96,11 +94,24 @@ export function labDetailsText(labs: LabResult[], events: DoseEvent[], sim: Simu
                 ctx?.holdMin != null ? String(ctx.holdMin) : '',
                 ctx ? trim1(ctx.hoursBefore) : '',
                 model != null ? (isT ? String(Math.round(model)) : trim1(model)) : '',
-                isT ? 'ng/dL' : 'pg/mL',
+                isT ? 'ng/dL' : marker === 'E2' ? 'pg/mL' : '',
                 pct != null ? `${pct > 0 ? '+' : ''}${pct}%` : '',
                 ctx ? yesNo(!!ctx.event.reconstructedBatchId) : '',
                 model != null ? yesNo(hasReconstructedHormoneHistory(lab)) : '',
             ];
         });
     return [header, ...rows].map(r => r.join('\t')).join('\n');
+}
+
+/** Same timestamps alone are not evidence of a shared draw. Keep legacy
+ * rows independent and separate any conflicting dates after a sync. */
+export function groupLabDraws(labs: readonly LabResult[]) {
+    const draws = new Map<string, LabResult[]>();
+    for (const lab of labs) {
+        const key = lab.drawId ? `draw:${lab.timeH}:${lab.drawId}` : `single:${lab.id}`;
+        const rows = draws.get(key);
+        if (rows) rows.push(lab);
+        else draws.set(key, [lab]);
+    }
+    return [...draws.values()].sort((a, b) => b[0].timeH - a[0].timeH);
 }

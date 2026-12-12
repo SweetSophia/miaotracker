@@ -1,3 +1,4 @@
+import { labMarker } from '../domain/labMarkers';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { defaultModelEvents, hasDefaultHormoneDose } from '../domain/dispatch';
@@ -17,7 +18,6 @@ import {
     interpolateConcentration_T,
     convertToPgMl,
     convertToNgDl,
-    isT_LabUnit,
     T_ESTERS,
     CPA_MIN_NGML,
     isUnmodelledDrug,
@@ -518,7 +518,7 @@ const ResultChart = ({
     const allLabPoints = useMemo(() => {
         if (primaryIsCPA || !labResults.length) return [];
         return labResults
-            .filter(l => (isTransmasc ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit)))
+            .filter(l => labMarker(l) === (isTransmasc ? 'T' : 'E2'))
             .map(l => ({
                 t: l.timeH * HOUR,
                 v: isTransmasc ? convertToNgDl(l.concValue, l.unit) : convertToPgMl(l.concValue, l.unit),

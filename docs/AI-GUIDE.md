@@ -69,6 +69,8 @@ Quick log tiles follow day-based plans without a set dose time. `src/utils/quick
 
 The Android hormone widget uses the current model output and active-mode lab records. `src/hooks/useHormoneWidget.ts` publishes display-ready readings and normalized graph points. The native provider checks mode and revisions, encrypts its cached readings with Android Keystore, and keeps only display choices in app-private preferences.
 
+Labs use `labMarker()` in `src/domain/labMarkers.ts` to identify a measurement. A unit such as nmol/L can belong to T, P4 or SHBG. Only E2/T reach the existing model inputs. Save a panel in one record edit with a shared draw ID and separate result IDs. Keep the [backup and web interchange rules](./mobile/lab-panels.md#backups-and-web-compatibility) when changing sync or import.
+
 Important product constraints:
 
 - **Local-first.** Dose, lab, weight, and supply records live in the browser by

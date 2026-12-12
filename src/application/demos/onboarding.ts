@@ -98,8 +98,7 @@ export const projectOnboarding = (isTransmasc: boolean): CurveData | null => {
 
     let scale: number;
     if (isTransmasc) {
-        // `computeCalibrationPoints` drops every testosterone lab
-        // (`.filter(r => !isT_LabUnit(r.unit))` in logic.ts), so `computeCalibration`
+        // `computeCalibrationPoints` selects only E2, so `computeCalibration`
         // would hand back an identity fit and the beat would show nothing
         // happening. The points are therefore built here against the T series
         // and averaged with the engine's own `geometricMeanRatio`, which is the

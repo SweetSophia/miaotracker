@@ -1,6 +1,7 @@
+import { type LabMarker } from '../domain/labMarkers';
 import type { DoseEvent, HRTMode, LabResult, SimulationResult } from '../../logic';
 
-export type ReportHormone = 'E2' | 'T';
+export type ReportHormone = LabMarker;
 /** The source mode is attached to report rows when both modes are included. */
 type ReportRow<T> = T & { reportMode?: HRTMode };
 
@@ -21,7 +22,7 @@ export interface ReportSelection {
 }
 interface ReportSeries {
     hormone: ReportHormone;
-    unit: 'pg/mL' | 'ng/dL';
+    unit: string;
     points: { timeH: number; value: number }[];
 }
 export type ReportChart = ReportSeries &

@@ -7,7 +7,7 @@ import { isReconstructedBatchId } from '../backupRecords';
 
 const CONTENT_FIELDS: Record<RecordKind, readonly string[]> = {
     events: ['route', 'ester', 'doseMG', 'timeH', 'extras', 'patchApplicationId', 'reconstructedBatchId'],
-    labResults: ['unit', 'concValue', 'timeH', 'assay'],
+    labResults: ['unit', 'concValue', 'timeH', 'assay', 'analyte', 'drawId'],
     doseTemplates: ['name', 'route', 'ester', 'doseMG', 'extras'],
 };
 
@@ -32,7 +32,7 @@ function contentFingerprint(kind: RecordKind, record: any): string {
         .map(f => {
             const value = record?.[f];
             // These IDs are opaque, including when they look like numbers.
-            if (f === 'patchApplicationId') return JSON.stringify(value ?? null);
+            if (f === 'patchApplicationId' || f === 'drawId') return JSON.stringify(value ?? null);
             if (f === 'reconstructedBatchId') return isReconstructedBatchId(value) ? JSON.stringify(value) : '';
             // Imports tidy float tails off doses (cleanDoseMG), so a tidied copy
             // and an untidied one of the same record must still read as equal.

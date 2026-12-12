@@ -1111,8 +1111,14 @@ export const DE = {
     'lab.date': 'Blutentnahme',
     'lab.value': 'Estradiolwert',
     'lab.value_t': 'Testosteronwert',
-    'lab.dual_hint':
-        'Du kannst einen oder beide Werte eintragen. Sie werden als getrennte Einträge mit demselben Zeitstempel gespeichert.',
+    'lab.marker.P4': 'Progesteron (P4)',
+    'lab.marker.PRL': 'Prolaktin (PRL)',
+    'lab.marker.FSH': 'Follikelstimulierendes Hormon (FSH)',
+    'lab.marker.LH': 'Luteinisierendes Hormon (LH)',
+    'lab.marker.SHBG': 'Sexualhormonbindendes Globulin (SHBG)',
+    'lab.more': 'Weitere Laborwerte',
+    'lab.panel_hint':
+        'Trage die Werte einer Blutabnahme ein. Andere Felder kannst du leer lassen. Du kannst jeden Wert einzeln bearbeiten.',
     'lab.empty': 'Noch keine Laborwerte',
     'lab.delete_confirm': 'Diesen Laborwert löschen?',
     'lab.not_used': 'Nicht für die Kalibrierung verwendet: Für diese Blutentnahme ist keine Modellschätzung verfügbar',
