@@ -1570,6 +1570,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onCloudSave={handleCloudSave}
                                 onCloudLoad={handleCloudLoad}
                                 onCloudMerge={handleCloudMerge}
+                                readOtherMode={readOtherReportMode}
                                 localData={{ events, labResults, doseTemplates, weight }}
                                 onNavigate={v => handleViewChange(v as ViewKey)}
                                 twoFAEnabled={twoFAEnabled}

@@ -1,4 +1,5 @@
-import { joinLabResults } from './labPanelBackup';
+import { flatLabMode, joinLabResults, normalizeStoredLab } from './labPanelBackup';
+import { MODE_KEYS, type ModeKey } from './sync/types';
 import { decryptCloudPayload, isCloudEncrypted, deriveCloudKey, encryptCloudPayload } from '../../logic';
 
 /**
@@ -74,7 +75,7 @@ export async function prepareCloudPayload(exportData: any): Promise<any> {
 
 export interface BackupSummary {
     events: any[];
-    labResults: any[];
+    labKeys: string[];
     doseTemplates: any[];
     weight?: number;
 }
@@ -156,40 +157,45 @@ export async function parseCloudBackup(rawData: string | unknown): Promise<any |
     return res.status === 'ok' ? res.data : null;
 }
 
+/** Lab IDs are only unique within a tracker mode. The preview needs no measurement values. */
+export const previewLabKey = (mode: ModeKey, id: string) => `${mode}:${id}`;
+
 /** Flatten v1/v2 backup payloads into counts usable by the account UI. */
-export function normalizeBackupPayload(parsed: any, preferredMode: 'transfem' | 'transmasc'): BackupSummary {
+export function normalizeBackupPayload(parsed: any, preferredMode: ModeKey): BackupSummary {
     if (!parsed || typeof parsed !== 'object') {
-        return { events: [], labResults: [], doseTemplates: [] };
+        return { events: [], labKeys: [], doseTemplates: [] };
     }
 
     if (parsed.modes && typeof parsed.modes === 'object') {
         const modesBlock = parsed.modes as Record<string, any>;
         const preferredBlock = modesBlock[preferredMode];
+        // A merge imports panels from both modes, even when the visible mode has no labs.
+        const labKeys = MODE_KEYS.flatMap(mode => {
+            const block = modesBlock[mode];
+            const labs = block && joinLabResults(block);
+            return Array.isArray(labs) ? labs.map(lab => previewLabKey(mode, lab.id)) : [];
+        });
 
         if (preferredBlock && typeof preferredBlock === 'object') {
-            const labs = joinLabResults(preferredBlock);
             return {
                 events: Array.isArray(preferredBlock.events) ? preferredBlock.events : [],
-                labResults: Array.isArray(labs) ? labs : [],
+                labKeys,
                 doseTemplates: Array.isArray(preferredBlock.doseTemplates) ? preferredBlock.doseTemplates : [],
                 weight: typeof parsed.weight === 'number' ? parsed.weight : undefined,
             };
         }
 
         const events: any[] = [];
-        const labResults: any[] = [];
         const doseTemplates: any[] = [];
-        for (const mode of ['transfem', 'transmasc'] as const) {
+        for (const mode of MODE_KEYS) {
             const block = modesBlock[mode];
             if (!block || typeof block !== 'object') continue;
             if (Array.isArray(block.events)) events.push(...block.events);
-            const labs = joinLabResults(block);
-            if (Array.isArray(labs)) labResults.push(...labs);
             if (Array.isArray(block.doseTemplates)) doseTemplates.push(...block.doseTemplates);
         }
         return {
             events,
-            labResults,
+            labKeys,
             doseTemplates,
             weight: typeof parsed.weight === 'number' ? parsed.weight : undefined,
         };
@@ -198,7 +204,12 @@ export function normalizeBackupPayload(parsed: any, preferredMode: 'transfem' | 
     const labs = joinLabResults(parsed);
     return {
         events: Array.isArray(parsed.events) ? parsed.events : [],
-        labResults: Array.isArray(labs) ? labs : [],
+        labKeys: Array.isArray(labs)
+            ? labs.map(row => {
+                  const lab = normalizeStoredLab(row);
+                  return previewLabKey(flatLabMode(lab, parsed.mode, preferredMode), lab.id);
+              })
+            : [],
         doseTemplates: Array.isArray(parsed.doseTemplates) ? parsed.doseTemplates : [],
         weight: typeof parsed.weight === 'number' ? parsed.weight : undefined,
     };
