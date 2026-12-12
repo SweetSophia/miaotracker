@@ -6,6 +6,7 @@ import {
     gotoApp,
     pasteAndImport,
     readStorage,
+    type RegisteredUser,
     registerUser,
     seedStorage,
     signedInStorage,
@@ -299,18 +300,26 @@ test('a cancelled file import cannot poison a later cloud restore', async ({ pag
     ).toEqual(['cloud-restored']);
 });
 
-for (const title of ['Edit username', 'Change password', 'Delete account']) {
-    test(`session expiry leaves the ${title} page`, async ({ page, context, request }) => {
-        const user = await registerUser(request, 'expired-view');
-        await seedStorage(context, signedInStorage(user));
-        await gotoApp(page);
-        await page.getByRole('button', { name: 'Account', exact: true }).click();
-        await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
-        await page.evaluate(() => window.dispatchEvent(new Event('auth:unauthorized')));
-        await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-        expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBeNull();
+test.describe('account pages', () => {
+    // Simulated expiry only clears the browser session. Share one read-only
+    // account so registration doesn't exhaust the rate limit shared with DELETE.
+    let user: RegisteredUser;
+    test.beforeAll(async ({ request }) => {
+        user = await registerUser(request, 'expired-view');
     });
-}
+
+    for (const title of ['Edit username', 'Change password', 'Delete account']) {
+        test(`session expiry leaves the ${title} page`, async ({ page, context }) => {
+            await seedStorage(context, signedInStorage(user));
+            await gotoApp(page);
+            await page.getByRole('button', { name: 'Account', exact: true }).click();
+            await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+            await page.evaluate(() => window.dispatchEvent(new Event('auth:unauthorized')));
+            await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+            expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBeNull();
+        });
+    }
+});
 
 test('a concurrent session expiry cannot skip local cleanup after account deletion', async ({
     page,
@@ -323,7 +332,7 @@ test('a concurrent session expiry cannot skip local cleanup after account deleti
     await page.route('**/api/user/me', async route => {
         if (route.request().method() !== 'DELETE') return route.continue();
         const response = await route.fetch();
-        expect(response.ok()).toBe(true);
+        expect(response.ok(), `DELETE /api/user/me returned ${response.status()}`).toBe(true);
         await page.evaluate(() => window.dispatchEvent(new Event('auth:unauthorized')));
         await route.fulfill({ response });
     });
