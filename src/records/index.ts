@@ -32,11 +32,16 @@ function readModeList<T>(storage: StorageLike, owner: string, mode: HRTMode, suf
     return parsed as T[];
 }
 
+/** A lab-only merge can still be previewed if the dose history is unreadable. */
+export function readModeLabResults(storage: StorageLike, owner: string, mode: HRTMode) {
+    return readModeList<LabResult>(storage, owner, mode, 'lab-results').map(normalizeStoredLab);
+}
+
 /** A report needs only the confirmed dose and lab entries for the requested mode. */
 export function readReportRecords(storage: StorageLike, owner: string, mode: HRTMode) {
     return {
         events: readModeList<DoseEvent>(storage, owner, mode, 'events'),
-        labResults: readModeList<LabResult>(storage, owner, mode, 'lab-results').map(normalizeStoredLab),
+        labResults: readModeLabResults(storage, owner, mode),
     };
 }
 

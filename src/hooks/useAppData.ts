@@ -39,6 +39,7 @@ import type { WidgetMutation, WidgetResult } from '../utils/doseWidgets';
 import { doseReminderPlanKey } from '../utils/doseReminders';
 import { SyncState, fingerprintState, normalizeSyncState } from '../utils/syncMerge';
 import {
+    readModeLabResults,
     readReportRecords,
     planCompleteBackup,
     planSyncedState,
@@ -506,12 +507,17 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
     };
     const mergeImportedData = (raw: unknown) => importLegacy(raw, 'merge');
     const snapshots = state.snapshots;
-    const readOtherReportMode = useCallback(() => {
-        const other = identity.mode === 'transfem' ? 'transmasc' : 'transfem';
+    const otherMode = identity.mode === 'transfem' ? 'transmasc' : 'transfem';
+    const readOtherLabIds = useCallback(() => {
         return planRecordOperation({ scope: identity, snapshots }, storage =>
-            readReportRecords(storage, identity.owner, other),
+            readModeLabResults(storage, identity.owner, otherMode).map(lab => lab.id),
         ).result;
-    }, [identity, snapshots]);
+    }, [identity, snapshots, otherMode]);
+    const readOtherReportMode = useCallback(() => {
+        return planRecordOperation({ scope: identity, snapshots }, storage =>
+            readReportRecords(storage, identity.owner, otherMode),
+        ).result;
+    }, [identity, snapshots, otherMode]);
     const buildExportPayload = () => exportRecordState(liveContext());
     const buildCompleteBackupBundle = (createdAt?: string) => {
         const context = liveContext();
@@ -638,6 +644,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         prepareImportedData,
         mergeImportedData,
         buildExportPayload,
+        readOtherLabIds,
         readOtherReportMode,
         buildCompleteBackupBundle,
         previewCompleteBackupBundle,

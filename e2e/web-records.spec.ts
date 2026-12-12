@@ -175,11 +175,16 @@ async function openCloudBackup(page: import('@playwright/test').Page, backup: un
     await page.getByRole('button', { name: 'Account', exact: true }).click();
 }
 
-test('a panel merge result stays reachable after the cloud backup row closes', async ({ page, context, request }) => {
+test('a panel merges despite unreadable doses and its result stays reachable after the row closes', async ({
+    page,
+    context,
+    request,
+}) => {
     const user = await registerUser(request, 'panel-merge');
     const shbg = { id: 'shbg', timeH: 500001, concValue: 40, unit: 'nmol/l', analyte: 'SHBG', drawId: 'panel' };
     const backup = { mode: 'transmasc', labResults: [], panelResults: [shbg] };
-    await seedStorage(context, signedInStorage(user));
+    const eventsKey = `hrt-u${user.user.id}-masc-events`;
+    await seedStorage(context, signedInStorage(user, { [eventsKey]: 'malformed' }));
     await openCloudBackup(page, backup);
     const row = page.locator('[role="button"][aria-expanded]');
     await row.click();
@@ -187,8 +192,9 @@ test('a panel merge result stays reachable after the cloud backup row closes', a
     const confirm = page.getByRole('button', { name: /^Confirm merge/ });
     await merge.focus();
     await page.keyboard.press('Shift+Tab');
-    await expect(confirm).not.toBeFocused();
+    await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
     await merge.click();
+    await expect(confirm).toHaveAccessibleName('Confirm merge (+1)');
     await confirm.click();
     await expect(row).toHaveAttribute('aria-expanded', 'false');
     const alert = page.locator('[data-prompt="alert"]');
@@ -196,6 +202,7 @@ test('a panel merge result stays reachable after the cloud backup row closes', a
     await alert.getByRole('button', { name: 'OK' }).click({ timeout: 5000 });
     await expect(alert).toHaveCount(0);
     expect(await readStorage(page, `hrt-u${user.user.id}-masc-lab-results`)).toEqual([shbg]);
+    expect(await page.evaluate(k => localStorage.getItem(k), eventsKey)).toBe('malformed');
     await row.click();
     await expect(merge).toHaveAccessibleName('Merge');
     await merge.click();
@@ -227,15 +234,29 @@ test('a panel in the other mode can be merged even if its ID exists in the activ
     expect(await readStorage(page, `hrt-u${user.user.id}-masc-lab-results`)).toEqual([other]);
 });
 
-test('a broken inactive mode only blocks merge previews for labs targeting it', async ({ page, context, request }) => {
-    const user = await registerUser(request, 'panel-local');
-    const lab = { id: 'legacy', timeH: 500001, concValue: 125 };
-    await seedStorage(context, signedInStorage(user, { [`hrt-u${user.user.id}-masc-lab-results`]: 'malformed' }));
-    await openCloudBackup(page, { labResults: [lab] });
-    await page.locator('[role="button"][aria-expanded]').click();
-    await page.getByRole('button', { name: /^Merge/ }).click();
-    await expect(page.getByRole('button', { name: /^Confirm merge/ })).toHaveAccessibleName('Confirm merge (+1)');
-});
+for (const mode of ['transfem', 'transmasc']) {
+    test(`unreadable transmasc labs only block merges targeting them (destination ${mode})`, async ({
+        page,
+        context,
+        request,
+    }) => {
+        const user = await registerUser(request, 'panel-local');
+        const key = `hrt-u${user.user.id}-masc-lab-results`;
+        const lab = { id: 'e2', timeH: 500001, concValue: 125, analyte: 'E2', unit: 'pmol/l' };
+        await seedStorage(context, signedInStorage(user, { [key]: 'malformed' }));
+        await openCloudBackup(page, { mode, labResults: [lab] });
+        await page.locator('[role="button"][aria-expanded]').click();
+        await page.getByRole('button', { name: /^Merge/ }).click();
+        const confirm = page.getByRole('button', { name: /^Confirm merge/ });
+        if (mode === 'transmasc') {
+            await expect(page.getByText('Could not open local records', { exact: true })).toBeVisible();
+            await expect(confirm).toHaveCount(0);
+        } else {
+            await expect(confirm).toHaveAccessibleName('Confirm merge (+1)');
+        }
+        expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe('malformed');
+    });
+}
 
 test('a cancelled file import cannot poison a later cloud restore', async ({ page, context, request }) => {
     const user = await registerUser(request, 'cancel-import');

@@ -70,7 +70,7 @@ interface AccountProps {
     onCloudSave: () => void;
     onCloudLoad: (backupId?: string) => void;
     onCloudMerge: (backupId: string) => void;
-    readOtherMode: () => { labResults: { id: string }[] };
+    readOtherLabIds: () => string[];
     localData: LocalData;
     onNavigate: (view: string) => void;
     twoFAEnabled: boolean;
@@ -127,7 +127,7 @@ const Account: React.FC<AccountProps> = ({
     onCloudSave,
     onCloudLoad,
     onCloudMerge,
-    readOtherMode,
+    readOtherLabIds,
     localData,
     onNavigate,
     twoFAEnabled,
@@ -432,13 +432,13 @@ const Account: React.FC<AccountProps> = ({
         const prefix = previewLabKey(other, '');
         if (!previewLabs?.some(key => key.startsWith(prefix))) return keys;
         try {
-            for (const lab of readOtherMode().labResults) keys.add(previewLabKey(other, lab.id));
+            for (const id of readOtherLabIds()) keys.add(previewLabKey(other, id));
             return keys;
         } catch {
             // A missing comparison must not promise a merge into an unreadable local mode.
             return null;
         }
-    }, [previewLabs, localData.labResults, mode, readOtherMode]);
+    }, [previewLabs, localData.labResults, mode, readOtherLabIds]);
 
     const computeDiff = (backupData: BackupSummary) => {
         if (!localLabKeys) return null;

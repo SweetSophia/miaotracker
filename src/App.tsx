@@ -236,6 +236,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         prepareImportedData,
         mergeImportedData,
         buildExportPayload,
+        readOtherLabIds,
         readOtherReportMode,
         buildCompleteBackupBundle,
         previewCompleteBackupBundle,
@@ -1570,7 +1571,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onCloudSave={handleCloudSave}
                                 onCloudLoad={handleCloudLoad}
                                 onCloudMerge={handleCloudMerge}
-                                readOtherMode={readOtherReportMode}
+                                readOtherLabIds={readOtherLabIds}
                                 localData={{ events, labResults, doseTemplates, weight }}
                                 onNavigate={v => handleViewChange(v as ViewKey)}
                                 twoFAEnabled={twoFAEnabled}
