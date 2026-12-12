@@ -1,4 +1,5 @@
 // Domain types and enums. Extracted from the former logic.ts monolith.
+import { type LabMarker, type LabUnit } from './labMarkers';
 
 // --- Types & Enums ---
 
@@ -153,8 +154,10 @@ export interface LabResult {
     id: string;
     timeH: number;
     concValue: number; // Value in the user's unit
-    // E2 units (transfem) or T units (transmasc). Kept in one field for storage simplicity.
-    unit: 'pg/ml' | 'pmol/l' | 'ng/dl' | 'nmol/l';
+    unit: LabUnit;
+    // Records predating lab panels have neither field. Never infer a new marker by unit.
+    analyte?: LabMarker;
+    drawId?: string;
     // How the lab measured it, when the person knows. Immunoassays read
     // estradiol higher than LC-MS/MS at low levels, so a lab compared with the
     // model means more when the method is known. Absent means not sure.

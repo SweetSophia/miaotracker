@@ -241,7 +241,7 @@ export function prepareLegacyImport(raw: unknown, now: number, newId: () => stri
     const block = (value: unknown) => {
         if (!value || typeof value !== 'object') return;
         const obj = value as Record<string, unknown>;
-        for (const key of ['events', 'labResults', 'doseTemplates'])
+        for (const key of ['events', 'labResults', 'panelResults', 'doseTemplates'])
             if (Object.hasOwn(obj, key)) obj[key] = records(obj[key], key === 'doseTemplates');
     };
     block(input);

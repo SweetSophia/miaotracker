@@ -1,4 +1,5 @@
-import { isPlausibleBirthYear, isTestosteroneEster, isT_LabUnit } from '../../domain/engine';
+import { flatLabMode, joinLabResults, normalizeStoredLab } from '../labPanelBackup';
+import { isPlausibleBirthYear, isTestosteroneEster } from '../../domain/engine';
 import type { ModeBlock, ModeKey, SyncState } from './types';
 import { emptySyncState } from './types';
 import { sanitizeTombstones } from './tombstones';
@@ -11,8 +12,9 @@ function routeFlatPayload(payload: any, modes: Record<ModeKey, ModeBlock>): void
     for (const ev of asArray(payload.events)) {
         modes[isTestosteroneEster(ev.ester) ? 'transmasc' : 'transfem'].events.push(ev);
     }
-    for (const lab of asArray(payload.labResults)) {
-        modes[isT_LabUnit(lab.unit) ? 'transmasc' : 'transfem'].labResults.push(lab);
+    for (const row of asArray(joinLabResults(payload))) {
+        const lab = normalizeStoredLab(row);
+        modes[flatLabMode(lab, payload.mode, 'transfem')].labResults.push(lab);
     }
     for (const tpl of asArray(payload.doseTemplates)) {
         modes[isTestosteroneEster(tpl.ester) ? 'transmasc' : 'transfem'].doseTemplates.push(tpl);
@@ -30,7 +32,7 @@ export function normalizeSyncState(payload: unknown): SyncState {
             if (!mb || typeof mb !== 'object') continue;
             const m = mb as Record<string, unknown>;
             state.modes[mk].events = asArray(m.events);
-            state.modes[mk].labResults = asArray(m.labResults);
+            state.modes[mk].labResults = asArray(joinLabResults(m)).map(normalizeStoredLab);
             state.modes[mk].doseTemplates = asArray(m.doseTemplates);
             state.modes[mk].deletions = sanitizeTombstones(m.deletions);
             if (m.plan !== undefined) state.modes[mk].plan = asArray(m.plan);

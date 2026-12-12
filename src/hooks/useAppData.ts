@@ -1,3 +1,4 @@
+import { isModelLab } from '../domain/labMarkers';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShowDialog } from '../contexts/DialogContext';
@@ -38,6 +39,7 @@ import type { WidgetMutation, WidgetResult } from '../utils/doseWidgets';
 import { doseReminderPlanKey } from '../utils/doseReminders';
 import { SyncState, fingerprintState, normalizeSyncState } from '../utils/syncMerge';
 import {
+    readModeLabResults,
     readReportRecords,
     planCompleteBackup,
     planSyncedState,
@@ -150,6 +152,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         const nowH = currentTime.getTime() / 3600000;
         return plan.length ? regimensFromPlan(plan, events, nowH) : detectRegimens(events, nowH);
     }, [plan, events, currentTime]);
+    const modeledLabs = useMemo(() => labResults.filter(isModelLab), [labResults]);
     const modeledEvents = useMemo(() => {
         const modeled = defaultModelEvents(events);
         // A removal can end a modeled patch's wear, but cannot supply a concentration on its own.
@@ -173,7 +176,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         events: modeledEvents,
         weightKG: weight,
         birthYear: modelBirthYear,
-        labs: labResults,
+        labs: modeledLabs,
         pkParams,
         calibrationMethod,
         historyMode: calibrationHistoryMode,
@@ -504,12 +507,17 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
     };
     const mergeImportedData = (raw: unknown) => importLegacy(raw, 'merge');
     const snapshots = state.snapshots;
-    const readOtherReportMode = useCallback(() => {
-        const other = identity.mode === 'transfem' ? 'transmasc' : 'transfem';
+    const otherMode = identity.mode === 'transfem' ? 'transmasc' : 'transfem';
+    const readOtherLabIds = useCallback(() => {
         return planRecordOperation({ scope: identity, snapshots }, storage =>
-            readReportRecords(storage, identity.owner, other),
+            readModeLabResults(storage, identity.owner, otherMode).map(lab => lab.id),
         ).result;
-    }, [identity, snapshots]);
+    }, [identity, snapshots, otherMode]);
+    const readOtherReportMode = useCallback(() => {
+        return planRecordOperation({ scope: identity, snapshots }, storage =>
+            readReportRecords(storage, identity.owner, otherMode),
+        ).result;
+    }, [identity, snapshots, otherMode]);
     const buildExportPayload = () => exportRecordState(liveContext());
     const buildCompleteBackupBundle = (createdAt?: string) => {
         const context = liveContext();
@@ -636,6 +644,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         prepareImportedData,
         mergeImportedData,
         buildExportPayload,
+        readOtherLabIds,
         readOtherReportMode,
         buildCompleteBackupBundle,
         previewCompleteBackupBundle,

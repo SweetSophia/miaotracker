@@ -11,19 +11,27 @@ import {
     DoseEvent,
     SimulationResult,
     getHormoneLevelAdvisory,
-    isT_LabUnit,
     labDoseContext,
     labInModelUnit,
     rawModelAtLab,
 } from '../../logic';
 import { Lang } from '../i18n/translations';
-import { formatDate, formatTime, LOCALE_MAP } from '../utils/helpers';
+import { LAB_MARKERS, isModelLab, labMarker, type LabMarker, type LabUnit } from '../domain/labMarkers';
+import { LabTrend } from '../components/LabTrend';
+import { measurementLabel } from '../reports/labels';
+import { createDayLabelFormatter, formatTime, LOCALE_MAP } from '../utils/helpers';
 import LabResultForm from '../components/LabResultForm';
 import VialDoodle from '../components/VialDoodle';
 import CalibrationPlot from '../components/CalibrationPlot';
 import { HormoneLevelAdvisoryLine } from '../components/DoseAdvisory';
 import { fill } from '../utils/regimenText';
-import { labDetailsText, labVsModelPct, reconstructedHormoneHistory, sinceDoseLabel } from '../utils/labReport';
+import {
+    groupLabDraws,
+    labDetailsText,
+    labVsModelPct,
+    reconstructedHormoneHistory,
+    sinceDoseLabel,
+} from '../utils/labReport';
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { copyText } from '../utils/clipboard';
 import { clinicalUnit } from '../utils/clinicalUnit';
@@ -84,20 +92,21 @@ const Lab: React.FC<LabProps> = ({
         scrollParent(rootRef.current)?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
     }, [isQuickAddLabOpen]);
 
-    // A new entry starts in the units the last lab of each hormone used.
-    const [lastE2Unit, lastTUnit] = useMemo(() => {
-        const newestFirst = labResults.slice().sort((a, b) => b.timeH - a.timeH);
-        return [newestFirst.find(r => !isT_LabUnit(r.unit))?.unit, newestFirst.find(r => isT_LabUnit(r.unit))?.unit];
-    }, [labResults]);
-
-    const lastAssay = useMemo(
-        () =>
-            labResults
-                .slice()
-                .sort((a, b) => b.timeH - a.timeH)
-                .find(r => r.assay)?.assay,
-        [labResults],
+    const dayLabel = useMemo(() => createDayLabelFormatter(lang), [lang]);
+    const [filter, setFilter] = useState<LabMarker | null>(null);
+    const newest = useMemo(() => labResults.slice().sort((a, b) => b.timeH - a.timeH), [labResults]);
+    const defaultUnits = useMemo(() => {
+        const units: Partial<Record<LabMarker, LabUnit>> = {};
+        for (const lab of newest) units[labMarker(lab)] ??= lab.unit;
+        return units;
+    }, [newest]);
+    const lastAssay = newest.find(r => r.assay && isModelLab(r))?.assay;
+    const selected = filter && defaultUnits[filter] ? filter : null;
+    const visible = useMemo(
+        () => (selected ? newest.filter(lab => labMarker(lab) === selected) : newest),
+        [newest, selected],
     );
+    const draws = useMemo(() => groupLabDraws(visible), [visible]);
 
     // Copying the details: a tick while it worked, nothing on failure but the
     // button staying as it was. Nothing leaves the device but the clipboard.
@@ -109,7 +118,7 @@ const Lab: React.FC<LabProps> = ({
     }, [copied]);
     const copyDetails = async () => {
         try {
-            await copyText(labDetailsText(labResults, events, simulation));
+            await copyText(labDetailsText(visible, events, simulation));
             setCopied(true);
         } catch {
             /* the clipboard was refused; the button stays as it was */
@@ -149,6 +158,120 @@ const Lab: React.FC<LabProps> = ({
                     .filter(Boolean)
                     .join(', ');
 
+    function renderReading(res: LabResult, grouped: boolean) {
+        const d = new Date(res.timeH * 3600000);
+        const isEditing = editingLabId === res.id;
+        const marker = labMarker(res);
+        const pt = marker === 'E2' ? pointById.get(res.id) : undefined;
+        const isT = marker === 'T';
+        // An estradiol lab the model has no level for is left out
+        // of calibration, and the row says so. The reason names
+        // estradiol: in transmasc mode the doses logged are
+        // testosterone, so "no recent dose" would be untrue.
+        // Testosterone labs are not explained here: in transmasc
+        // mode nearly every lab is one, and a note on each would
+        // be noise.
+        const unused = modelReady && !pt && marker === 'E2';
+        // E2 uses calibration points. Compare T against the raw model.
+        const tModel = isT ? rawModelAtLab(simulation, res) : null;
+        const measured = labInModelUnit(res);
+        const cmp = pt
+            ? { pred: pt.pred, pct: Math.round((pt.ratio - 1) * 100) }
+            : tModel != null && measured != null
+              ? { pred: tModel, pct: labVsModelPct(measured, tModel) }
+              : null;
+        const pct = cmp?.pct ?? 0;
+        const timing = labDoseContext(res, events);
+        const hasReconstructedDoseByDraw = modelReady && cmp !== null && hasReconstructedHormoneHistory(res);
+        return (
+            <div key={res.id} className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0">
+                {/* Each reading opens its own editor, including within a draw. */}
+                <button
+                    type="button"
+                    aria-expanded={isEditing}
+                    className={`w-[calc(100%+1rem)] py-3.5 flex items-start gap-3 text-start cursor-pointer -mx-2 px-2 rounded-md hover:bg-[var(--surface-hover)] ${isEditing ? 'bg-[var(--surface-hover)]' : ''}`}
+                    onClick={() => setEditingLabId(isEditing ? null : res.id)}
+                >
+                    <span
+                        className={`mt-[7px] w-1.5 h-1.5 rounded-full shrink-0 ${unused ? 'bg-[var(--border-strong)]' : 'bg-[var(--accent)]'}`}
+                    />
+                    <span className="flex-1 min-w-0">
+                        <span className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                            <span className="max-w-full text-sm [overflow-wrap:anywhere]">
+                                <span className={`font-medium tabular-nums ${on}`}>
+                                    {formatRecordSummary(res.concValue, locale)} {clinicalUnit(res.unit)}
+                                </span>
+                                <span className={muted}>
+                                    {', '}
+                                    {measurementLabel(marker, t)}
+                                </span>
+                            </span>
+                            {!grouped && (
+                                <span className={`ms-auto shrink-0 text-xs tabular-nums ${muted}`}>
+                                    {formatTime(d)}
+                                </span>
+                            )}
+                        </span>
+                        <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                            {/* Show dose timing only for related model inputs. */}
+                            <span className={`max-w-full text-xs tabular-nums [overflow-wrap:anywhere] ${muted}`}>
+                                {!grouped && dayLabel(d)}
+                                {timing &&
+                                    `${grouped ? '' : ', '}${fill(t('lab.after_dose'), { when: sinceDoseLabel(timing.hoursBefore, t, locale) })}`}
+                                {timing?.event.reconstructedBatchId && (
+                                    <span className="mt-1 block">{t('history.past.reconstructed_context')}</span>
+                                )}
+                            </span>
+                            {/* Compare against the raw model, as in the plot. */}
+                            {cmp && (
+                                <span className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 text-end text-xs tabular-nums [overflow-wrap:anywhere]">
+                                    <span className={muted}>
+                                        {t('cal.plot.before')} {Math.round(cmp.pred)}
+                                    </span>
+                                    <span
+                                        className="rounded-full px-1.5 py-0.5 font-medium"
+                                        style={{
+                                            color: 'var(--on-accent-subtle)',
+                                            background: 'var(--accent-subtle)',
+                                        }}
+                                    >
+                                        {pct === 0
+                                            ? `±${formatRecordPercent(0, locale)}`
+                                            : fill(t(pct > 0 ? 'lab.ratio_above' : 'lab.ratio_below'), {
+                                                  pct: Math.abs(pct),
+                                              })}
+                                    </span>
+                                </span>
+                            )}
+                        </span>
+                        {hasReconstructedDoseByDraw && (
+                            <span className={`block text-xs ${muted} mt-1`}>{t('history.past.model_context')}</span>
+                        )}
+                        {unused && <span className={`block text-xs ${muted} mt-1`}>{t('lab.not_used')}</span>}
+                    </span>
+                </button>
+                {isEditing && (
+                    <div className="pb-4 pt-1">
+                        <LabResultForm
+                            resultToEdit={res}
+                            onSave={async updated => {
+                                if (!(await onSaveLabResult(updated)) || !isMounted()) return false;
+                                setEditingLabId(null);
+                                return true;
+                            }}
+                            onCancel={() => setEditingLabId(null)}
+                            onDelete={async id => {
+                                if (!(await onDeleteLabResult(id)) || !isMounted()) return false;
+                                setEditingLabId(null);
+                                return true;
+                            }}
+                        />
+                    </div>
+                )}
+            </div>
+        );
+    }
+
     return (
         <div ref={rootRef} className="relative md:pb-32">
             {/* Header */}
@@ -177,6 +300,7 @@ const Lab: React.FC<LabProps> = ({
                 id={quickAddId}
                 className="disclosure"
                 data-open={isQuickAddLabOpen}
+                aria-hidden={!isQuickAddLabOpen}
                 {...inertWhen(!isQuickAddLabOpen)}
             >
                 <div className="disclosure-inner">
@@ -187,11 +311,11 @@ const Lab: React.FC<LabProps> = ({
                                     // Force remount on open so the values clear and the date resets to "now" (this row never unmounts, only collapses via CSS).
                                     key={isQuickAddLabOpen ? 'open' : 'closed'}
                                     resultToEdit={null}
-                                    defaultE2Unit={lastE2Unit}
-                                    defaultTUnit={lastTUnit}
+                                    defaultUnits={defaultUnits}
                                     defaultAssay={lastAssay}
                                     onSave={async res => {
                                         if (!(await onSaveLabResult(res)) || !isMounted()) return false;
+                                        setFilter(null);
                                         setIsQuickAddLabOpen(false);
                                         return true;
                                     }}
@@ -244,155 +368,50 @@ const Lab: React.FC<LabProps> = ({
                     </div>
                 ) : (
                     <div className="glass-lens -mx-3 px-3 py-1 sm:mx-0 sm:px-4">
-                        {labResults
-                            .slice()
-                            .sort((a, b) => b.timeH - a.timeH)
-                            .map(res => {
-                                const d = new Date(res.timeH * 3600000);
-                                const isEditing = editingLabId === res.id;
-                                const pt = pointById.get(res.id);
-                                const isT = isT_LabUnit(res.unit);
-                                // An estradiol lab the model has no level for is left out
-                                // of calibration, and the row says so. The reason names
-                                // estradiol: in transmasc mode the doses logged are
-                                // testosterone, so "no recent dose" would be untrue.
-                                // Testosterone labs are not explained here: in transmasc
-                                // mode nearly every lab is one, and a note on each would
-                                // be noise.
-                                const unused = modelReady && !pt && !isT;
-                                // Estradiol compares through calibration's own points;
-                                // testosterone, which nothing calibrates, against the
-                                // model directly, so a transmasc lab reads the same way.
-                                const tModel = isT ? rawModelAtLab(simulation, res) : null;
-                                const cmp = pt
-                                    ? { pred: pt.pred, pct: Math.round((pt.ratio - 1) * 100) }
-                                    : tModel != null
-                                      ? { pred: tModel, pct: labVsModelPct(labInModelUnit(res), tModel) }
-                                      : null;
-                                const pct = cmp?.pct ?? 0;
-                                const timing = labDoseContext(res, events);
-                                const hasReconstructedDoseByDraw =
-                                    modelReady && cmp !== null && hasReconstructedHormoneHistory(res);
-                                return (
-                                    <div
-                                        key={res.id}
-                                        className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0"
-                                    >
-                                        {/* A button, so the row opens its edit form (and
-                                            with it Delete) from the keyboard too. Its parts
-                                            are spans, the only kind a button may hold. */}
-                                        <button
-                                            type="button"
-                                            aria-expanded={isEditing}
-                                            className={`w-[calc(100%+1rem)] py-3.5 flex items-start gap-3 text-start cursor-pointer -mx-2 px-2 rounded-md hover:bg-[var(--surface-hover)] ${isEditing ? 'bg-[var(--surface-hover)]' : ''}`}
-                                            onClick={() => setEditingLabId(isEditing ? null : res.id)}
-                                        >
-                                            <span
-                                                className={`mt-[7px] w-1.5 h-1.5 rounded-full shrink-0 ${unused ? 'bg-[var(--border-strong)]' : 'bg-[var(--accent)]'}`}
-                                            />
-                                            <span className="flex-1 min-w-0">
-                                                <span className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                                                    <span className="max-w-full text-sm [overflow-wrap:anywhere]">
-                                                        <span className={`font-medium tabular-nums ${on}`}>
-                                                            {formatRecordSummary(res.concValue, locale)}{' '}
-                                                            {clinicalUnit(res.unit)}
-                                                        </span>
-                                                        <span className={muted}>
-                                                            {', '}
-                                                            {t(isT ? 'label.t' : 'label.e2')}
-                                                        </span>
-                                                    </span>
-                                                    <span className={`ms-auto shrink-0 text-xs tabular-nums ${muted}`}>
-                                                        {formatTime(d)}
-                                                    </span>
-                                                </span>
-                                                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                                    {/* How long after the dose it was drawn rides on the
-                                                        date: what makes a lab comparable with the curve. */}
-                                                    <span
-                                                        className={`max-w-full text-xs tabular-nums [overflow-wrap:anywhere] ${muted}`}
-                                                    >
-                                                        {formatDate(d, lang)}
-                                                        {timing &&
-                                                            `, ${fill(t('lab.after_dose'), { when: sinceDoseLabel(timing.hoursBefore, t, locale) })}`}
-                                                        {timing?.event.reconstructedBatchId && (
-                                                            <span className="mt-1 block">
-                                                                {t('history.past.reconstructed_context')}
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                    {/* Against the raw model, named as the plot names it, and
-                                                        in words: "13% above" rather than a bare ×1.13. */}
-                                                    {cmp && (
-                                                        <span className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 text-end text-xs tabular-nums [overflow-wrap:anywhere]">
-                                                            <span className={muted}>
-                                                                {t('cal.plot.before')} {Math.round(cmp.pred)}
-                                                            </span>
-                                                            <span
-                                                                className="rounded-full px-1.5 py-0.5 font-medium"
-                                                                style={{
-                                                                    color: 'var(--on-accent-subtle)',
-                                                                    background: 'var(--accent-subtle)',
-                                                                }}
-                                                            >
-                                                                {pct === 0
-                                                                    ? `±${formatRecordPercent(0, locale)}`
-                                                                    : fill(
-                                                                          t(
-                                                                              pct > 0
-                                                                                  ? 'lab.ratio_above'
-                                                                                  : 'lab.ratio_below',
-                                                                          ),
-                                                                          { pct: Math.abs(pct) },
-                                                                      )}
-                                                            </span>
-                                                        </span>
-                                                    )}
-                                                </span>
-                                                {hasReconstructedDoseByDraw && (
-                                                    <span className={`block text-xs ${muted} mt-1`}>
-                                                        {t('history.past.model_context')}
-                                                    </span>
-                                                )}
-                                                {unused && (
-                                                    <span className={`block text-xs ${muted} mt-1`}>
-                                                        {t('lab.not_used')}
-                                                    </span>
-                                                )}
-                                            </span>
-                                        </button>
-                                        <div
-                                            className={`grid ${isEditing ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-                                            {...inertWhen(!isEditing)}
-                                        >
-                                            <div className="overflow-hidden">
-                                                <div className="pb-4 pt-1">
-                                                    <NativeBackScope active={isEditing}>
-                                                        <LabResultForm
-                                                            resultToEdit={res}
-                                                            onSave={async updated => {
-                                                                if (!(await onSaveLabResult(updated)) || !isMounted())
-                                                                    return false;
-                                                                setEditingLabId(null);
-                                                                return true;
-                                                            }}
-                                                            onCancel={() => setEditingLabId(null)}
-                                                            onDelete={async id => {
-                                                                if (!(await onDeleteLabResult(id)) || !isMounted())
-                                                                    return false;
-                                                                setEditingLabId(null);
-                                                                return true;
-                                                            }}
-                                                        />
-                                                    </NativeBackScope>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                        <div role="group" aria-label={t('report.hormones')} className="flex flex-wrap gap-2 py-3">
+                            {[null, ...LAB_MARKERS.filter(marker => defaultUnits[marker])].map(marker => (
+                                <button
+                                    key={marker ?? 'all'}
+                                    type="button"
+                                    aria-pressed={selected === marker}
+                                    aria-label={
+                                        marker === 'E2' || marker === 'T'
+                                            ? measurementLabel(marker, t) + ' (' + marker + ')'
+                                            : marker
+                                              ? measurementLabel(marker, t)
+                                              : t('history.filter_all')
+                                    }
+                                    onClick={() => {
+                                        setFilter(marker);
+                                        setEditingLabId(null);
+                                        setCopied(false);
+                                    }}
+                                    className="logging-touch-target rounded-full border border-[var(--border)] px-3 py-1.5 text-sm aria-pressed:bg-[var(--accent-subtle)] aria-pressed:text-[var(--on-accent-subtle)]"
+                                >
+                                    {marker ?? t('history.filter_all')}
+                                </button>
+                            ))}
+                        </div>
+                        {selected && <LabTrend marker={selected} labs={visible} />}
+                        {draws.map(draw => {
+                            const grouped = draw.length > 1;
+                            const drawn = new Date(draw[0].timeH * 3600000);
+                            return (
+                                <section
+                                    key={draw[0].id}
+                                    className="border-t-(length:--hairline) border-[var(--border)]"
+                                >
+                                    {grouped && (
+                                        <h3 className="pt-3 text-sm font-medium text-[var(--text-muted)]">
+                                            {dayLabel(drawn)}, {formatTime(drawn)}
+                                        </h3>
+                                    )}
+                                    {draw.map(res => renderReading(res, grouped))}
+                                </section>
+                            );
+                        })}
 
-                        {/* Clear all — the last result row's border-b is the divider above this */}
+                        {/* A filtered list must never offer to erase hidden results. */}
                         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
                             <button
                                 onClick={copyDetails}
@@ -401,18 +420,20 @@ const Lab: React.FC<LabProps> = ({
                                 <CopyTick copied={copied} size={14} />
                                 <SwapLabel show={copied} off={t('lab.copy_details')} on={t('lab.copied')} />
                             </button>
-                            <button
-                                onClick={onClearLabResults}
-                                className="logging-touch-target ms-auto max-w-full text-end text-sm font-medium text-[var(--danger)] [overflow-wrap:anywhere]"
-                            >
-                                {t('lab.clear_all')}
-                            </button>
+                            {!selected && (
+                                <button
+                                    onClick={onClearLabResults}
+                                    className="logging-touch-target ms-auto max-w-full text-end text-sm font-medium text-[var(--danger)] [overflow-wrap:anywhere]"
+                                >
+                                    {t('lab.clear_all')}
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
 
                 {/* How the labs sit against the model, before and after calibration */}
-                {hasCal && (
+                {hasCal && (!selected || selected === 'E2') && (
                     <div className="glass-lens -mx-3 p-4 sm:mx-0 sm:p-5">
                         <CalibrationPlot calibration={calibration} t={t} lang={lang} />
                     </div>

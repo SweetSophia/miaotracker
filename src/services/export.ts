@@ -1,4 +1,5 @@
-import { DoseEvent, LabResult, activeCompoundName, isT_LabUnit } from '../../logic';
+import { labMarker } from '../domain/labMarkers';
+import { DoseEvent, LabResult, activeCompoundName } from '../../logic';
 import { formatDate } from '../utils/helpers';
 import type { Lang } from '../i18n/translations';
 
@@ -33,11 +34,12 @@ export const exportToCSV = (data: ExportData): string => {
 
     // Labs
     labResults.forEach(l => {
+        const marker = labMarker(l);
         const date = formatDate(new Date(l.timeH * 3600000), lang);
         rows.push([
             t('export.val.lab'),
             date,
-            isT_LabUnit(l.unit) ? 'Testosterone' : 'Estradiol',
+            marker === 'T' ? 'Testosterone' : marker === 'E2' ? 'Estradiol' : marker,
             l.concValue,
             l.unit,
             '-',

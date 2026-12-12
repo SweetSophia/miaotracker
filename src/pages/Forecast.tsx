@@ -1,3 +1,4 @@
+import { isModelLab } from '../domain/labMarkers';
 import React, { useMemo, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useLauncherShortcutBlocker } from '../hooks/useLauncherShortcut';
@@ -125,7 +126,7 @@ const Forecast: React.FC<ForecastProps> = ({
     events,
     weight,
     birthYear,
-    labResults,
+    labResults: allLabs,
     calibration,
     modelStatus = 'ready',
     pkParams = null,
@@ -136,6 +137,7 @@ const Forecast: React.FC<ForecastProps> = ({
     nowH,
     onSaveTemplate,
 }) => {
+    const labResults = React.useMemo(() => allLabs.filter(isModelLab), [allLabs]);
     const { t, lang } = useTranslation();
     const { mode, isTransmasc } = useHRTMode();
     const { showDialog } = useDialog();

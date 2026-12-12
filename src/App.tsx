@@ -236,6 +236,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         prepareImportedData,
         mergeImportedData,
         buildExportPayload,
+        readOtherLabIds,
         readOtherReportMode,
         buildCompleteBackupBundle,
         previewCompleteBackupBundle,
@@ -631,7 +632,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
             }
             const run = () => resolve(apply());
             const { modes } = buildExportPayload();
-            if (Object.values(modes).every(m => !m.events.length && !m.labResults.length && !m.doseTemplates.length)) {
+            if (
+                Object.values(modes).every(
+                    m => !m.events.length && !m.labResults.length && !m.panelResults?.length && !m.doseTemplates.length,
+                )
+            ) {
                 run();
                 return;
             }
@@ -1566,6 +1571,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onCloudSave={handleCloudSave}
                                 onCloudLoad={handleCloudLoad}
                                 onCloudMerge={handleCloudMerge}
+                                readOtherLabIds={readOtherLabIds}
                                 localData={{ events, labResults, doseTemplates, weight }}
                                 onNavigate={v => handleViewChange(v as ViewKey)}
                                 twoFAEnabled={twoFAEnabled}

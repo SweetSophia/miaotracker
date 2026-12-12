@@ -1,3 +1,4 @@
+import { labMarker } from '../domain/labMarkers';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Info, Share, ChevronRight } from '../components/icons';
@@ -8,7 +9,6 @@ import {
     LabResult,
     getDoseAdvisory,
     getHormoneLevelAdvisory,
-    isT_LabUnit,
     CPA_MIN_NGML,
 } from '../../logic';
 import ResultChart, { ResultChartPlaceholder } from '../components/ResultChart';
@@ -237,7 +237,7 @@ const Home: React.FC<HomeProps> = ({
         [supplies, events, regimens, nowH, supplyLeadDays],
     );
     const hormoneAdvisory = React.useMemo(() => getHormoneLevelAdvisory(labResults), [labResults]);
-    const hasLabForMode = labResults.some(l => (isTransmasc ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit)));
+    const hasLabForMode = labResults.some(l => labMarker(l) === (isTransmasc ? 'T' : 'E2'));
     // With no lab yet to anchor the estimate, the way to add one sits by the
     // reading it would correct.
     const showCalibrate = events.length > 0 && !hasLabForMode;

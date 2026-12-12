@@ -19,6 +19,7 @@ import {
     type CompleteBackupActive,
 } from '../utils/backupBundle';
 import { MODE_KEYS, type SyncState } from '../utils/syncMerge';
+import { normalizeStoredLab } from '../utils/labPanelBackup';
 import { planRecordOperation, type RecordContext } from './snapshot';
 export { planRecordOperation } from './snapshot';
 export type { RecordContext, RecordOperation, RecordPlan } from './snapshot';
@@ -31,11 +32,16 @@ function readModeList<T>(storage: StorageLike, owner: string, mode: HRTMode, suf
     return parsed as T[];
 }
 
+/** A lab-only merge can still be previewed if the dose history is unreadable. */
+export function readModeLabResults(storage: StorageLike, owner: string, mode: HRTMode) {
+    return readModeList<LabResult>(storage, owner, mode, 'lab-results').map(normalizeStoredLab);
+}
+
 /** A report needs only the confirmed dose and lab entries for the requested mode. */
 export function readReportRecords(storage: StorageLike, owner: string, mode: HRTMode) {
     return {
         events: readModeList<DoseEvent>(storage, owner, mode, 'events'),
-        labResults: readModeList<LabResult>(storage, owner, mode, 'lab-results'),
+        labResults: readModeLabResults(storage, owner, mode),
     };
 }
 

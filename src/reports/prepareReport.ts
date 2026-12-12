@@ -1,23 +1,18 @@
-import { Route, convertToNgDl, convertToPgMl } from '../../logic';
+import { measuredSeries } from '../utils/labSeries';
+import { LAB_MARKERS } from '../domain/labMarkers';
+import { Route } from '../../logic';
 import type { DoseEvent, HRTMode, LabResult } from '../../logic';
 import { hasDefaultHormoneDose } from '../domain/dispatch';
 import type { ReportCopyKey } from '../i18n/reportCopy';
 import { toDayKey } from '../utils/helpers';
 import { scaleReportCharts } from './chartScale';
 import { labHormone } from './labels';
-import type {
-    PreparedReport,
-    ReportChart,
-    ReportEstimateSource,
-    ReportHormone,
-    ReportRecords,
-    ReportSelection,
-} from './types';
+import type { PreparedReport, ReportChart, ReportEstimateSource, ReportRecords, ReportSelection } from './types';
 
-const HORMONE_ORDER: readonly ReportHormone[] = ['E2', 'T'];
+type ModelHormone = 'E2' | 'T';
 const REPORT_MODE_ORDER: readonly (HRTMode | undefined)[] = ['transfem', 'transmasc', undefined];
 
-const CHART_UNITS: Record<ReportHormone, ReportChart['unit']> = { E2: 'pg/mL', T: 'ng/dL' };
+const CHART_UNITS: Record<ModelHormone, ReportChart['unit']> = { E2: 'pg/mL', T: 'ng/dL' };
 
 const RANGE_DATES: Record<'30' | '90', number> = { '30': 30, '90': 90 };
 
@@ -103,7 +98,7 @@ export function reportMedicationKey(event: DoseEvent): string {
     return `${route}:${event.ester}`;
 }
 
-function modeHormone(mode: ReportEstimateSource['mode']): ReportHormone {
+function modeHormone(mode: ReportEstimateSource['mode']): ModelHormone {
     return mode === 'transmasc' ? 'T' : 'E2';
 }
 
@@ -170,33 +165,10 @@ function interiorPoints(
     return kept;
 }
 
-/** The points of one measured series, and the ones that cannot be drawn. */
-interface MeasuredSeries {
-    points: ReportChart['points'];
-    omitted: number;
-}
-
-function measuredPoints(labs: readonly LabResult[], hormone: ReportHormone): MeasuredSeries {
-    const points: ReportChart['points'] = [];
-    let omitted = 0;
-    for (const lab of labs) {
-        if (labHormone(lab) !== hormone) continue;
-        const value = hormone === 'T' ? convertToNgDl(lab.concValue, lab.unit) : convertToPgMl(lab.concValue, lab.unit);
-        // A conversion can overflow even when the original lab value is finite.
-        if (!Number.isFinite(value)) {
-            omitted += 1;
-            continue;
-        }
-        points.push({ timeH: lab.timeH, value });
-    }
-    points.sort((a, b) => a.timeH - b.timeH);
-    return { points, omitted };
-}
-
 /** Clip the active mode's calibrated, full-history curve to the selected dates and the present. */
 function estimatedPoints(
     estimate: ReportEstimateSource,
-    hormone: ReportHormone,
+    hormone: ModelHormone,
     range: ResolvedRange,
     nowH: number,
 ): ReportChart['points'] {
@@ -259,19 +231,12 @@ export function prepareReport(
             const groups = selection.bothModes
                 ? REPORT_MODE_ORDER.map(mode => ({ mode, labs: labResults.filter(lab => lab.reportMode === mode) }))
                 : [{ mode: undefined, labs: labResults }];
-            for (const hormone of HORMONE_ORDER) {
+            for (const hormone of LAB_MARKERS) {
                 if (!selectedHormones.has(hormone)) continue;
                 for (const { mode, labs } of groups) {
-                    const { points, omitted } = measuredPoints(labs, hormone);
-                    if (!points.length && !omitted) continue;
-                    charts.push({
-                        kind: 'measured',
-                        hormone,
-                        unit: CHART_UNITS[hormone],
-                        mode,
-                        points,
-                        omittedPoints: omitted,
-                    });
+                    for (const series of measuredSeries(labs, hormone)) {
+                        charts.push({ kind: 'measured', hormone, mode, ...series });
+                    }
                 }
             }
         }
@@ -313,6 +278,7 @@ export function defaultReportSelection(): ReportSelection {
         range: '90',
         from: '',
         to: '',
+        // Keep the previous disclosure default. Extra tests are opt-in.
         hormones: ['E2', 'T'],
         medications: null,
         bothModes: false,

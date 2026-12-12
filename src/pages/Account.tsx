@@ -30,6 +30,7 @@ import Point from '../components/Point';
 import PasswordStrengthHint from '../components/PasswordStrengthHint';
 import { newPasswordLevel } from '../../passwordStrength';
 import { describeAuthError } from '../utils/authError';
+import { inertWhen } from '../utils/inert';
 import { getShareCopy } from '../i18n/share';
 
 import { useAuth } from '../contexts/AuthContext';
@@ -38,6 +39,8 @@ import {
     readCloudBackup,
     unlockCloudBackup,
     normalizeBackupPayload,
+    previewLabKey,
+    type BackupSummary,
     hasCloudKey,
     deriveAndCacheCloudKey,
 } from '../utils/cloudBackup';
@@ -67,6 +70,7 @@ interface AccountProps {
     onCloudSave: () => void;
     onCloudLoad: (backupId?: string) => void;
     onCloudMerge: (backupId: string) => void;
+    readOtherLabIds: () => string[];
     localData: LocalData;
     onNavigate: (view: string) => void;
     twoFAEnabled: boolean;
@@ -123,6 +127,7 @@ const Account: React.FC<AccountProps> = ({
     onCloudSave,
     onCloudLoad,
     onCloudMerge,
+    readOtherLabIds,
     localData,
     onNavigate,
     twoFAEnabled,
@@ -152,7 +157,7 @@ const Account: React.FC<AccountProps> = ({
     const [listedAt, setListedAt] = useState(() => Math.floor(Date.now() / 1000));
     const [savingCloud, setSavingCloud] = useState(false);
     const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [expandedData, setExpandedData] = useState<Record<string, any>>({});
+    const [expandedData, setExpandedData] = useState<Record<string, BackupSummary>>({});
     const [expandLoading, setExpandLoading] = useState<string | null>(null);
     const [mergeDiffId, setMergeDiffId] = useState<string | null>(null);
     // Unlock prompt for end-to-end-encrypted backups when this device lacks the key.
@@ -295,7 +300,8 @@ const Account: React.FC<AccountProps> = ({
             const backup = await cloudService.loadOne(token!, b.id);
             const res = await readCloudBackup(backup.data);
             if (res.status === 'ok') {
-                setExpandedData(prev => ({ ...prev, [b.id]: normalizeBackupPayload(res.data, mode) }));
+                const summary = normalizeBackupPayload(res.data, mode);
+                setExpandedData(prev => ({ ...prev, [b.id]: summary }));
             } else if (res.status === 'locked') {
                 // Encrypted but no key on this device — ask for the password.
                 setExpandLoading(null);
@@ -396,7 +402,8 @@ const Account: React.FC<AccountProps> = ({
             }
             const res = await unlockCloudBackup(unlockTarget.rawData, password, user.id);
             if (res.status === 'ok') {
-                setExpandedData(prev => ({ ...prev, [unlockTarget.backupId]: normalizeBackupPayload(res.data, mode) }));
+                const summary = normalizeBackupPayload(res.data, mode);
+                setExpandedData(prev => ({ ...prev, [unlockTarget.backupId]: summary }));
                 setExpandedId(unlockTarget.backupId);
                 setUnlockTarget(null);
             } else {
@@ -418,20 +425,35 @@ const Account: React.FC<AccountProps> = ({
         setUnlockError(null);
     };
 
-    const computeDiff = (backupData: any) => {
+    const previewLabs = expandedId ? expandedData[expandedId]?.labKeys : undefined;
+    const localLabKeys = useMemo(() => {
+        const keys = new Set(localData.labResults.map(lab => previewLabKey(mode, lab.id)));
+        const other = mode === 'transfem' ? 'transmasc' : 'transfem';
+        const prefix = previewLabKey(other, '');
+        if (!previewLabs?.some(key => key.startsWith(prefix))) return keys;
+        try {
+            for (const id of readOtherLabIds()) keys.add(previewLabKey(other, id));
+            return keys;
+        } catch {
+            // A missing comparison must not promise a merge into an unreadable local mode.
+            return null;
+        }
+    }, [previewLabs, localData.labResults, mode, readOtherLabIds]);
+
+    const computeDiff = (backupData: BackupSummary) => {
+        if (!localLabKeys) return null;
         const localEventIds = new Set(localData.events.map((e: any) => e.id));
-        const localLabIds = new Set(localData.labResults.map((r: any) => r.id));
         const localTemplateIds = new Set(localData.doseTemplates.map((t: any) => t.id));
         const backupEventIds = new Set((backupData.events || []).map((e: any) => e.id));
-        const backupLabIds = new Set((backupData.labResults || []).map((r: any) => r.id));
+        const backupLabIds = new Set(backupData.labKeys);
         const backupTemplateIds = new Set((backupData.doseTemplates || []).map((t: any) => t.id));
 
         const newEvents = (backupData.events || []).filter((e: any) => !localEventIds.has(e.id));
-        const newLabs = (backupData.labResults || []).filter((r: any) => !localLabIds.has(r.id));
+        const newLabs = backupData.labKeys.filter(key => !localLabKeys.has(key));
         const newTemplates = (backupData.doseTemplates || []).filter((t: any) => !localTemplateIds.has(t.id));
 
         const localOnlyEvents = localData.events.filter((e: any) => !backupEventIds.has(e.id));
-        const localOnlyLabs = localData.labResults.filter((r: any) => !backupLabIds.has(r.id));
+        const localOnlyLabs = [...localLabKeys].filter(key => !backupLabIds.has(key));
         const localOnlyTemplates = localData.doseTemplates.filter((t: any) => !backupTemplateIds.has(t.id));
 
         return {
@@ -856,7 +878,13 @@ const Account: React.FC<AccountProps> = ({
                                                 className={`chev ${iconCls} ${expandedId === b.id ? 'rotate-180' : ''}`}
                                             />
                                         </div>
-                                        <div className="disclosure" data-open={expandedId === b.id}>
+                                        {/* Keep folded controls out of the tab order and prevent merge results
+                                            from anchoring to a hidden confirmation button. */}
+                                        <div
+                                            className="disclosure"
+                                            data-open={expandedId === b.id}
+                                            {...inertWhen(expandedId !== b.id)}
+                                        >
                                             <div className="disclosure-inner">
                                                 <div className="pb-4 pt-1 space-y-3">
                                                     {expandLoading === b.id ? (
@@ -886,7 +914,7 @@ const Account: React.FC<AccountProps> = ({
                                                                             },
                                                                             {
                                                                                 label: t('account.backup_labs'),
-                                                                                val: (data.labResults || []).length,
+                                                                                val: data.labKeys.length,
                                                                             },
                                                                             {
                                                                                 label: t('account.backup_templates'),
@@ -938,13 +966,18 @@ const Account: React.FC<AccountProps> = ({
                                                                     {/* Merge diff panel */}
                                                                     <div
                                                                         className={`grid ${showingDiff ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                                                                        {...inertWhen(!showingDiff)}
                                                                     >
                                                                         <div className="overflow-hidden">
                                                                             <div className="space-y-2 pt-2">
                                                                                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                                                                                     {t('account.merge_preview')}
                                                                                 </p>
-                                                                                {diff.totalDiff === 0 ? (
+                                                                                {!diff ? (
+                                                                                    <p role="alert">
+                                                                                        {t('storage.startup_title')}
+                                                                                    </p>
+                                                                                ) : diff.totalDiff === 0 ? (
                                                                                     <p className="text-xs text-[var(--text-muted)] py-2 text-center">
                                                                                         {t('account.nothing_to_merge')}
                                                                                     </p>
@@ -1083,7 +1116,7 @@ const Account: React.FC<AccountProps> = ({
                                                                                         )}
                                                                                     </div>
                                                                                 )}
-                                                                                {diff.total > 0 && (
+                                                                                {diff && diff.total > 0 && (
                                                                                     <button
                                                                                         onClick={() => {
                                                                                             onCloudMerge(b.id);
@@ -1120,7 +1153,7 @@ const Account: React.FC<AccountProps> = ({
                                                                         >
                                                                             <Merge size={13} strokeWidth={1.5} />
                                                                             {t('account.merge')}
-                                                                            {diff.total > 0 && (
+                                                                            {diff && diff.total > 0 && (
                                                                                 <span className="text-xs text-[var(--text-muted)] font-medium">
                                                                                     +{diff.total}
                                                                                 </span>

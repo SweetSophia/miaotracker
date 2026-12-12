@@ -1080,31 +1080,35 @@ test('the report keeps its choices when the panel is folded and opened again', a
     await expectCounts(page, { doses: 2, labs: 2 });
 });
 
-test('a corrupt other mode keeps the current mode in the preview and waits for the scope to be dropped', async ({
-    page,
-    context,
-}) => {
-    await page.clock.setFixedTime(NOW);
-    // The other mode's lab results are not a list, so they cannot be read.
-    await seedStorage(context, reportStorage({ 'hrt-masc-lab-results': '{"not":"an array"}' }));
-    await gotoApp(page);
-    await openReport(page);
+for (const [problem, otherLabs] of [
+    ['unreadable list', '{"not":"an array"}'],
+    ['ambiguous unit outside the date range', JSON.stringify([{ ...reportMascLab, timeH: 1, unit: 'ng/ml' }])],
+] as const) {
+    test(
+        'a corrupt other mode keeps the current mode in the preview and blocks saving: ' + problem,
+        async ({ page, context }) => {
+            await page.clock.setFixedTime(NOW);
+            await seedStorage(context, reportStorage({ 'hrt-masc-lab-results': otherLabs }));
+            await gotoApp(page);
+            await openReport(page);
 
-    await bothModesChoice(page).check();
+            await bothModesChoice(page).check();
 
-    // The current mode's records are still in the preview.
-    await expectCounts(page, { doses: 1, labs: 1 });
-    await expect(page.getByRole('alert').filter({ hasText: SCOPE_ERROR })).toBeVisible();
-    await expect(bothModesChoice(page)).toHaveAccessibleDescription(SCOPE_ERROR);
-    // Nothing is written while the scope that cannot be read is still asked for.
-    await expect(saveReportButton(page)).toBeDisabled();
+            // The current mode's records are still in the preview.
+            await expectCounts(page, { doses: 1, labs: 1 });
+            await expect(page.getByRole('alert').filter({ hasText: SCOPE_ERROR })).toBeVisible();
+            await expect(bothModesChoice(page)).toHaveAccessibleDescription(SCOPE_ERROR);
+            // Nothing is written while the scope that cannot be read is still asked for.
+            await expect(saveReportButton(page)).toBeDisabled();
 
-    // The scope has to be dropped on purpose before the report can be saved.
-    await bothModesChoice(page).uncheck();
-    await expect(page.getByText(SCOPE_ERROR)).toBeHidden();
-    await expectCounts(page, { doses: 1, labs: 1 });
-    await expect(saveReportButton(page)).toBeEnabled();
-});
+            // The scope has to be dropped on purpose before the report can be saved.
+            await bothModesChoice(page).uncheck();
+            await expect(page.getByText(SCOPE_ERROR)).toBeHidden();
+            await expectCounts(page, { doses: 1, labs: 1 });
+            await expect(saveReportButton(page)).toBeEnabled();
+        },
+    );
+}
 
 test('the report options fit a narrow phone screen', async ({ page, context }, testInfo) => {
     await page.clock.setFixedTime(NOW);
@@ -1135,4 +1139,34 @@ test('the report options fit a narrow phone screen', async ({ page, context }, t
     const path = testInfo.outputPath('report-options-narrow.png');
     await page.screenshot({ path, animations: 'disabled' });
     await testInfo.attach('report-options-narrow', { path, contentType: 'image/png' });
+});
+
+test('lab measurements opt in separately even when SHBG, progesterone and testosterone share a unit', async ({
+    page,
+    context,
+}, testInfo) => {
+    await page.clock.setFixedTime(NOW);
+    const panel = [
+        { ...reportLab, drawId: 'draw', id: 'shbg', analyte: 'SHBG', concValue: 45.23, unit: 'nmol/l' },
+        { ...reportLab, drawId: 'draw', id: 'p4', analyte: 'P4', concValue: 16.14, unit: 'nmol/l' },
+        { ...reportLab, drawId: 'draw', id: 'testosterone', analyte: 'T', concValue: 3.72, unit: 'nmol/l' },
+    ];
+    await seedStorage(context, reportStorage({ 'hrt-lab-results': JSON.stringify(panel) }));
+    await gotoApp(page);
+    await openReport(page);
+    await expectCounts(page, { doses: 1, labs: 1 });
+    const shbg = page.getByRole('checkbox', { name: /SHBG/ });
+    await expect(shbg).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: /Progesterone/ })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Testosterone', exact: true }).uncheck();
+    await expectCounts(page, { doses: 1, labs: 0 });
+    await shbg.check();
+    await measuredChoice(page).check();
+    await expectCounts(page, { doses: 1, labs: 1 });
+    const pdf = await download(page, () => saveReportButton(page).click(), `hrt-report-${DATE}.pdf`, testInfo);
+    const text = reportText(pdf);
+    expect(text).toMatch(/SHBG\s+45\.23\s+nmol\/L/);
+    expect(text).toMatch(/^SHBG\nMeasured lab results$/m);
+    expect(text).not.toContain('16.14');
+    expect(text).not.toContain('3.72');
 });

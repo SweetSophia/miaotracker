@@ -33,6 +33,7 @@
  * uploaded; a sync in flight absorbs any trigger that arrives while it runs;
  * and foreground/poll syncs are floored at one a minute.
  */
+import { splitLabResults } from '../utils/labPanelBackup';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiErrorCode } from '../services/apiClient';
@@ -244,6 +245,18 @@ export const useCloudSync = ({
      */
     const lastSeenBackupRef = useRef<string | null>(null);
 
+    // Both sync paths must stop before uploading if either local mode cannot be read.
+    const readLocal = useCallback(() => {
+        try {
+            const payload = buildPayloadRef.current();
+            return { payload, local: normalizeSyncState(payload) };
+        } catch {
+            lastErrorCodeRef.current = 'LOCAL_RECORDS';
+            setState(prev => ({ ...prev, status: 'error', errorCode: 'LOCAL_RECORDS' }));
+            return null;
+        }
+    }, []);
+
     /** Fetch the newest backup we can actually read, plus what the newest *is*. */
     const readRemote = useCallback(
         async (authToken: string): Promise<{ read: RemoteRead; newestId: string | null }> => {
@@ -257,7 +270,12 @@ export const useCloudSync = ({
                 const backup = await cloudService.loadOne(authToken, meta.id);
                 const read = await readCloudBackup(backup.data);
                 if (read.status === 'ok') {
-                    return { read: { kind: 'state', state: normalizeSyncState(read.data) }, newestId };
+                    try {
+                        return { read: { kind: 'state', state: normalizeSyncState(read.data) }, newestId };
+                    } catch {
+                        // A decoded payload with invalid lab identities must not be overwritten from an older revision.
+                        return { read: { kind: 'unreadable' }, newestId };
+                    }
                 }
                 if (read.status === 'locked') {
                     sawLocked = true;
@@ -318,8 +336,9 @@ export const useCloudSync = ({
                 lockedRef.current = false;
 
                 const applyLocal = applyRemoteRef.current;
-                const localPayload = buildPayloadRef.current();
-                const local = normalizeSyncState(localPayload);
+                const snapshot = readLocal();
+                if (!snapshot) return 'error';
+                const { payload: localPayload, local } = snapshot;
 
                 if (remote.kind === 'orphaned') {
                     // Nothing to merge with — the cloud copy is ciphertext no key on
@@ -372,7 +391,7 @@ export const useCloudSync = ({
                 }
             }
         },
-        [readRemote, stillCurrent],
+        [readLocal, readRemote, stillCurrent],
     );
 
     const runPush = useCallback(async (): Promise<void> => {
@@ -394,8 +413,10 @@ export const useCloudSync = ({
             return;
         }
 
-        const payload = buildPayloadRef.current();
-        const fingerprint = fingerprintState(normalizeSyncState(payload));
+        const snapshot = readLocal();
+        if (!snapshot) return;
+        const { payload, local } = snapshot;
+        const fingerprint = fingerprintState(local);
         if (fingerprint === lastPushedRef.current) return;
 
         runningRef.current = true;
@@ -433,7 +454,7 @@ export const useCloudSync = ({
                 void runSync();
             }
         }
-    }, [runSync, stillCurrent]);
+    }, [readLocal, runSync, stillCurrent]);
 
     // --- Reset whenever the account (or the toggle) changes ---
     useEffect(() => {
@@ -545,14 +566,18 @@ export const useCloudSync = ({
  */
 function toPayload(localPayload: any, merged: SyncState): any {
     const activeMode = localPayload?.mode === 'transmasc' ? 'transmasc' : 'transfem';
-    const active = merged.modes[activeMode];
+    const modes = {
+        transfem: { ...merged.modes.transfem, ...splitLabResults(merged.modes.transfem.labResults) },
+        transmasc: { ...merged.modes.transmasc, ...splitLabResults(merged.modes.transmasc.labResults) },
+    };
+    const active = modes[activeMode];
     return {
         ...localPayload,
         weight: merged.weight ?? localPayload?.weight,
         weightUpdatedAt: merged.weightUpdatedAt || undefined,
         birthYear: merged.birthYear ?? null,
         birthYearUpdatedAt: merged.birthYearUpdatedAt || undefined,
-        modes: merged.modes,
+        modes,
         events: active.events,
         labResults: active.labResults,
         doseTemplates: active.doseTemplates,
@@ -579,5 +604,6 @@ const DESCRIBED_SYNC_ERRORS: ReadonlySet<string> = new Set([
 
 /** The one-line reason for a sync failure, in the reader's language. */
 export function describeSyncError(code: string | null, t: (key: string) => string): string {
+    if (code === 'LOCAL_RECORDS') return t('storage.startup_title');
     return t(`sync.error.${code && DESCRIBED_SYNC_ERRORS.has(code) ? code : 'generic'}`);
 }

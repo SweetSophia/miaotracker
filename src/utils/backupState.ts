@@ -1,3 +1,4 @@
+import { normalizeStoredLab, splitLabResults, storedLabIdentity } from './labPanelBackup';
 import { v4 as uuidv4 } from 'uuid';
 import {
     DoseEvent,
@@ -19,7 +20,7 @@ import {
 } from '../domain/engine';
 import { MODE_KEYS, ModeKey, SyncState, Tombstones, pruneTombstones, sanitizeTombstones } from './syncMerge';
 import { cleanDoseMG } from './cleanDose';
-import { isReconstructedBatchId } from './backupRecords';
+import { isReconstructedBatchId, MAX_IMPORT_ENTRIES } from './backupRecords';
 import { legacyCpaItem, normalizePlanItem, type PlanItem } from './plan';
 
 /** Minimal storage surface used by the pure backup helpers. */
@@ -139,6 +140,7 @@ export interface ExportPayload {
         {
             events: DoseEvent[];
             labResults: LabResult[];
+            panelResults?: LabResult[];
             doseTemplates: DoseTemplate[];
             deletions: Tombstones;
             /** Left out while this device has never had a plan, so it can't erase another device's. */
@@ -171,7 +173,7 @@ export interface AppliedSyncedState {
     modelSettings?: ModelSettings;
 }
 
-export const MAX_IMPORT_ENTRIES = 20000;
+export { MAX_IMPORT_ENTRIES };
 
 /** Carry a record's edit stamp through sanitising; absent or junk becomes undefined. */
 export const keepStamp = (raw: any): number | undefined => {
@@ -294,17 +296,17 @@ export const sanitizeImportedLabResults = (raw: any): LabResult[] => {
     return raw
         .map((item: any) => {
             if (!item || typeof item !== 'object') return null;
-            const { timeH, concValue, unit } = item;
+            const { timeH, concValue } = item;
             const timeNum = Number(timeH);
             const valNum = Number(concValue);
             if (!Number.isFinite(timeNum) || !Number.isFinite(valNum)) return null;
-            const unitVal =
-                unit === 'pg/ml' || unit === 'pmol/l' || unit === 'ng/dl' || unit === 'nmol/l' ? unit : 'pmol/l';
+            const identity = storedLabIdentity(item);
+            if (!identity) throw new Error('Invalid lab marker or unit');
             return {
                 id: typeof item.id === 'string' ? item.id : uuidv4(),
                 timeH: timeNum,
                 concValue: valNum,
-                unit: unitVal,
+                ...identity,
                 ...(isLabAssay(item.assay) ? { assay: item.assay } : {}),
                 updatedAt: keepStamp(item),
             } as LabResult;
@@ -398,6 +400,8 @@ export const buildExportPayloadFromStorage = (
     };
 
     const model = readModelSettingsFromStorage(storage, owner);
+    for (const mode of MODE_KEYS)
+        Object.assign(modes[mode], splitLabResults(modes[mode].labResults.map(normalizeStoredLab)));
 
     return {
         meta: { version: 2, exportedAt },
@@ -413,7 +417,7 @@ export const buildExportPayloadFromStorage = (
         // cached or desktop builds, and the upstream HRT-Recorder-online),
         // which would otherwise find an empty file.
         events: active.events,
-        labResults: active.labResults,
+        labResults: modes[activeMode].labResults,
         doseTemplates: active.doseTemplates,
         // Explicitly null when the user cleared them.
         pkParams: active.pkParams ?? null,

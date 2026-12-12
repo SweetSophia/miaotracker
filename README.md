@@ -35,6 +35,7 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 ### Records and exports
 
 - **On-device records.** Log doses and lab results in feminizing and masculinizing modes. Records are encrypted at rest in a local SQLCipher database with a key protected by Android Keystore.
+- **Lab panels.** In **Labs → Add lab result**, record estradiol, testosterone, progesterone, prolactin, FSH, LH and SHBG from one draw. Edit or delete readings individually, filter by marker and choose what goes into a PDF. [Web imports preserve E2 and T only](./docs/mobile/lab-panels.md#backups-and-web-compatibility).
 - **Decimal entry.** Enter a dose or lab result as `1,5` or `1.5`. Both save the same value. Ambiguous entries such as `1,234` in English show a format hint.
 - **Complete backups.** Use Android's file picker to save records from both modes, plans, supplies, calibration, and portable settings as readable JSON or a password-protected backup. Choose to merge or replace when restoring. Losing the password makes the protected backup unrecoverable. You can also import compatible backups from the web tracker and earlier Android previews.
 - **Custom PDF exports.** Choose a date range, medications, and lab measurements. Add optional graphs for measured results and estimated levels. Review your selections and record counts before saving. The app generates the PDF offline in your app language.

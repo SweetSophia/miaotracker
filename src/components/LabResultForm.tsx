@@ -2,7 +2,8 @@ import { useNativeBackOwner } from '../hooks/useNativeBackOwner';
 import React, { useState, useRef, useId } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useDialog } from '../contexts/DialogContext';
-import { LabResult, LabAssay, LAB_ASSAYS, isT_LabUnit, convertToPgMl, convertToNgDl } from '../../logic';
+import { LAB_MARKERS, LAB_UNITS, labMarker, isModelMarker, type LabMarker, type LabUnit } from '../domain/labMarkers';
+import { LabResult, LabAssay, LAB_ASSAYS, convertToPgMl, convertToNgDl } from '../../logic';
 import { Check, Trash } from './icons';
 import { v4 as uuidv4 } from 'uuid';
 import DateTimePicker from './DateTimePicker';
@@ -17,20 +18,15 @@ import {
     type RecordDecimal,
 } from '../utils/recordDecimal';
 
-type LabUnit = LabResult['unit'];
+type Draft = { marker: LabMarker; value: string; unit: LabUnit };
 
 interface LabResultFormProps {
     resultToEdit?: LabResult | null;
     onSave: (results: LabResult[]) => Promise<boolean>;
     onCancel: () => void;
     onDelete?: (id: string) => Promise<boolean>;
-    /** Units a new entry starts in: the ones the person's last lab of each
-     *  hormone used, so a clinic that reports pg/mL isn't met with pmol/L on
-     *  every entry. Without a past lab, pmol/L and ng/dL. */
-    defaultE2Unit?: LabUnit;
-    defaultTUnit?: LabUnit;
-    /** The test method a new entry starts with: the last lab's, since a
-     *  clinic tends to use the same one every time. */
+    defaultUnits?: Partial<Record<LabMarker, LabUnit>>;
+    /** Previous E2/T method, for the original two-field form only. */
     defaultAssay?: LabAssay;
 }
 
@@ -40,9 +36,6 @@ const ASSAY_CHOICES: AssayChoice[] = ['unknown', ...LAB_ASSAYS];
 const withAssay = (choice: AssayChoice) => (choice === 'unknown' ? {} : { assay: choice });
 
 const divider = 'border-b-(length:--hairline) border-[var(--border)]';
-
-const E2_UNITS: LabUnit[] = ['pmol/l', 'pg/ml'];
-const T_UNITS: LabUnit[] = ['ng/dl', 'nmol/l'];
 
 // A datetime-local input value in local time, which is what the picker edits.
 const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -56,10 +49,11 @@ const positiveLabValue = (parsed: RecordDecimal): number | null =>
 // the wrong unit is 3.67× (estradiol) or 29× (testosterone) off, and seeing
 // "≈ 41 pg/mL" beside a 150 meant as pg/mL is what catches the slip.
 const fmtApprox = (v: number) => (v >= 100 ? String(Math.round(v)) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
-const otherUnitReading = (value: number, unit: LabUnit, units: LabUnit[], locale: string): string | null => {
-    const other = units.find(u => u !== unit);
+const otherUnitReading = (value: number, unit: LabUnit, marker: LabMarker, locale: string): string | null => {
+    if (!isModelMarker(marker)) return null;
+    const other = LAB_UNITS[marker].find(u => u !== unit);
     if (!other) return null;
-    const toBase = isT_LabUnit(unit) ? convertToNgDl : convertToPgMl;
+    const toBase = marker === 'T' ? convertToNgDl : convertToPgMl;
     // Round with the shared thresholds, then reuse the cached record-decimal
     // formatting, so the mark follows the app locale ("40,9" in ru) without
     // building a NumberFormat per row.
@@ -67,12 +61,10 @@ const otherUnitReading = (value: number, unit: LabUnit, units: LabUnit[], locale
     return `≈ ${formatRecordDecimal(approx, locale)} ${clinicalUnit(other)}`;
 };
 
-// One hormone's value + unit toggle. Reused for the estradiol row, the
-// testosterone row, and (in edit mode) the single row matching whichever
-// hormone the record being edited already belongs to.
 const HormoneValueField: React.FC<{
     label: string;
-    units: LabUnit[];
+    focusOnAdd: boolean;
+    marker: LabMarker;
     unit: LabUnit;
     onUnitChange: (u: LabUnit) => void;
     value: string;
@@ -82,7 +74,7 @@ const HormoneValueField: React.FC<{
     blurHint: string | null;
     locale: string;
     onValueChange: (v: string) => void;
-}> = ({ label, units, unit, onUnitChange, value, amount, error, blurHint, locale, onValueChange }) => {
+}> = ({ label, focusOnAdd, marker, unit, onUnitChange, value, amount, error, blurHint, locale, onValueChange }) => {
     const id = useId();
     const errorId = useId();
     // An unfinished prefix is quiet while the person is typing; leaving the
@@ -90,19 +82,24 @@ const HormoneValueField: React.FC<{
     // else explaining why.
     const [isFocused, setIsFocused] = useState(false);
     const shownError = error ?? (!isFocused && blurHint ? blurHint : null);
-    const reading = amount === null ? null : otherUnitReading(amount, unit, units, locale);
+    const reading = amount === null ? null : otherUnitReading(amount, unit, marker, locale);
+    const units = LAB_UNITS[marker];
     return (
         <div>
-            <div className="flex items-center justify-between mb-3">
-                <label htmlFor={id} className="text-sm text-[var(--text)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <label htmlFor={id} className="text-sm text-[var(--text)] [overflow-wrap:anywhere]">
                     {label}
                 </label>
-                <Segmented
-                    options={units.map(u => ({ id: u, label: clinicalUnit(u) }))}
-                    value={unit}
-                    onChange={onUnitChange}
-                    aria-label={label}
-                />
+                {units.length === 1 ? (
+                    <span className="text-sm text-[var(--text-muted)]">{clinicalUnit(unit)}</span>
+                ) : (
+                    <Segmented<LabUnit>
+                        options={units.map(u => ({ id: u, label: clinicalUnit(u) }))}
+                        value={unit}
+                        onChange={onUnitChange}
+                        aria-label={label}
+                    />
+                )}
             </div>
             {/* The other-unit reading sits inside the field, so it appears
                 as you type without pushing the rows below it down. */}
@@ -111,6 +108,7 @@ const HormoneValueField: React.FC<{
                     id={id}
                     type="text"
                     inputMode="decimal"
+                    autoFocus={focusOnAdd}
                     placeholder="0.0"
                     value={value}
                     onChange={e => onValueChange(e.target.value)}
@@ -141,8 +139,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
     onSave,
     onCancel,
     onDelete,
-    defaultE2Unit = 'pmol/l',
-    defaultTUnit = 'ng/dl',
+    defaultUnits = {},
     defaultAssay,
 }) => {
     const { t, lang } = useTranslation();
@@ -151,19 +148,16 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
     const [dateStr, setDateStr] = useState('');
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
-    // Editing an existing record: single value tied to that record's hormone.
-    const [editUnit, setEditUnit] = useState<LabUnit>('pmol/l');
-    const [editValue, setEditValue] = useState('');
-
-    // Adding new: estradiol and testosterone are independent fields, so one
-    // blood draw covering both markers can be logged as a single entry at a
-    // single timestamp instead of two separate saves. The add form is
-    // remounted each time it opens, so the starting units are read once here.
-    const [e2Unit, setE2Unit] = useState<LabUnit>(defaultE2Unit);
-    const [e2Value, setE2Value] = useState('');
-    const [tUnit, setTUnit] = useState<LabUnit>(defaultTUnit);
-    const [tValue, setTValue] = useState('');
-    const [assay, setAssay] = useState<AssayChoice>(defaultAssay ?? 'unknown');
+    const blank = (marker: LabMarker): Draft => ({
+        marker,
+        value: '',
+        unit: defaultUnits[marker] ?? LAB_UNITS[marker][0],
+    });
+    const [fields, setFields] = useState<Draft[]>([]);
+    const [chosenAssay, setAssay] = useState<AssayChoice>();
+    // A previous E2/T method says nothing about an expanded panel. Record
+    // a method for the whole draw only when the person explicitly picks one.
+    const assay = chosenAssay ?? (fields.length <= 2 ? defaultAssay : undefined) ?? 'unknown';
 
     // Initialize from the record, by adjusting state during render (the React
     // pattern for reacting to prop changes; React 18 has no stable
@@ -180,22 +174,22 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
         setInitializedFor(record);
         if (record) {
             setDateStr(toLocalInput(new Date(record.timeH * 3600000)));
-            setEditValue(formatRecordDecimal(record.concValue, locale));
-            setEditUnit(record.unit);
+            setFields([
+                { marker: labMarker(record), value: formatRecordDecimal(record.concValue, locale), unit: record.unit },
+            ]);
             setAssay(record.assay ?? 'unknown');
         } else {
             setDateStr(toLocalInput(new Date()));
-            setE2Value('');
-            setTValue('');
+            setAssay(undefined);
+            setFields([blank('E2'), blank('T')]);
         }
     }
 
-    const editInput = parseRecordDecimal(editValue, locale);
-    const e2Input = parseRecordDecimal(e2Value, locale);
-    const tInput = parseRecordDecimal(tValue, locale);
-    const editNum = positiveLabValue(editInput);
-    const e2Num = positiveLabValue(e2Input);
-    const tNum = positiveLabValue(tInput);
+    const remaining = LAB_MARKERS.filter(marker => !fields.some(field => field.marker === marker));
+    const updateField = (index: number, change: Partial<Pick<Draft, 'unit' | 'value'>>) =>
+        setFields(previous => previous.map((field, i) => (i === index ? { ...field, ...change } : field)));
+    const parsed = fields.map(field => parseRecordDecimal(field.value, locale));
+    const amounts = parsed.map(positiveLabValue);
     const formatError = t('error.decimalFormat').replace('{example}', formatRecordDecimal(1.5, locale));
     // Malformed text announces immediately. Unfinished prefixes like "0,"
     // (the parser's 'incomplete') are normal mid-typing states: quiet while
@@ -208,8 +202,14 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
     // A field left empty is fine, and so is a positive value. Anything else —
     // malformed text or an unfinished prefix like "0," — keeps Save disabled,
     // rather than saving the other field and silently dropping this one.
-    const addFieldsOk = (e2Input.kind === 'empty' || e2Num !== null) && (tInput.kind === 'empty' || tNum !== null);
+    const canSave =
+        amounts.some(value => value !== null) &&
+        parsed.every((input, i) => input.kind === 'empty' || amounts[i] !== null);
 
+    // A collapsed or filtered-out editor must not leave a delete prompt
+    // targeting a reading that is no longer visible.
+    const dismissDelete = useRef<(() => void) | null>(null);
+    React.useLayoutEffect(() => () => dismissDelete.current?.(), []);
     const saving = useRef(false);
     useNativeBackOwner(() => {
         if (!saving.current) onCancel();
@@ -218,28 +218,33 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
         if (saving.current) return;
         saving.current = true;
         try {
-            if (!dateStr) return;
-            const timeH = new Date(dateStr).getTime() / 3600000;
-            if (isNaN(timeH)) return;
-
-            if (resultToEdit) {
-                if (editNum === null) return;
-                await onSave([{ id: resultToEdit.id, timeH, concValue: editNum, unit: editUnit, ...withAssay(assay) }]);
-                return;
-            }
-
-            if (!addFieldsOk || (e2Num === null && tNum === null)) return;
+            if (!dateStr || !canSave) return;
+            // Editing a reading alone must preserve the exact draw (including
+            // seconds or the second occurrence of a repeated local time).
+            const sameDraw = record && dateStr === toLocalInput(new Date(record.timeH * 3600000));
+            const timeH = sameDraw ? record.timeH : new Date(dateStr).getTime() / 3600000;
+            if (!Number.isFinite(timeH)) return;
+            const drawId = sameDraw ? record.drawId : uuidv4();
             const results: LabResult[] = [];
-            if (e2Num !== null)
-                results.push({ id: uuidv4(), timeH, concValue: e2Num, unit: e2Unit, ...withAssay(assay) });
-            if (tNum !== null) results.push({ id: uuidv4(), timeH, concValue: tNum, unit: tUnit, ...withAssay(assay) });
+            fields.forEach(({ marker, unit }, i) => {
+                const concValue = amounts[i];
+                if (concValue !== null)
+                    results.push({
+                        id: record?.id ?? uuidv4(),
+                        timeH,
+                        concValue,
+                        unit,
+                        analyte: marker,
+                        ...(drawId ? { drawId } : {}),
+                        ...withAssay(assay),
+                    });
+            });
             await onSave(results);
         } finally {
             saving.current = false;
         }
     };
 
-    const canSave = resultToEdit ? editNum !== null : addFieldsOk && (e2Num !== null || tNum !== null);
     const formatWhen = (d: Date) =>
         d.toLocaleString(locale, {
             month: 'short',
@@ -248,7 +253,8 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
             hour: '2-digit',
             minute: '2-digit',
         });
-    const editIsT = isT_LabUnit(editUnit);
+    const label = (marker: LabMarker) =>
+        t(marker === 'E2' ? 'lab.value' : marker === 'T' ? 'lab.value_t' : `lab.marker.${marker}`);
 
     return (
         <div className="flex flex-col h-full">
@@ -259,7 +265,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
                     onClick={() => setIsDatePickerOpen(v => !v)}
                     className={`w-full flex items-center justify-between py-[18px] ${divider} text-start`}
                 >
-                    <span className="text-sm text-[var(--text)]">{t('lab.date')}</span>
+                    <span className="text-sm text-[var(--text)] [overflow-wrap:anywhere]">{t('lab.date')}</span>
                     <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
                         <span className="text-sm tabular-nums">{dateStr ? formatWhen(new Date(dateStr)) : '—'}</span>
                         <SelectChevron open={isDatePickerOpen} />
@@ -277,56 +283,42 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
                     title={t('lab.date')}
                 />
 
-                {resultToEdit ? (
-                    <div className={`py-[18px] ${divider}`}>
+                {fields.map(({ marker, value, unit }, i) => (
+                    <div key={marker} className={`py-[18px] ${divider}`}>
                         <HormoneValueField
-                            label={editIsT ? t('lab.value_t') : t('lab.value')}
-                            units={editIsT ? T_UNITS : E2_UNITS}
-                            unit={editUnit}
-                            onUnitChange={setEditUnit}
-                            value={editValue}
-                            amount={editNum}
-                            error={errorFor(editInput)}
-                            blurHint={blurHintFor(editInput)}
+                            focusOnAdd={!record && !isModelMarker(marker)}
+                            label={label(marker)}
+                            marker={marker}
+                            unit={unit}
+                            onUnitChange={unit => updateField(i, { unit })}
+                            value={value}
+                            amount={amounts[i]}
+                            error={errorFor(parsed[i])}
+                            blurHint={blurHintFor(parsed[i])}
                             locale={locale}
-                            onValueChange={setEditValue}
+                            onValueChange={value => updateField(i, { value })}
                         />
                     </div>
-                ) : (
-                    <>
-                        <div className={`py-[18px] ${divider}`}>
-                            <HormoneValueField
-                                label={t('lab.value')}
-                                units={E2_UNITS}
-                                unit={e2Unit}
-                                onUnitChange={setE2Unit}
-                                value={e2Value}
-                                amount={e2Num}
-                                error={errorFor(e2Input)}
-                                blurHint={blurHintFor(e2Input)}
-                                locale={locale}
-                                onValueChange={setE2Value}
-                            />
+                ))}
+                {!record && remaining.length > 0 && (
+                    <fieldset className={`min-w-0 pb-4 ${divider}`}>
+                        <legend className="pt-4 pb-2 text-sm text-[var(--text)]">{t('lab.more')}</legend>
+                        <div className="flex flex-wrap gap-2">
+                            {remaining.map(marker => (
+                                <button
+                                    key={marker}
+                                    type="button"
+                                    className="btn-secondary logging-touch-target min-w-0 max-w-full h-auto py-2 text-sm [overflow-wrap:anywhere]"
+                                    onClick={() => setFields([...fields, blank(marker)])}
+                                >
+                                    {label(marker)}
+                                </button>
+                            ))}
                         </div>
-                        <div className={`py-[18px] ${divider}`}>
-                            <HormoneValueField
-                                label={t('lab.value_t')}
-                                units={T_UNITS}
-                                unit={tUnit}
-                                onUnitChange={setTUnit}
-                                value={tValue}
-                                amount={tNum}
-                                error={errorFor(tInput)}
-                                blurHint={blurHintFor(tInput)}
-                                locale={locale}
-                                onValueChange={setTValue}
-                            />
-                        </div>
-                    </>
+                    </fieldset>
                 )}
 
-                {/* How it was measured. Optional, and for both hormones of a
-                    draw at once: one blood sample goes through one lab. */}
+                {/* Optional method for this draw. Each saved result can be edited separately. */}
                 <div className={`pt-1.5 pb-[18px] ${divider}`}>
                     <CustomSelect
                         inline
@@ -338,7 +330,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
                     {/* One line on the chosen method, so the choice can be made without looking it up. */}
                     <p className="text-xs text-[var(--text-muted)] pt-0.5">{t(`lab.assay_desc.${assay}`)}</p>
                 </div>
-                {!resultToEdit && <p className="text-xs text-[var(--text-muted)] pt-2">{t('lab.dual_hint')}</p>}
+                {!resultToEdit && <p className="text-xs text-[var(--text-muted)] pt-2">{t('lab.panel_hint')}</p>}
             </div>
 
             {/* Footer. Cancel and Save share the row at rest; at the largest
@@ -349,17 +341,17 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
                         type="button"
                         // The question is the heading; the body names the one
                         // result going, as saved, so the right row is deleted.
-                        onClick={() =>
-                            showDialog(
+                        onClick={() => {
+                            dismissDelete.current = showDialog(
                                 'confirm',
-                                `${formatRecordSummary(resultToEdit.concValue, locale)} ${clinicalUnit(resultToEdit.unit)}\n${formatWhen(new Date(resultToEdit.timeH * 3600000))}`,
+                                `${label(labMarker(resultToEdit))}\n${formatRecordSummary(resultToEdit.concValue, locale)} ${clinicalUnit(resultToEdit.unit)}\n${formatWhen(new Date(resultToEdit.timeH * 3600000))}`,
                                 async () => {
                                     if (!(await onDelete(resultToEdit.id))) return;
                                     onCancel();
                                 },
                                 { danger: true, title: t('lab.delete_confirm'), confirmLabel: t('btn.delete') },
-                            )
-                        }
+                            );
+                        }}
                         className="logging-touch-target flex items-center justify-center p-2 text-[var(--text-muted)] hover:text-[var(--danger)] rounded"
                         title={t('btn.delete')}
                         aria-label={t('btn.delete')}

@@ -10,13 +10,13 @@
  * No transaction is claimed: writes still happen one key at a time, exactly as
  * before. This module changes where the logic lives, not what it does.
  */
+import { flatLabMode, joinLabResults } from './labPanelBackup';
 import {
     BODY_WEIGHT_KG_MAX,
     BODY_WEIGHT_KG_MIN,
     DoseEvent,
     LabResult,
     PKCustomParams,
-    isT_LabUnit,
     isPlausibleBirthYear,
     isTestosteroneEster,
     sanitizePKParams,
@@ -33,7 +33,7 @@ import {
     sanitizeImportedTemplates,
     writeTombstonesToStorage,
 } from './backupState';
-import { conflictingPatchRemovals } from './backupRecords';
+import { conflictingPatchRemovals, isObject } from './backupRecords';
 import { MODE_KEYS, ModeKey, RecordKind } from './syncMerge';
 
 export interface ImportActiveRecords {
@@ -82,6 +82,21 @@ function assertUniqueImportIds(records: unknown) {
         if (seen.has(record.id)) throw new Error('Duplicate record ID');
         seen.add(record.id);
     }
+}
+
+function unpackPanels(payload: unknown) {
+    if (!isObject(payload)) return payload;
+    if (!isObject(payload.modes)) {
+        return payload.panelResults === undefined ? payload : { ...payload, labResults: joinLabResults(payload) };
+    }
+    const modes = { ...payload.modes };
+    for (const mode of MODE_KEYS) {
+        const block = modes[mode];
+        if (isObject(block) && block.panelResults !== undefined) {
+            modes[mode] = { ...block, labResults: joinLabResults(block) };
+        }
+    }
+    return { ...payload, modes };
 }
 
 function validateLegacyImport(input: unknown) {
@@ -219,6 +234,7 @@ export function processImportedDataToStorage(
     context: ImportStorageContext,
     { check = false, now }: { check?: boolean; now?: number } = {},
 ): ProcessImportedDataResult {
+    parsed = unpackPanels(parsed);
     validateLegacyImport(parsed);
     const { storage, owner, mode, active } = context;
     // Only the injected clock is fixed; otherwise each write is stamped when
@@ -242,7 +258,8 @@ export function processImportedDataToStorage(
     const replaced = { events: false, labResults: false, doseTemplates: false };
 
     // New multi-mode payload: { modes: { transfem: {...}, transmasc: {...} } }
-    if (parsed && typeof parsed === 'object' && parsed.modes && typeof parsed.modes === 'object') {
+    const hasModes = parsed?.modes != null && typeof parsed.modes === 'object';
+    if (hasModes) {
         const modesBlock = parsed.modes as Record<string, any>;
         for (const m of MODE_KEYS) {
             const block = modesBlock[m];
@@ -352,10 +369,8 @@ export function processImportedDataToStorage(
         }
     }
 
-    // v1 flat-format safety: if the payload contains items that belong to the
-    // *other* HRT mode (T esters / T-unit labs), siphon them into that mode's
-    // storage so they don't silently corrupt the active record.
-    if (!('modes' in (parsed || {}))) {
+    // Apply routing to every payload read as flat above, including a null modes block.
+    if (!hasModes) {
         const eventBelongs = (e: DoseEvent) =>
             mode === 'transmasc' ? isTestosteroneEster(e.ester) : !isTestosteroneEster(e.ester);
         const keepEvs: DoseEvent[] = [];
@@ -370,10 +385,9 @@ export function processImportedDataToStorage(
             // A flat file with only other-mode events leaves this mode's events alone.
             if (!keepEvs.length) replaced.events = false;
         }
-        const labBelongs = (l: LabResult) => (mode === 'transmasc' ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit));
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of newLabs) (labBelongs(l) ? keepLs : otherLs).push(l);
+        for (const lab of newLabs) (flatLabMode(lab, parsed.mode, mode) === mode ? keepLs : otherLs).push(lab);
         if (otherLs.length) {
             otherModeWrites.push(() => {
                 const existing = readRecords<LabResult>(storage, owner, otherMode, 'lab-results');
@@ -452,6 +466,7 @@ export function mergeImportedDataToStorage(
     context: ImportStorageContext,
     { now }: { now?: number } = {},
 ): MergeImportedDataResult {
+    parsed = unpackPanels(parsed);
     validateLegacyImport(parsed);
     const { storage, owner, mode, active } = context;
     const clock = () => now ?? Date.now();
@@ -462,8 +477,10 @@ export function mergeImportedDataToStorage(
     let incomingLabs: LabResult[] = [];
     let incomingTemplates: DoseTemplate[] = [];
     let mergedOther = 0;
+    let hasOtherRecords = false;
 
-    if (parsed && typeof parsed === 'object' && parsed.modes && typeof parsed.modes === 'object') {
+    const hasModes = parsed?.modes != null && typeof parsed.modes === 'object';
+    if (hasModes) {
         const modesBlock = parsed.modes as Record<string, any>;
         for (const m of MODE_KEYS) {
             const block = modesBlock[m];
@@ -486,6 +503,7 @@ export function mergeImportedDataToStorage(
                 const lsIds = new Set(existingLs.map(l => l.id));
                 const tmpIds = new Set(existingTmps.map(tm => tm.id));
                 const acceptedEvs = safeImportedEvents(evs, existingEvs);
+                hasOtherRecords = acceptedEvs.length > 0 || ls.length > 0 || tmps.length > 0;
                 const newEvs = acceptedEvs.filter(e => !evIds.has(e.id));
                 const newLs = ls.filter(l => !lsIds.has(l.id));
                 const newTmps = tmps.filter(tm => !tmpIds.has(tm.id));
@@ -543,10 +561,22 @@ export function mergeImportedDataToStorage(
         if (Array.isArray(parsed.doseTemplates)) incomingTemplates = sanitizeImportedTemplates(parsed.doseTemplates);
     }
 
+    // Validate before splitting flat files by mode. A repeat import can contain
+    // valid records even when every ID is already present in the other mode.
+    if (
+        !hasOtherRecords &&
+        !incomingEvents.length &&
+        !incomingWeight &&
+        incomingBirthYear === undefined &&
+        !incomingLabs.length &&
+        !incomingTemplates.length
+    )
+        throw new Error('No valid entries');
+
     // v1 flat-format safety (merge): siphon wrong-mode events *and labs* into
     // the other mode's store so a transfem backup merged from transmasc mode
     // doesn't contaminate the transmasc record.
-    if (!('modes' in (parsed || {}))) {
+    if (!hasModes) {
         const eventBelongs = (e: DoseEvent) =>
             mode === 'transmasc' ? isTestosteroneEster(e.ester) : !isTestosteroneEster(e.ester);
         const keepEvs: DoseEvent[] = [];
@@ -556,10 +586,9 @@ export function mergeImportedDataToStorage(
             mergedOther += appendOtherModeRecords(storage, owner, otherMode, 'events', 'events', otherEvs, clock());
             incomingEvents = keepEvs;
         }
-        const labBelongs = (l: LabResult) => (mode === 'transmasc' ? isT_LabUnit(l.unit) : !isT_LabUnit(l.unit));
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of incomingLabs) (labBelongs(l) ? keepLs : otherLs).push(l);
+        for (const lab of incomingLabs) (flatLabMode(lab, parsed.mode, mode) === mode ? keepLs : otherLs).push(lab);
         if (otherLs.length) {
             mergedOther += appendOtherModeRecords(
                 storage,
@@ -573,16 +602,6 @@ export function mergeImportedDataToStorage(
             incomingLabs = keepLs;
         }
     }
-
-    if (
-        !mergedOther &&
-        !incomingEvents.length &&
-        !incomingWeight &&
-        incomingBirthYear === undefined &&
-        !incomingLabs.length &&
-        !incomingTemplates.length
-    )
-        throw new Error('No valid entries');
 
     const result: MergeImportedDataResult = {
         events: [],
