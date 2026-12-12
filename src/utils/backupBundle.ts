@@ -20,7 +20,7 @@
  * snapshot after a crash or a failed write, but it is not a claim of storage
  * atomicity beyond localStorage's own guarantees.
  */
-import { joinLabResults, splitLabResults } from './labPanelBackup';
+import { joinLabResults, splitLabResults, storedLabIdentity } from './labPanelBackup';
 import { labIdentity } from '../domain/labMarkers';
 import {
     BODY_WEIGHT_KG_MAX,
@@ -1021,6 +1021,11 @@ const readInactiveCategory = (storage: StorageLike, owner: string, mode: ModeKey
     if (!Array.isArray(raw)) return raw;
     // Anything the loader can't read is kept as it is, so the export report
     // still counts it as left out.
+    if (category === 'labResults')
+        return raw.map(item => {
+            const identity = storedLabIdentity(item);
+            return identity && item.unit !== identity.unit ? { ...item, unit: identity.unit } : item;
+        });
     if (category === 'supplies') return raw.map(item => normalizeSupply(item) ?? item);
     if (category === 'plan') return raw.map(item => normalizePlanItem(item) ?? item);
     return raw;

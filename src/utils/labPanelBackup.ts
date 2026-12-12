@@ -1,6 +1,26 @@
-import { isLabMarker, isModelLab, isModelMarker, labIdentity } from '../domain/labMarkers';
-import type { LabResult } from '../domain/types';
-import { MAX_IMPORT_ENTRIES } from './backupRecords';
+import { isLabMarker, isModelLab, isModelMarker, labIdentity, labMarker } from '../domain/labMarkers';
+import type { HRTMode, LabResult } from '../domain/types';
+import { isObject, MAX_IMPORT_ENTRIES } from './backupRecords';
+
+/** Before panels, an omitted unit meant E2 in pmol/L. Never guess a tagged reading's unit. */
+export function storedLabIdentity(row: unknown) {
+    if (!isObject(row)) return null;
+    const { unit, analyte, drawId } = row;
+    return labIdentity(unit === undefined && analyte === undefined ? 'pmol/l' : unit, analyte, drawId);
+}
+
+/** Normalize before classification, without changing record IDs, edit stamps or the stored snapshot. */
+export function normalizeStoredLab(lab: LabResult): LabResult {
+    const identity = storedLabIdentity(lab);
+    if (!identity) throw new Error('Invalid lab marker or unit');
+    return lab.unit === identity.unit ? lab : { ...lab, unit: identity.unit };
+}
+
+/** Tagged draws stay in the file's mode. Only historical rows were routed by unit. */
+export function flatLabMode(lab: LabResult, source: unknown, fallback: HRTMode): HRTMode {
+    if (lab.analyte === undefined) return labMarker(lab) === 'T' ? 'transmasc' : 'transfem';
+    return source === 'transmasc' || source === 'transfem' ? source : fallback;
+}
 
 /**
  * Older readers infer testosterone from nmol/L and even default an unfamiliar

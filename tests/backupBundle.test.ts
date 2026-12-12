@@ -2033,6 +2033,18 @@ describe('complete backup bundle data layer', () => {
 });
 
 describe('lab panel interchange', () => {
+    it('preserves a unitless legacy lab from the inactive mode while flagging malformed tagged rows', () => {
+        const storage = new MemoryStorage();
+        const older = lab('older', { unit: undefined });
+        storage.setItem(
+            key('transmasc', 'lab-results'),
+            JSON.stringify([older, lab('invalid', { analyte: 'SHBG', unit: undefined })]),
+        );
+        const report = buildReport(storage);
+        expect(report.bundle.modes.transmasc.labResults).toEqual([{ ...older, unit: 'pmol/l' }]);
+        expect(report.invalidRecords).toBe(1);
+    });
+
     const source = () => {
         const storage = new MemoryStorage();
         storage.setItem(

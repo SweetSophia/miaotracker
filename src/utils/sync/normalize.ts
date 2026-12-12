@@ -1,5 +1,4 @@
-import { labMarker } from '../../domain/labMarkers';
-import { joinLabResults } from '../labPanelBackup';
+import { flatLabMode, joinLabResults, normalizeStoredLab } from '../labPanelBackup';
 import { isPlausibleBirthYear, isTestosteroneEster } from '../../domain/engine';
 import type { ModeBlock, ModeKey, SyncState } from './types';
 import { emptySyncState } from './types';
@@ -13,13 +12,9 @@ function routeFlatPayload(payload: any, modes: Record<ModeKey, ModeBlock>): void
     for (const ev of asArray(payload.events)) {
         modes[isTestosteroneEster(ev.ester) ? 'transmasc' : 'transfem'].events.push(ev);
     }
-    const taggedMode = payload.mode === 'transmasc' ? 'transmasc' : 'transfem';
-    for (const lab of asArray(joinLabResults(payload))) {
-        // Keep tagged draws together. Only historical, untagged results
-        // were partitioned by unit, with missing units treated as E2.
-        if (lab.analyte !== undefined) modes[taggedMode].labResults.push(lab);
-        else if (lab.unit !== undefined && labMarker(lab) === 'T') modes.transmasc.labResults.push(lab);
-        else modes.transfem.labResults.push(lab);
+    for (const row of asArray(joinLabResults(payload))) {
+        const lab = normalizeStoredLab(row);
+        modes[flatLabMode(lab, payload.mode, 'transfem')].labResults.push(lab);
     }
     for (const tpl of asArray(payload.doseTemplates)) {
         modes[isTestosteroneEster(tpl.ester) ? 'transmasc' : 'transfem'].doseTemplates.push(tpl);
@@ -37,7 +32,7 @@ export function normalizeSyncState(payload: unknown): SyncState {
             if (!mb || typeof mb !== 'object') continue;
             const m = mb as Record<string, unknown>;
             state.modes[mk].events = asArray(m.events);
-            state.modes[mk].labResults = asArray(joinLabResults(m));
+            state.modes[mk].labResults = asArray(joinLabResults(m)).map(normalizeStoredLab);
             state.modes[mk].doseTemplates = asArray(m.doseTemplates);
             state.modes[mk].deletions = sanitizeTombstones(m.deletions);
             if (m.plan !== undefined) state.modes[mk].plan = asArray(m.plan);

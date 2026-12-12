@@ -4,6 +4,15 @@ import { baseStorage, nowHours, readStorage, seedStorage } from '../helpers';
 
 test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, reducedMotion: 'reduce' });
 
+test('a unitless legacy estradiol result opens on startup with its original value', async ({ context, page }) => {
+    const old = { id: 'legacy', timeH: nowHours() - 24, concValue: 125 };
+    await seedStorage(context, baseStorage({ 'hrt-lab-results': JSON.stringify([old]) }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Labs', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^125 pmol\/L.*Estradiol/ })).toBeVisible();
+    expect(await readStorage(page, 'hrt-lab-results')).toEqual([old]);
+});
+
 for (const mode of ['transfem', 'transmasc'] as const) {
     test(
         mode + ' keeps seven readings together while editing and deleting individual results',

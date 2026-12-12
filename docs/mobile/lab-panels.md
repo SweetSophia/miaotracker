@@ -1,6 +1,6 @@
 # Lab panels
 
-In **Labs → Add lab result**, set **Blood drawn** once. Enter the results and units on that report. Tap **More measurements** to add fields. Leave missing results blank. Save once for each draw, even when two draws have the same timestamp.
+In **Labs → Add lab result**, set **Blood drawn** once. Under **More measurements**, tap each marker you want to add. Enter the values and units from your lab report and leave missing results blank. Save once for each draw, even when two draws have the same timestamp.
 
 Tap a reading to correct its value, unit, or test method, or to delete that reading. Changing its time moves just that result to a separate draw. Filter by marker to copy the visible rows or see a trend across draws. A trend needs at least two different times on the same axis.
 
@@ -21,6 +21,8 @@ PDFs start with E2 and T selected. Choose any other measurements to include them
 ## Backups and web compatibility
 
 Keep a complete MiaoTracker backup before moving data between apps. Both tracker modes support panels.
+
+When importing a flat file without separate mode sections, MiaoTracker keeps tagged readings together in the mode named by the file. If the file has no recognized mode, it uses the active mode. Older, untagged readings still follow their units. An untagged result without a unit is read as estradiol in pmol/L.
 
 | Destination                                                                                                        | What survives                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

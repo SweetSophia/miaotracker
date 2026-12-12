@@ -10,8 +10,7 @@
  * No transaction is claimed: writes still happen one key at a time, exactly as
  * before. This module changes where the logic lives, not what it does.
  */
-import { joinLabResults } from './labPanelBackup';
-import { labMarker } from '../domain/labMarkers';
+import { flatLabMode, joinLabResults } from './labPanelBackup';
 import {
     BODY_WEIGHT_KG_MAX,
     BODY_WEIGHT_KG_MIN,
@@ -99,11 +98,6 @@ function unpackPanels(payload: unknown) {
     }
     return { ...payload, modes };
 }
-
-// Flat historical files route E2 and T by unit. Tagged readings belong
-// together in the destination mode, even when their units overlap.
-const labBelongs = (lab: LabResult, mode: ModeKey) =>
-    lab.analyte !== undefined || labMarker(lab) === (mode === 'transmasc' ? 'T' : 'E2');
 
 function validateLegacyImport(input: unknown) {
     if (Array.isArray(input)) {
@@ -264,7 +258,8 @@ export function processImportedDataToStorage(
     const replaced = { events: false, labResults: false, doseTemplates: false };
 
     // New multi-mode payload: { modes: { transfem: {...}, transmasc: {...} } }
-    if (parsed && typeof parsed === 'object' && parsed.modes && typeof parsed.modes === 'object') {
+    const hasModes = parsed?.modes != null && typeof parsed.modes === 'object';
+    if (hasModes) {
         const modesBlock = parsed.modes as Record<string, any>;
         for (const m of MODE_KEYS) {
             const block = modesBlock[m];
@@ -374,10 +369,8 @@ export function processImportedDataToStorage(
         }
     }
 
-    // v1 flat-format safety: if the payload contains items that belong to the
-    // *other* HRT mode (T esters / T-unit labs), siphon them into that mode's
-    // storage so they don't silently corrupt the active record.
-    if (!('modes' in (parsed || {}))) {
+    // Apply routing to every payload read as flat above, including a null modes block.
+    if (!hasModes) {
         const eventBelongs = (e: DoseEvent) =>
             mode === 'transmasc' ? isTestosteroneEster(e.ester) : !isTestosteroneEster(e.ester);
         const keepEvs: DoseEvent[] = [];
@@ -394,7 +387,7 @@ export function processImportedDataToStorage(
         }
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of newLabs) (labBelongs(l, mode) ? keepLs : otherLs).push(l);
+        for (const lab of newLabs) (flatLabMode(lab, parsed.mode, mode) === mode ? keepLs : otherLs).push(lab);
         if (otherLs.length) {
             otherModeWrites.push(() => {
                 const existing = readRecords<LabResult>(storage, owner, otherMode, 'lab-results');
@@ -485,7 +478,8 @@ export function mergeImportedDataToStorage(
     let incomingTemplates: DoseTemplate[] = [];
     let mergedOther = 0;
 
-    if (parsed && typeof parsed === 'object' && parsed.modes && typeof parsed.modes === 'object') {
+    const hasModes = parsed?.modes != null && typeof parsed.modes === 'object';
+    if (hasModes) {
         const modesBlock = parsed.modes as Record<string, any>;
         for (const m of MODE_KEYS) {
             const block = modesBlock[m];
@@ -568,7 +562,7 @@ export function mergeImportedDataToStorage(
     // v1 flat-format safety (merge): siphon wrong-mode events *and labs* into
     // the other mode's store so a transfem backup merged from transmasc mode
     // doesn't contaminate the transmasc record.
-    if (!('modes' in (parsed || {}))) {
+    if (!hasModes) {
         const eventBelongs = (e: DoseEvent) =>
             mode === 'transmasc' ? isTestosteroneEster(e.ester) : !isTestosteroneEster(e.ester);
         const keepEvs: DoseEvent[] = [];
@@ -580,7 +574,7 @@ export function mergeImportedDataToStorage(
         }
         const keepLs: LabResult[] = [];
         const otherLs: LabResult[] = [];
-        for (const l of incomingLabs) (labBelongs(l, mode) ? keepLs : otherLs).push(l);
+        for (const lab of incomingLabs) (flatLabMode(lab, parsed.mode, mode) === mode ? keepLs : otherLs).push(lab);
         if (otherLs.length) {
             mergedOther += appendOtherModeRecords(
                 storage,

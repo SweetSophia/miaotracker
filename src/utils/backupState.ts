@@ -1,5 +1,4 @@
-import { splitLabResults } from './labPanelBackup';
-import { labIdentity } from '../domain/labMarkers';
+import { normalizeStoredLab, splitLabResults, storedLabIdentity } from './labPanelBackup';
 import { v4 as uuidv4 } from 'uuid';
 import {
     DoseEvent,
@@ -297,16 +296,11 @@ export const sanitizeImportedLabResults = (raw: any): LabResult[] => {
     return raw
         .map((item: any) => {
             if (!item || typeof item !== 'object') return null;
-            const { timeH, concValue, unit } = item;
+            const { timeH, concValue } = item;
             const timeNum = Number(timeH);
             const valNum = Number(concValue);
             if (!Number.isFinite(timeNum) || !Number.isFinite(valNum)) return null;
-            // Some early files omitted the E2 unit. Never default an explicit marker.
-            const identity = labIdentity(
-                unit === undefined && item.analyte === undefined ? 'pmol/l' : unit,
-                item.analyte,
-                item.drawId,
-            );
+            const identity = storedLabIdentity(item);
             if (!identity) throw new Error('Invalid lab marker or unit');
             return {
                 id: typeof item.id === 'string' ? item.id : uuidv4(),
@@ -406,7 +400,8 @@ export const buildExportPayloadFromStorage = (
     };
 
     const model = readModelSettingsFromStorage(storage, owner);
-    for (const mode of MODE_KEYS) Object.assign(modes[mode], splitLabResults(modes[mode].labResults));
+    for (const mode of MODE_KEYS)
+        Object.assign(modes[mode], splitLabResults(modes[mode].labResults.map(normalizeStoredLab)));
 
     return {
         meta: { version: 2, exportedAt },

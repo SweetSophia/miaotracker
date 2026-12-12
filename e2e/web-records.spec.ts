@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { decryptCloudPayload, encryptCloudPayload } from '../src/domain/crypto';
 import {
     baseStorage,
     confirmDialog,
@@ -127,6 +128,41 @@ test('a delayed save cannot navigate away from a newer page', async ({ page, con
     await page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
     await expect.poll(() => page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('72');
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
+});
+
+test('sync uploads the merged panel and unitless legacy E2 reading in their correct arrays', async ({
+    page,
+    context,
+    request,
+}) => {
+    const user = await registerUser(request, 'lab-sync');
+    const key = Buffer.alloc(32, 1).toString('base64');
+    const storageKey = `hrt-u${user.user.id}-lab-results`;
+    const old = { id: 'legacy', timeH: 500000, concValue: 125 };
+    const shbg = { id: 'shbg', timeH: 500001, concValue: 40, unit: 'nmol/l', analyte: 'SHBG', drawId: 'panel' };
+    await seedStorage(
+        context,
+        signedInStorage(user, { 'app-auto-backup': 'true', enc_key: key, [storageKey]: JSON.stringify([shbg]) }),
+    );
+    const remote = await encryptCloudPayload(JSON.stringify({ labResults: [old] }), key);
+    await page.route('**/api/content', route =>
+        route.fulfill({
+            json: route.request().method() === 'POST' ? { id: 'new' } : [{ id: 'old', created_at: 1700000000 }],
+        }),
+    );
+    await page.route('**/api/content/old', route => route.fulfill({ json: { data: JSON.stringify(remote) } }));
+    const upload = page.waitForRequest(r => r.url().endsWith('/api/content') && r.method() === 'POST', {
+        timeout: 15_000,
+    });
+    await gotoApp(page);
+    const cleartext = await decryptCloudPayload((await upload).postDataJSON().data, key);
+    expect(cleartext).not.toBeNull();
+    const payload = JSON.parse(cleartext!);
+    const estradiol = { ...old, unit: 'pmol/l' };
+    expect(payload.labResults).toEqual([estradiol]);
+    expect(payload.modes.transfem.labResults).toEqual([estradiol]);
+    expect(payload.modes.transfem.panelResults).toEqual([shbg]);
+    expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), storageKey)).toEqual([shbg, estradiol]);
 });
 
 test('a cancelled file import cannot poison a later cloud restore', async ({ page, context, request }) => {

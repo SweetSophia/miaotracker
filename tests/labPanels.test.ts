@@ -14,7 +14,8 @@ import { sanitizeImportedLabResults } from '../src/utils/backupState';
 import { hormoneWidgetLab } from '../src/utils/hormoneWidget';
 import { groupLabDraws, labDetailsText } from '../src/utils/labReport';
 import { measuredSeries } from '../src/utils/labSeries';
-import { normalizeSyncState, fingerprintState } from '../src/utils/syncMerge';
+import { splitLabResults } from '../src/utils/labPanelBackup';
+import { normalizeSyncState, fingerprintState, mergeSyncStates } from '../src/utils/syncMerge';
 
 const reading = (analyte: LabMarker, unit: LabUnit, concValue: number, timeH = 2): LabResult => ({
     id: analyte + timeH,
@@ -47,6 +48,8 @@ describe('lab panels', () => {
         expect(sanitizeImportedLabResults(historical).map(labMarker)).toEqual(['E2', 'E2', 'T', 'T']);
         expect(sanitizeImportedLabResults([old])[0].unit).toBe('pmol/l');
         for (const identity of [
+            { analyte: 'E2' },
+            { analyte: 'SHBG' },
             { unit: 'ng/ml' },
             { analyte: 'unknown', unit: 'nmol/l' },
             { analyte: 'SHBG', unit: 'ng/dl' },
@@ -115,7 +118,29 @@ describe('lab panels', () => {
             labResults: [...panel, { id: 'old', timeH: 1, concValue: 50 }],
         });
         expect(modes.transmasc.labResults).toEqual(panel);
-        expect(modes.transfem.labResults.map(l => l.id)).toEqual(['old']);
+        expect(modes.transfem.labResults).toEqual([{ id: 'old', timeH: 1, concValue: 50, unit: 'pmol/l' }]);
+    });
+
+    it('can serialize a two-sided sync merge with a unitless legacy lab and a new panel', () => {
+        const old = { id: 'unitless', timeH: 1, concValue: 50, updatedAt: 12 };
+        const local = normalizeSyncState({ modes: { transfem: splitLabResults(panel) } });
+        const remote = normalizeSyncState({ modes: { transfem: { labResults: [old] } } });
+        const { merged, localChanged, remoteStale } = mergeSyncStates(local, remote);
+        expect(localChanged && remoteStale).toBe(true);
+        const wire = splitLabResults(merged.modes.transfem.labResults);
+        expect(wire.labResults).toContainEqual({ ...old, unit: 'pmol/l' });
+        expect(wire.panelResults).toEqual(panel.slice(2));
+        const next = normalizeSyncState(JSON.parse(JSON.stringify({ modes: { transfem: wire } })));
+        expect(fingerprintState(next)).toEqual(fingerprintState(merged));
+        expect(old).not.toHaveProperty('unit');
+    });
+
+    it('rejects invalid tagged units in both flat and multi-mode sync payloads', () => {
+        for (const unit of [undefined, 'pg/ml']) {
+            const block = { labResults: [{ ...panel[6], unit }] };
+            expect(() => normalizeSyncState(block)).toThrow();
+            expect(() => normalizeSyncState({ modes: { transfem: block } })).toThrow();
+        }
     });
 
     it('distinguishes markers and opaque draw IDs during sync even with otherwise identical values', () => {

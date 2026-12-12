@@ -134,6 +134,63 @@ describe('production import reconciliation', () => {
         },
     );
 
+    for (const [mode, source] of [
+        ['transfem', 'transmasc'],
+        ['transmasc', 'transfem'],
+    ] as const) {
+        it.each([
+            ['merge', mergeImportedDataToStorage],
+            ['replace', processImportedDataToStorage],
+        ] as const)('%s keeps a tagged flat panel in ' + source + ' with ' + mode + ' active', (strategy, restore) => {
+            const storage = new MemoryStorage();
+            const current = active({ labResults: [lab('untouched')] });
+            const deletions = emptyTombstones();
+            deletions.labResults.t = NOW - 1;
+            seedTombstones(storage, mode, deletions);
+            seedTombstones(storage, source, deletions);
+            seedMode(storage, source, { 'lab-results': [lab('existing')] });
+            const draw = { drawId: 'panel', unit: 'nmol/l' };
+            const result = restore(
+                {
+                    mode: source,
+                    labResults: [lab('t', { ...draw, analyte: 'T' })],
+                    panelResults: [lab('shbg', { ...draw, analyte: 'SHBG' })],
+                },
+                context(storage, mode, current),
+                { now: NOW },
+            );
+            expect(readTombstonesFromStorage(storage, OWNER, mode)).toEqual(deletions);
+            expect(result.labResults).toEqual(strategy === 'merge' ? [] : undefined);
+            expect(readTombstonesFromStorage(storage, OWNER, source)).toEqual(emptyTombstones());
+            const saved = JSON.parse(storage.getItem(key(source, 'lab-results'))!);
+            expect(ids(saved)).toEqual(['existing', 't', 'shbg']);
+            expect(saved.slice(1).map((row: LabResult) => row.drawId)).toEqual(['panel', 'panel']);
+        });
+    }
+
+    it('still routes a flat panel when the file contains a null modes block', () => {
+        const storage = new MemoryStorage();
+        const result = processImportedDataToStorage(
+            { mode: 'transmasc', modes: null, labResults: [tLab('t', { analyte: 'T' })] },
+            context(storage, 'transfem', active({ labResults: [lab('kept')] })),
+            { now: NOW },
+        );
+        expect(result.labResults).toBeUndefined();
+        expect(readTombstonesFromStorage(storage, OWNER, 'transfem')).toEqual(emptyTombstones());
+        expect(ids(JSON.parse(storage.getItem(key('transmasc', 'lab-results'))!))).toEqual(['t']);
+    });
+
+    it.each([undefined, 'unknown', 'transmasc'])('uses the active mode for a tagged panel with mode %s', mode => {
+        const storage = new MemoryStorage();
+        const result = processImportedDataToStorage(
+            { mode, labResults: [lab('e2', { analyte: 'E2' }), lab('legacy')] },
+            context(storage, 'transmasc'),
+            { now: NOW },
+        );
+        expect(ids(result.labResults!)).toEqual(['e2']);
+        expect(ids(JSON.parse(storage.getItem(key('transfem', 'lab-results'))!))).toEqual(['legacy']);
+    });
+
     it.each([
         ['flat object', { events: [event('valid'), event('invalid', { route: 'unknown' })] }],
         ['event list', [event('valid'), event('invalid', { route: 'unknown' })]],

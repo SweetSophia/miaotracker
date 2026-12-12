@@ -13,7 +13,7 @@ import {
 import type { RecordScope } from '../../src/records/scope';
 import { emptySyncState, emptyTombstones } from '../../src/utils/syncMerge';
 import { COMPLETE_BACKUP_FORMAT } from '../../src/utils/backupBundle';
-import { planOccurrenceEdit } from '../../src/records/commands';
+import { exportRecordState, planOccurrenceEdit, readRecordState } from '../../src/records/commands';
 import { draftToItem, freshDraft, planEvent } from '../../src/utils/plan';
 
 export const scope: RecordScope = { backend: 'offline', owner: 'local', mode: 'transfem' };
@@ -209,6 +209,33 @@ it('separates backend/account namespaces but shares both modes of one account', 
     expect(recordNamespace({ ...scope, backend: 'a:b', owner: 'c' })).not.toBe(
         recordNamespace({ ...scope, backend: 'a', owner: 'b:c' }),
     );
+});
+
+it('hydrates and exports early E2 readings in either mode without rewriting the snapshot', () => {
+    const old = { id: 'legacy', timeH: 500_000, concValue: 100, assay: 'lcms', updatedAt: 7 };
+    const raw = JSON.stringify([old, { ...old, id: 'mixed', unit: 'pg/mL' }]);
+    const input = context({ 'hrt-lab-results': raw, 'hrt-masc-lab-results': raw });
+    const expected = [
+        { ...old, unit: 'pmol/l' },
+        { ...old, id: 'mixed', unit: 'pg/ml' },
+    ];
+    expect(readRecordState(input).labResults).toEqual(expected);
+    const payload = exportRecordState(input);
+    expect(payload.modes.transfem.labResults).toEqual(expected);
+    expect(payload.modes.transmasc.labResults).toEqual(expected);
+    expect(input.snapshots[ns].entries['hrt-lab-results']).toBe(raw);
+});
+
+it.each([
+    { unit: 'ng/ml' },
+    { analyte: 'SHBG' },
+    { analyte: 'E2', unit: 'nmol/l' },
+    { analyte: 'unknown', unit: 'nmol/l' },
+    { drawId: 'without-marker' },
+])('rejects invalid lab identity %j while reading the other mode for a report', identity => {
+    const lab = { id: 'other', timeH: 500_000, concValue: 2, ...identity };
+    const input = context({ 'hrt-masc-lab-results': JSON.stringify([lab]) });
+    expect(() => planRecordOperation(input, storage => readReportRecords(storage, scope.owner, 'transmasc'))).toThrow();
 });
 
 it('reads only the selected mode’s doses and labs for a report', () => {
