@@ -4,6 +4,8 @@ In **Labs → Add lab result**, set **Blood drawn** once. Enter the results and 
 
 Tap a reading to correct its value, unit, or test method, or to delete that reading. Changing its time moves just that result to a separate draw. Filter by marker to copy the visible rows or see a trend across draws. A trend needs at least two different times on the same axis.
 
+See the same example draw in [English](./screenshots/lab-panel-en.png) or [简体中文](./screenshots/lab-panel-zh-cn.png). The screenshots use synthetic data.
+
 | Marker | Measurement                  | Entry units   |
 | ------ | ---------------------------- | ------------- |
 | E2     | Estradiol                    | pmol/L, pg/mL |
