@@ -630,6 +630,7 @@ export const YUE = {
     'settings.group.about': '關於',
 
     'drawer.lang': '語言設定',
+    'language.system': '跟系統（{language}）',
     'drawer.model_title': '底層模型詳解',
     'drawer.model_confirm': '要打開第三方網站 (mahiro.uk) 嗎？',
     'drawer.github_confirm': '要打開第三方網站 (github.com) 嗎？',

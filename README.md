@@ -56,6 +56,7 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 ### Using the app
 
 - **Phone controls and ten languages.** On a narrow phone with text enlarged, date fields show the full year, and History and Labs headings and the bottom tab labels wrap when needed. Logging buttons have 48 dp touch targets on touch screens. The app also supports Android Back. The interface offers Simplified Chinese, Traditional Chinese, Cantonese, English, German, Japanese, Korean, Turkish, Russian, and Ukrainian.
+- **Follow system.** On first launch, MiaoTracker uses the first language it supports in your phone’s list, or English if none match. Choose a language during setup or in **Settings → General → Language**. Updates keep your choice. On Android 13 and later, you can also change it in Android’s app language settings.
 - **Launcher shortcut.** After initial setup, long-press the app icon and choose **Add dose**. The shortcut uses your app language and opens the dose form. Tap **Save** to record the dose.
 - **Check for updates.** Check manually in **Settings → About**. Automatic checks are off by default and use public release information from GitHub.
 - **Install updates.** Starting with 2.3.0, tap **Download** and choose where to save the APK. Android opens its installer for you to confirm the update. The first time, Android may ask you to allow installs from MiaoTracker. You can also open the saved APK later.

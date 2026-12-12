@@ -1,12 +1,19 @@
-import React, { createContext, useContext, useLayoutEffect } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
 import { TRANSLATIONS, Lang } from '../i18n/translations';
 import { isLangCode } from '../i18n/languages';
-import { usePortablePreference } from './RecordsContext';
+import { useApplicationRuntime } from './RecordsContext';
 import { setAppLocale } from '../i18n/locale';
 
-const LanguageContext = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string } | null>(
-    null,
-);
+export type LanguageChoice = Lang | 'system';
+export type LanguageOption = { value: LanguageChoice; label: string };
+
+const LanguageContext = createContext<{
+    lang: Lang;
+    choice: LanguageChoice;
+    systemLanguage?: Lang;
+    setLang: (language: LanguageChoice) => void;
+    t: (k: string) => string;
+} | null>(null);
 
 export const useTranslation = () => {
     const ctx = useContext(LanguageContext);
@@ -54,10 +61,14 @@ const FALLBACK: Record<Lang, readonly Lang[]> = {
 };
 
 export const LanguageProvider = ({ children }: { children: React.ReactNode }) => {
-    const [lang, setLang] = usePortablePreference<Lang>('hrt-lang', raw => {
-        if (!raw) return 'zh';
-        return isLangCode(raw) ? raw : 'en';
-    });
+    const runtime = useApplicationRuntime();
+    const { preferences, systemLanguage } = useSyncExternalStore(runtime.subscribe, runtime.getState);
+    const saved = preferences['hrt-lang'];
+    const choice: LanguageChoice = isLangCode(saved) ? saved : systemLanguage ? 'system' : saved ? 'en' : 'zh';
+    const lang = choice === 'system' ? (systemLanguage ?? 'en') : choice;
+    const setLang = (language: LanguageChoice) => {
+        void runtime.setPreference('hrt-lang', language === 'system' ? undefined : language);
+    };
     setAppLocale(LANG_LOCALE[lang] ?? lang);
 
     // Set the default before a page supplies a more specific accessible title.
@@ -77,5 +88,9 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         return key;
     };
 
-    return <LanguageContext.Provider value={{ lang, setLang, t }}>{children}</LanguageContext.Provider>;
+    return (
+        <LanguageContext.Provider value={{ lang, choice, systemLanguage, setLang, t }}>
+            {children}
+        </LanguageContext.Provider>
+    );
 };

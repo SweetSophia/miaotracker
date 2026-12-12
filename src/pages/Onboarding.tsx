@@ -15,11 +15,11 @@ import DoseRings from '../components/DoseRings';
 import PlanWizard from '../components/PlanWizard';
 import PageHeader from '../components/PageHeader';
 import OnboardingCurve, { useOnboardingCurve, BEATS, type Beat, type CurveData } from '../components/OnboardingCurve';
-import { useTranslation } from '../contexts/LanguageContext';
+import { useTranslation, type LanguageOption } from '../contexts/LanguageContext';
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { useApplicationRuntime } from '../contexts/RecordsContext';
 import { useDialog } from '../contexts/DialogContext';
-import { Lang, TRANSLATIONS } from '../i18n/translations';
+import { TRANSLATIONS } from '../i18n/translations';
 import { PlanItem, PLAN_DRUGS } from '../utils/plan';
 import { asTitle, frequencyLabel, gelSiteName, regimenLabel } from '../utils/regimenText';
 
@@ -192,7 +192,7 @@ const HowStep: React.FC<{ curve: CurveData | null; status: AppModelStatus; retry
 interface OnboardingProps {
     runDemo?: DemoCompute;
     /** Same list Settings uses, rather than a second copy that can drift. */
-    languageOptions: { value: string; label: string }[];
+    languageOptions: LanguageOption[];
     /**
      * The live values, not blanks: replaying the intro shows what is already
      * set, so walking through it again changes nothing that isn't touched.
@@ -209,8 +209,8 @@ interface OnboardingProps {
 
 /**
  * First run. Six screens, in the order a new user needs them: language before
- * anything else (the app defaults to Chinese, so every other word is unreadable
- * until it's set), then HRT mode, then what the app actually does, then the two
+ * anything else (Android starts in the first supported phone language),
+ * then HRT mode, then what the app actually does, then the two
  * things the estimate and the Overview are built on — body weight and the
  * medication plan — then what it does with your data and what it can't do for
  * you.
@@ -236,7 +236,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
     onDone,
 }) => {
     const isMounted = useMounted();
-    const { t, lang, setLang } = useTranslation();
+    const { t, lang, choice, setLang } = useTranslation();
     const { mode, setMode, isTransmasc } = useHRTMode();
     const runtime = useApplicationRuntime();
     const { showDialog } = useDialog();
@@ -377,12 +377,12 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 {languageOptions.map(({ value, label }) => (
                     <button
                         key={value}
-                        onClick={() => setLang(value as Lang)}
-                        aria-pressed={lang === value}
+                        onClick={() => setLang(value)}
+                        aria-pressed={choice === value}
                         className={`flex w-full items-center justify-between gap-4 py-3.5 text-start ${divider} last:border-b-0`}
                     >
-                        <span className={`text-sm text-body ${lang === value ? 'font-semibold' : ''}`}>{label}</span>
-                        <Tick on={lang === value} />
+                        <span className={`text-sm text-body ${choice === value ? 'font-semibold' : ''}`}>{label}</span>
+                        <Tick on={choice === value} />
                     </button>
                 ))}
             </div>
@@ -553,7 +553,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
         return (
             <div
                 data-prompt-area
-                className="relative z-10 flex h-[100dvh] w-full select-none flex-col bg-transparent font-sans text-[var(--text)]"
+                className="relative z-10 flex h-full supports-[height:100dvh]:h-dvh w-full select-none flex-col bg-transparent font-sans text-[var(--text)]"
             >
                 <div aria-hidden="true" className="shrink-0 pt-[env(safe-area-inset-top,0px)]" />
                 <div className="flex flex-1 flex-col overflow-y-auto scrollbar-hide">
@@ -577,7 +577,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
     return (
         <div
             data-prompt-area
-            className="relative z-10 flex h-[100dvh] w-full select-none flex-col bg-transparent font-sans text-[var(--text)]"
+            className="relative z-10 flex h-full supports-[height:100dvh]:h-dvh w-full select-none flex-col bg-transparent font-sans text-[var(--text)]"
         >
             <div className="flex shrink-0 justify-end px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] short:pt-[calc(0.5rem+env(safe-area-inset-top,0px))]">
                 <button

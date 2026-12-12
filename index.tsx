@@ -8,21 +8,8 @@ import { watchInputMode } from './src/utils/inputMode';
 import { createApplicationRuntime } from './src/application/bootstrap';
 import { RuntimeProvider } from './src/contexts/RecordsContext';
 import { getBuildTarget } from './src/platform/runtime';
-import { TRANSLATIONS, type Lang } from './src/i18n/translations';
-
-function recoveryLanguage(): Lang {
-    const { languages, language } = navigator;
-    for (const locale of languages?.length ? languages : [language]) {
-        const [primary, ...subtags] = locale.toLowerCase().split('-');
-        if (primary === 'zh') {
-            if (subtags.includes('hant')) return 'zh-TW';
-            if (subtags.includes('hans')) return 'zh';
-            return subtags.some(tag => ['tw', 'hk', 'mo'].includes(tag)) ? 'zh-TW' : 'zh';
-        }
-        if (Object.prototype.hasOwnProperty.call(TRANSLATIONS, primary)) return primary as Lang;
-    }
-    return 'en';
-}
+import { TRANSLATIONS } from './src/i18n/translations';
+import { preferredLanguage } from './src/i18n/preferredLanguage';
 
 if (getBuildTarget() === 'web') watchForAppUpdates();
 if (__HRT_MOBILE_PROBE__) void import('./mobile/probe/entry');
@@ -59,7 +46,9 @@ if (container) {
                 </React.StrictMode>,
             );
         } catch (err) {
-            const language = __HRT_NATIVE_RECORDS__ ? recoveryLanguage() : 'en';
+            const language = __HRT_NATIVE_RECORDS__
+                ? preferredLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
+                : 'en';
             const nativeCopy = __HRT_NATIVE_RECORDS__ ? TRANSLATIONS[language] : undefined;
             if (nativeCopy) console.error('Native record initialization failed');
             else console.error('Local record initialization failed:', err);

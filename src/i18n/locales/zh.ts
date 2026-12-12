@@ -823,6 +823,7 @@ export const ZH = {
     'products.oral.RLX': '易维特 Evista、贝邦',
 
     'drawer.lang': '语言设置',
+    'language.system': '跟随系统（{language}）',
     'drawer.model_title': '模型说明',
     'drawer.model_confirm': '即将访问第三方网站 (mahiro.uk)，是否继续？',
     'drawer.github_confirm': '即将访问第三方网站 (github.com)，是否继续？',

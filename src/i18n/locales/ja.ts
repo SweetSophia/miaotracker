@@ -631,6 +631,7 @@ export const JA = {
     'ester.RLX': 'ラロキシフェン (SERM)',
 
     'drawer.lang': '言語設定',
+    'language.system': 'システムに合わせる（{language}）',
     'drawer.model_title': '基礎モデルの解説',
     'drawer.model_confirm': 'サードパーティサイト (mahiro.uk) へ移動します。続行しますか？',
     'drawer.github_confirm': 'サードパーティサイト (github.com) へ移動します。続行しますか？',

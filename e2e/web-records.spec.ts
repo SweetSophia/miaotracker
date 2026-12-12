@@ -338,6 +338,20 @@ test('a concurrent session expiry cannot skip local cleanup after account deleti
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('70');
 });
 
+test('web keeps its manual language picker and saves an explicit choice', async ({ page, context }) => {
+    await seedStorage(context, { 'app-onboarded': 'true' });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: /^语言设置/ }).click();
+    await expect(page.getByRole('button', { name: /跟随系统/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    expect(await page.evaluate(() => localStorage.getItem('hrt-lang'))).toBe('en');
+});
+
 test('a failed portable preference retains its selection and displays a storage error', async ({ page, context }) => {
     await seedStorage(context, baseStorage());
     await gotoApp(page);

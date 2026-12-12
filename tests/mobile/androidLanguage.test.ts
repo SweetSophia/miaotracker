@@ -1,0 +1,208 @@
+import { readFileSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
+import { connectAndroidLanguage } from '../../src/application/androidLanguage';
+import { createWebRuntime } from '../../src/application/runtime';
+import { ANDROID_LOCALES, preferredLanguage } from '../../src/i18n/preferredLanguage';
+import { LANG_CODES } from '../../src/i18n/languages';
+import { planCompleteBackup } from '../../src/records';
+import { MemoryStorage as MapStorage } from '../memoryStorage';
+
+class MemoryStorage extends MapStorage implements Storage {
+    get length() {
+        return this.map.size;
+    }
+    key(i: number) {
+        return [...this.map.keys()][i] ?? null;
+    }
+    clear() {
+        this.map.clear();
+    }
+}
+
+it.each([
+    ['fr-FR,ja-JP,de', 'ja'],
+    ['es-ES,ar-EG', 'en'],
+    ['', 'en'],
+    ['zh', 'zh'],
+    ['zh-SG', 'zh'],
+    ['zh-Hans-HK', 'zh'],
+    ['zh-Hant-CN', 'zh-TW'],
+    ['zh-HK', 'zh-TW'],
+    ['zh-MO', 'zh-TW'],
+    ['zh-TW', 'zh-TW'],
+    ['zh-CN-u-ca-islamic-tw', 'zh'],
+    ['yue-Hant-HK', 'yue'],
+    ['yue', 'yue'],
+    ['zh-yue-HK', 'yue'],
+    ['UK-ua', 'uk'],
+])('resolves %s in phone preference order to %s', (tags, expected) => {
+    expect(preferredLanguage(tags.split(','))).toBe(expected);
+});
+
+it('advertises exactly the ten round-trippable app languages to Android', () => {
+    const config = readFileSync('android/app/src/main/res/xml/locales_config.xml', 'utf8');
+    const tags = Array.from(config.matchAll(/android:name="([^"]+)"/g), match => match[1]);
+    expect(tags.sort()).toEqual(Object.values(ANDROID_LOCALES).sort());
+    for (const code of LANG_CODES) expect(preferredLanguage([ANDROID_LOCALES[code]])).toBe(code);
+});
+
+function phone(appLocales: string | undefined, systemLocales = 'fr,zh-Hant-TW') {
+    let changed: () => void;
+    const state = { systemLocales, appLocales };
+    const port = {
+        read: vi.fn(async () => ({ ...state })),
+        write: vi.fn(async (value: string) => {
+            state.appLocales = value;
+            changed();
+        }),
+        listen: (listener: () => void) => {
+            changed = listener;
+        },
+    };
+    return { port, state, refresh: () => changed() };
+}
+
+it('follows changes without pinning the resolved language, including before Android 13', async () => {
+    for (const overrides of [undefined, '']) {
+        const storage = new MemoryStorage();
+        const runtime = await createWebRuntime(storage, 'offline');
+        const device = phone(overrides);
+        await connectAndroidLanguage(runtime, device.port, storage);
+        expect(runtime.getState().systemLanguage).toBe('zh-TW');
+        device.state.systemLocales = 'yue-HK';
+        device.refresh();
+        await vi.waitFor(() => expect(runtime.getState().systemLanguage).toBe('yue'));
+        expect(storage.getItem('hrt-lang')).toBeNull();
+        expect(device.port.write).not.toHaveBeenCalled();
+    }
+});
+
+it('migrates an explicit upgrade once, then respects an Android reset while closed', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'yue');
+    const device = phone('');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), device.port, storage);
+    expect(device.state.appLocales).toBe('yue-Hant-HK');
+    const restarted = await createWebRuntime(storage, 'offline');
+    await connectAndroidLanguage(restarted, phone('').port, storage);
+    expect(restarted.getState().preferences['hrt-lang']).toBeUndefined();
+    expect(restarted.getState().systemLanguage).toBe('zh-TW');
+    expect(storage.getItem('hrt-lang')).toBeNull();
+});
+
+it('honours an override before first launch, settings changes, restore, and a return to system', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('zh-CN');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    expect(runtime.getState().preferences['hrt-lang']).toBe('zh');
+    device.state.appLocales = 'de-DE';
+    device.refresh();
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('de'));
+    await runtime.controller.dispatch(context =>
+        planCompleteBackup(
+            context,
+            {
+                format: 'oyama-hrt-complete-backup',
+                formatVersion: 1,
+                createdAt: new Date().toISOString(),
+                mode: 'transfem',
+                modes: { transfem: {}, transmasc: {} },
+                preferences: { 'hrt-lang': 'zh-TW' },
+            },
+            'merge',
+            Date.now(),
+        ),
+    );
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('zh-TW'));
+    await runtime.setPreference('hrt-lang', undefined);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe(''));
+    expect(storage.getItem('hrt-lang')).toBeNull();
+    expect(device.port.write.mock.calls).toEqual([['zh-TW'], ['']]);
+});
+
+it('keeps a confirmed manual selection across a failed Android write and retries on resume', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    device.port.write.mockRejectedValueOnce(new Error('Unavailable'));
+    await runtime.setPreference('hrt-lang', 'ja');
+    await vi.waitFor(() => expect(device.port.write).toHaveBeenCalledTimes(1));
+    expect(storage.getItem('hrt-lang')).toBe('ja');
+    device.refresh();
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('ja'));
+});
+
+it('allows a manual change while an older Android read is outstanding', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    let finish!: (value: typeof device.state) => void;
+    device.port.read.mockReturnValueOnce(
+        new Promise(resolve => {
+            finish = resolve;
+        }),
+    );
+    device.refresh();
+    await Promise.resolve();
+    await runtime.setPreference('hrt-lang', 'ko');
+    finish({ appLocales: 'en', systemLocales: 'en-US' });
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('ko'));
+    expect(storage.getItem('hrt-lang')).toBe('ko');
+});
+
+it('a stalled Android call cannot block startup or a later refresh', async () => {
+    vi.useFakeTimers();
+    try {
+        const storage = new MemoryStorage();
+        const runtime = await createWebRuntime(storage, 'offline');
+        runtime.setSystemLanguage('en');
+        const device = phone('');
+        device.port.read.mockReturnValueOnce(new Promise(() => {}));
+        const ready = vi.fn();
+        void connectAndroidLanguage(runtime, device.port, storage).then(ready);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(ready).toHaveBeenCalled();
+        expect(runtime.getState().systemLanguage).toBe('en');
+        device.refresh();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(runtime.getState().systemLanguage).toBe('zh-TW');
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it('a stale unsupported OS override does not prevent choosing a supported language', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('fr-FR', 'es');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    expect(runtime.getState().systemLanguage).toBe('en');
+    await runtime.setPreference('hrt-lang', 'uk');
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('uk'));
+});
+
+it('respects a new choice after a failed first read instead of importing an older override', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('de');
+    device.port.read.mockRejectedValueOnce(new Error('Unavailable'));
+    await connectAndroidLanguage(runtime, device.port, storage);
+    await runtime.setPreference('hrt-lang', 'ko');
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('ko'));
+    expect(storage.getItem('hrt-lang')).toBe('ko');
+});
+
+it('keeps the language picker available when the device checkpoint cannot be read', async () => {
+    const runtime = await createWebRuntime(new MemoryStorage(), 'offline');
+    const device = phone('');
+    await connectAndroidLanguage(runtime, device.port, {
+        getItem() {
+            throw new Error('Unavailable');
+        },
+        setItem: vi.fn(),
+    });
+    expect(runtime.getState().systemLanguage).toBe('zh-TW');
+});

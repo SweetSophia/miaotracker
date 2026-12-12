@@ -864,6 +864,7 @@ export const EN_BASE = {
     'products.oral.RLX': 'Evista',
 
     'drawer.lang': 'Language',
+    'language.system': 'Follow system ({language})',
     'drawer.model_title': 'Model explanation',
     'drawer.model_confirm': 'You are about to visit a third-party website (mahiro.uk). Continue?',
     'drawer.github_confirm': 'You are about to visit a third-party website (github.com). Continue?',

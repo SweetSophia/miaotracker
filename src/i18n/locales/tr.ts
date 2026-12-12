@@ -434,6 +434,7 @@ export const TR = {
     'drawer.import_error': 'İçe aktarma başarısız. Lütfen dosyanın geçerli olup olmadığını kontrol edin.',
     'drawer.import_success': 'Dozlar başarıyla içe aktarıldı.',
     'drawer.lang': 'Dil',
+    'language.system': 'Sistem dilini kullan ({language})',
     'drawer.model_title': 'Model açıklaması',
     'drawer.model_confirm': 'Üçüncü taraf web sitesini (mahiro.uk) ziyaret edeceksiniz. Devam edilsin mi?',
     'drawer.github_confirm': 'Üçüncü taraf web sitesini (github.com) ziyaret edeceksiniz. Devam edilsin mi?',
