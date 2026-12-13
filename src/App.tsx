@@ -17,7 +17,8 @@ import {
     useRef,
     useSyncExternalStore,
 } from 'react';
-import { useTranslation, LanguageProvider } from './contexts/LanguageContext';
+import { useTranslation, LanguageProvider, type LanguageOption } from './contexts/LanguageContext';
+import { LANG_CODES, LANG_LABELS } from './i18n/languages';
 import { useDialog, DialogProvider } from './contexts/DialogContext';
 import { HRTModeProvider, useHRTMode } from './contexts/HRTModeContext';
 import { PixelCatProvider } from './contexts/PixelCatContext';
@@ -128,7 +129,7 @@ import { copyText } from './utils/clipboard';
 import { fill } from './utils/regimenText';
 
 const AppContent = ({ session }: { session: UiSession }) => {
-    const { t, lang, setLang } = useTranslation();
+    const { t, lang, choice, systemLanguage } = useTranslation();
     const { showDialog } = useDialog();
     const { mode } = useHRTMode();
     const { user, token, logout } = useAuth();
@@ -600,21 +601,17 @@ const AppContent = ({ session }: { session: UiSession }) => {
         }
     }, [theme, palette, reducedTransparency]);
 
-    const languageOptions = useMemo(
-        () => [
-            { value: 'zh', label: '简体中文' },
-            { value: 'zh-TW', label: '正體中文' },
-            { value: 'yue', label: '廣東話' },
-            { value: 'en', label: 'English' },
-            { value: 'de', label: 'Deutsch' },
-            { value: 'ja', label: '日本語' },
-            { value: 'ko', label: '한국어' },
-            { value: 'tr', label: 'Türkçe' },
-            { value: 'ru', label: 'Русский' },
-            { value: 'uk', label: 'Українська' },
-        ],
-        [],
-    );
+    const languageOptions = useMemo(() => {
+        const labels = { ...LANG_LABELS, 'zh-TW': '正體中文', yue: '廣東話' };
+        const options: LanguageOption[] = LANG_CODES.map(value => ({ value, label: labels[value] }));
+        if (systemLanguage) {
+            options.unshift({
+                value: 'system',
+                label: fill(t('language.system'), { language: labels[systemLanguage] }),
+            });
+        }
+        return options;
+    }, [systemLanguage, t]);
 
     // An import replaces the records on this device (and, with sync on, on
     // every device), so it asks first whenever there is something to lose, in
@@ -1153,7 +1150,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
     );
 
     return (
-        <div className="relative h-[100dvh] w-full bg-transparent flex flex-col md:flex-row font-sans text-[var(--text)] select-none overflow-hidden">
+        <div className="relative h-full supports-[height:100dvh]:h-dvh w-full bg-transparent flex flex-col md:flex-row font-sans text-[var(--text)] select-none overflow-hidden">
             <div className="atmosphere-canvas" aria-hidden="true" />
             <a
                 href="#main-content"
@@ -1426,9 +1423,8 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 androidUpdates={androidUpdates}
                                 doseReminders={doseReminders}
                                 t={t}
-                                lang={lang}
+                                languageLabel={languageOptions.find(option => option.value === choice)?.label ?? lang}
                                 theme={theme}
-                                languageOptions={languageOptions}
                                 onClearAllEvents={clearAllEvents}
                                 events={events}
                                 showDialog={showDialog}
@@ -1485,8 +1481,6 @@ const AppContent = ({ session }: { session: UiSession }) => {
 
                         {currentView === 'settings-language' && (
                             <LanguageSettings
-                                lang={lang}
-                                setLang={setLang}
                                 languageOptions={languageOptions}
                                 onBack={() => handleViewChange('settings')}
                             />

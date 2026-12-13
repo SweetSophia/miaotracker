@@ -7,6 +7,7 @@ import { clearAccountHealthData } from '../utils/backupState';
 import type { SecretStore } from '../platform/contracts';
 import type { AndroidUpdatePort } from '../platform/contracts/androidUpdates';
 import type { FileSavePort, FilePickPort } from '../platform/contracts/files';
+import type { Lang } from '../i18n/languages';
 
 export const DEVICE_KEYS = [
     'hrt-mode',
@@ -28,6 +29,10 @@ export class ApplicationRuntime {
     private modeSave?: { result: boolean | Promise<boolean> };
     private view: {
         preferences: Readonly<Record<string, string>>;
+        /** Present only on Android. Never copied into a portable preference. */
+        systemLanguage?: Lang;
+        /** Confirmed taps without an immediate preference change (same value or a scope switch). */
+        unpublishedLanguageSelection?: { readonly value: string | undefined };
         device: Readonly<Record<string, string>>;
         error?: unknown;
         failedDeviceWrite?: { key: DeviceKey; value: string };
@@ -64,6 +69,11 @@ export class ApplicationRuntime {
         };
     };
     getState = () => this.view;
+    setSystemLanguage(systemLanguage: Lang) {
+        if (this.view.systemLanguage === systemLanguage) return;
+        this.view = { ...this.view, systemLanguage };
+        this.emit();
+    }
     async waitForModeSave(): Promise<boolean> {
         for (;;) {
             const attempt = this.modeSave;
@@ -110,12 +120,21 @@ export class ApplicationRuntime {
         }
         return attempt.result;
     }
-    async setPreference(key: PortableKey, value: string): Promise<boolean> {
+    async setPreference(key: PortableKey, value: string | undefined): Promise<boolean> {
         if (!PORTABLE_PREFERENCE_KEYS.includes(key)) throw new Error('Unknown portable preference');
         try {
             const receipt = await this.controller.dispatch(context =>
-                planRecordOperation(context, storage => storage.setItem(key, value)),
+                planRecordOperation(context, storage => {
+                    if (key === 'hrt-lang' && storage.getItem(key) === (value ?? null)) return true;
+                    if (value === undefined) storage.removeItem(key);
+                    else storage.setItem(key, value);
+                    return false;
+                }),
             );
+            if (key === 'hrt-lang' && (receipt.result || !receipt.active)) {
+                this.view = { ...this.view, unpublishedLanguageSelection: { value } };
+                this.emit();
+            }
             return receipt.active;
         } catch {
             return false;

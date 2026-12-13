@@ -224,6 +224,12 @@ The share key must never be sent to the server. It belongs in the URL fragment
   `LANG_LABELS`); the lookup fallback order lives in
   `src/contexts/LanguageContext.tsx`. A new language needs both, plus its own
   module and a registration in `TRANSLATIONS`.
+- Android resolves phone languages in order via `src/i18n/preferredLanguage.ts`.
+  Keep its tags in sync with `android/app/src/main/res/xml/locales_config.xml`.
+  `src/application/androidLanguage.ts` reconciles confirmed choices with Android
+  13+ app settings on launch, resume and configuration changes. Only explicit
+  choices belong in `hrt-lang`. An absent key follows the phone on Android
+  and keeps the existing Simplified Chinese default on the web.
 - No pop-ups: follow the inline-prompt and inline-choice patterns described in
   the design system.
 

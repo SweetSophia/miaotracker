@@ -4,7 +4,6 @@ import { getBuildTarget, getCapabilities } from '../platform/runtime';
 import { MOBILE_PROJECT_REPOSITORY, WEB_PROJECT_REPOSITORY } from '../data/projectRepositories';
 import React, { useCallback, useState } from 'react';
 import { Bookmark, ChevronRight, Sliders, Database, Info } from '../components/icons';
-import { Lang } from '../i18n/translations';
 import { AppTheme } from '../constants';
 import { DoseEvent, PKCustomParams } from '../../logic';
 import { useHRTMode } from '../contexts/HRTModeContext';
@@ -23,9 +22,8 @@ interface SettingsProps {
     androidUpdates?: AndroidUpdates;
     doseReminders?: AndroidDoseReminders | null;
     t: (key: string) => string;
-    lang: Lang;
+    languageLabel: string;
     theme: AppTheme;
-    languageOptions: { value: string; label: string }[];
     onClearAllEvents: () => void;
     events: DoseEvent[];
     showDialog: (type: 'alert' | 'confirm', message: string, onConfirm?: () => void) => void;
@@ -293,9 +291,8 @@ const Settings: React.FC<SettingsProps> = ({
     androidUpdates,
     doseReminders,
     t,
-    lang,
+    languageLabel,
     theme,
-    languageOptions,
     onClearAllEvents,
     events,
     showDialog,
@@ -477,7 +474,7 @@ const Settings: React.FC<SettingsProps> = ({
             <div className={section}>
                 <NavRow
                     label={t('drawer.lang')}
-                    value={languageOptions.find(o => o.value === lang)?.label ?? lang}
+                    value={languageLabel}
                     onClick={() => navTo(onNavigateToLanguage, 'general')}
                 />
                 <NavRow

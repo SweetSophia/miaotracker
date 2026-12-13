@@ -614,6 +614,7 @@ export const ZH_TW = {
     'theme.mono': '黑白模式',
 
     'drawer.lang': '語言',
+    'language.system': '跟隨系統（{language}）',
 
     'drawer.model_title': '模型說明',
     'drawer.model_confirm': '即將前往外部網站（mahiro.uk），是否繼續？',

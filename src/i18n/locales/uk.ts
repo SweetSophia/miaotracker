@@ -845,6 +845,7 @@ export const UK = {
     'products.injection.TRIP': 'Диферелін, Декапептил',
     'products.oral.RLX': 'Евіста',
     'drawer.lang': 'Мова',
+    'language.system': 'Як у системі ({language})',
     'drawer.model_title': 'Як влаштована модель',
     'drawer.model_confirm': 'Ви переходите на сторонній сайт (mahiro.uk). Продовжити?',
     'drawer.github_confirm': 'Ви переходите на сторонній сайт (github.com). Продовжити?',

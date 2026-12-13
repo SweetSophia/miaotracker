@@ -23,6 +23,8 @@ type Harness = {
     /** Labels the app published for the Add dose shortcut, in order. */
     publications: string[];
     listeners(): number;
+    locales?: { systemLocales: string; appLocales?: string };
+    changeLanguage?(): void;
 };
 
 declare global {
@@ -54,14 +56,16 @@ const shortcutHint = (page: Page) =>
 const pauseBeforeShortcut = async (page: Page) => page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
 
 /** The bridge the bundled app sees. startup is delivered to the first appUrlOpen listener. */
-function installBridge(startup: string | null) {
+function installBridge(startup: string | null | NonNullable<Harness['locales']>) {
     const urlCallbacks = new Map<string, (event: unknown) => void>();
     const backCallbacks = new Map<string, (event: unknown) => void>();
     let id = 0;
     // One retained startup intent, consumed once: the activity opens the app a
     // second time (resume, later listener re-registration) without it.
-    let pending = startup;
+    let pending = typeof startup === 'string' ? startup : null;
+    const locales = startup && typeof startup === 'object' ? startup : undefined;
     const state: Harness = {
+        locales,
         publications: [],
         leaves: 0,
         listeners: () => urlCallbacks.size,
@@ -86,6 +90,18 @@ function installBridge(startup: string | null) {
                     ],
                 },
                 { name: 'HrtLauncherShortcut', methods: [{ name: 'publishAddDose', rtype: 'promise' }] },
+                ...(locales
+                    ? [
+                          {
+                              name: 'HrtAppLanguage',
+                              methods: [
+                                  { name: 'read', rtype: 'promise' },
+                                  { name: 'write', rtype: 'promise' },
+                                  { name: 'addListener', rtype: 'callback' },
+                              ],
+                          },
+                      ]
+                    : []),
             ],
             nativeCallback: (
                 plugin: string,
@@ -93,6 +109,10 @@ function installBridge(startup: string | null) {
                 options: { eventName: string },
                 callback: (event: unknown) => void,
             ) => {
+                if (plugin === 'HrtAppLanguage' && options.eventName === 'change') {
+                    state.changeLanguage = () => callback({});
+                    return 'language';
+                }
                 if (plugin !== 'App' || method !== 'addListener') throw new Error('Unexpected bridge call');
                 const key = String(++id);
                 if (options.eventName === 'appUrlOpen') {
@@ -110,7 +130,19 @@ function installBridge(startup: string | null) {
                 }
                 return key;
             },
-            nativePromise: async (plugin: string, method: string, options: { label?: string; callbackId?: string }) => {
+            nativePromise: async (
+                plugin: string,
+                method: string,
+                options: { tag?: string; label?: string; callbackId?: string },
+            ) => {
+                if (plugin === 'HrtAppLanguage' && locales) {
+                    if (method === 'read') return { ...locales };
+                    if (method === 'write') {
+                        locales.appLocales = options.tag;
+                        state.changeLanguage?.();
+                        return;
+                    }
+                }
                 if (plugin === 'HrtLauncherShortcut' && method === 'publishAddDose') {
                     if (typeof options.label !== 'string' || Object.keys(options).length !== 1) {
                         throw new Error('Shortcut payload carries more than the label');
@@ -542,6 +574,46 @@ test('a URI the shortcut never sends opens nothing and writes nothing', async ({
     await expect(doseForm(page)).toHaveCount(0);
     expect(await events(page)).toEqual([]);
     expect(await publications(page)).toEqual(['Add dose']);
+});
+
+test('Android follows the phone at onboarding and updates the shortcut in both directions', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.addInitScript(installBridge, { systemLocales: 'fr-FR,en-US', appLocales: '' });
+    await page.goto('/');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const choice = () => page.evaluate(() => window.__launchHarness.locales?.appLocales);
+    const update = (patch: Harness['locales'] | { appLocales: string }) =>
+        page.evaluate(patch => {
+            const harness = window.__launchHarness;
+            Object.assign(harness.locales!, patch);
+            harness.changeLanguage!();
+        }, patch);
+    await expect(button('Follow system (English)')).toHaveAttribute('aria-pressed', 'true');
+    await button('English').click();
+    await expect.poll(choice).toBe('en');
+    await update({ systemLocales: 'de-DE' });
+    await expect(button('Follow system (Deutsch)')).toHaveAttribute('aria-pressed', 'false');
+    await completeOnboarding(page);
+    await expect.poll(() => publications(page)).toEqual(['Add dose']);
+
+    await button('Settings').click();
+    await page.getByRole('button', { name: /^General/ }).click();
+    await page.getByRole('button', { name: /^Language/ }).click();
+    await button('Follow system (Deutsch)').click();
+    await expect.poll(choice).toBe('');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
+    await update({ systemLocales: 'zh-Hans' });
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await update({ appLocales: 'zh-TW' });
+    await expect(button('正體中文')).toHaveAttribute('aria-pressed', 'true');
+    await button('廣東話').click();
+    await expect.poll(choice).toBe('yue-Hant-HK');
+    await update({ appLocales: '', systemLocales: 'fr' });
+    await expect(button('Follow system (English)')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('hrt-lang'))).toBeNull();
+    await expect
+        .poll(() => publications(page))
+        .toEqual(['Add dose', 'Dosis hinzufügen', '新增用药', '新增用藥', '新增記錄', 'Add dose']);
 });
 
 test('the published shortcut label follows the language chosen in the app', async ({ page }) => {

@@ -847,6 +847,7 @@ export const RU = {
     'products.injection.TRIP': 'Диферелин, Декапептил',
     'products.oral.RLX': 'Эвиста',
     'drawer.lang': 'Язык',
+    'language.system': 'Как в системе ({language})',
     'drawer.model_title': 'Как устроена модель',
     'drawer.model_confirm': 'Вы переходите на сторонний сайт (mahiro.uk). Продолжить?',
     'drawer.github_confirm': 'Вы переходите на сторонний сайт (github.com). Продолжить?',

@@ -333,12 +333,15 @@ the fallback text.
 
    在 `src/contexts/LanguageContext.tsx` 的 `LANG_LOCALE` 与 `FALLBACK` 中加入该语言。
 
-3. Add it to `LOCALE_MAP` in `src/utils/helpers.tsx`, to the share-page copy in
-   `src/i18n/share.ts`, and to the language picker in `src/App.tsx`
-   (`languageOptions`).
+3. Update `LOCALE_MAP` in `src/utils/helpers.tsx` and the share-page copy in
+   `src/i18n/share.ts`. Add the Android language tag to `ANDROID_LOCALES` in
+   `src/i18n/preferredLanguage.ts` and `android/app/src/main/res/xml/locales_config.xml`.
+   Check both directions with `npx vitest run tests/mobile/androidLanguage.test.ts`.
 
-   在 `src/utils/helpers.tsx` 的 `LOCALE_MAP`、`src/i18n/share.ts` 的分享页文案，以及
-   `src/App.tsx` 的语言选择列表（`languageOptions`）中加入该语言。
+   更新 `src/utils/helpers.tsx` 的 `LOCALE_MAP` 和 `src/i18n/share.ts` 的分享页文案。
+   将 Android 语言标签加到 `src/i18n/preferredLanguage.ts` 的 `ANDROID_LOCALES` 和
+   `android/app/src/main/res/xml/locales_config.xml` 中。运行
+   `npx vitest run tests/mobile/androidLanguage.test.ts` 检查双向同步。
 
 4. Site notices in `src/pages/Admin.tsx` and `src/server/notice.ts`, and the
    `hrt-lang` preference in complete backups, all read `LANG_CODES`, so step 1

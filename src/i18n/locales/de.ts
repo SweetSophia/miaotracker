@@ -866,6 +866,7 @@ export const DE = {
     'products.injection.TRIP': 'Diphereline, Decapeptyl, Trelstar',
     'products.oral.RLX': 'Evista',
     'drawer.lang': 'Sprache',
+    'language.system': 'Systemsprache verwenden ({language})',
     'drawer.model_title': 'Modellerklärung',
     'drawer.model_confirm': 'Du öffnest die Website eines Drittanbieters (mahiro.uk). Fortfahren?',
     'drawer.github_confirm': 'Du öffnest die Website eines Drittanbieters (github.com). Fortfahren?',

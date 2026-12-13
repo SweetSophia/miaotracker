@@ -10,7 +10,7 @@
             <data android:scheme="content" android:mimeType="application/vnd.android.package-archive" />
         </intent>
     </queries>
-    <application>
+    <application android:localeConfig="@xml/locales_config">
         <activity android:name="org.askarys.hrttracker.widgets.HormoneWidgetConfigure"
             android:exported="true" android:excludeFromRecents="true" android:taskAffinity=""
             android:label="@string/hormone_widget_settings" android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">

@@ -404,6 +404,7 @@ export const KO = {
     'drawer.import_error': '가져오기 실패. 파일이 올바른지 확인하세요.',
     'drawer.import_success': '용량을 성공적으로 가져왔습니다.',
     'drawer.lang': '언어',
+    'language.system': '시스템 언어 사용({language})',
     'drawer.model_title': '모델 설명',
     'drawer.model_confirm': '외부 웹사이트(mahiro.uk)를 방문하려고 합니다. 계속하시겠습니까?',
     'drawer.github_confirm': '외부 웹사이트(github.com)를 방문하려고 합니다. 계속하시겠습니까?',
