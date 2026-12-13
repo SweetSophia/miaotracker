@@ -44,7 +44,7 @@ After the same npm setup above, assemble the unsigned release variant and align 
 ./android/gradlew -p android -PofflineBeta -PprivateBeta :app:assembleOfflineBeta
 sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
 unsigned="android/app/build/outputs/apk/offlineBeta/app-offlineBeta-unsigned.apk"
-HRT_NOTICE_APK="$unsigned" npx vitest run tests/mobile/notices.test.ts
+HRT_NOTICE_APK="$unsigned" npx vitest run tests/mobile/notices.test.ts tests/mobile/sourceBundle.test.ts
 output=$(mktemp -d)
 version=$(node -p "require('./mobile/version.json').versionName")
 apk="$output/hrt-tracker-$version.apk"
@@ -76,7 +76,7 @@ Before publishing, install the signed APK on a device or emulator with no active
 
 ## Review dependency notices
 
-CI builds the unsigned release profile and checks the APK with `unzip`. To repeat the check on a signed candidate, use `HRT_NOTICE_APK="$apk" npx vitest run tests/mobile/notices.test.ts` in the same checkout with its matching build outputs.
+CI builds the unsigned release profile and checks the APK with `unzip`. To repeat the check on a signed candidate, use `HRT_NOTICE_APK="$apk" npx vitest run tests/mobile/notices.test.ts tests/mobile/sourceBundle.test.ts` in the same checkout with its matching build outputs.
 
 - Vite collects licenses from the mobile bundle. [The build plugin](../../scripts/mobile/notices.ts) adds the native Capacitor license and supplemental notices, then emits `assets/public/licenses/DEPENDENCIES.txt` in the APK. For dependency changes, inspect the installed license, notices and embedded code before updating [reviewed packages](../../mobile/reviewed-packages.txt). Keep both versions when two are bundled. The SQLite probe has a separate entry in the plugin. Worker dependencies require explicit review because Vite collects the main graph.
 - Check ELK and elkjs source links against the upstream release whenever elkjs changes. Check additional license files and source headers for packages such as pako and es-toolkit. Package metadata alone cannot identify every notice.

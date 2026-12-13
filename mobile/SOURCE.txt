@@ -1,0 +1,13 @@
+MiaoTracker / 喵值
+
+The files under assets/public/licenses/source/ in this APK are available
+under the Mozilla Public License 2.0. Open the APK as a ZIP archive and
+remove the final .txt suffix to recover each original file. The license
+is included at assets/public/licenses/MPL-2.0.txt.
+
+For the full project, select the matching Android release at
+https://github.com/SweetSophia/miaotracker/releases and download its
+source archive. Development builds may differ from a published release.
+
+The upstream MIT notice is in assets/licenses/LICENSE. Third-party notices
+are in assets/licenses/ and assets/public/licenses/.

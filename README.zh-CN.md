@@ -84,6 +84,8 @@ npm run build:mobile:offline-beta
 
 ## 上游项目与致谢
 
+哪些文件沿用 MIT 许可证，哪些采用 MPL 2.0？如何从安卓安装包里提取对应的源代码？请看[许可说明](./LICENSING.md)（英文）。
+
 [SweetSophia](https://github.com/SweetSophia) 负责维护喵值，和[项目贡献者](https://github.com/SweetSophia/miaotracker/graphs/contributors)一起开发了本地存储、用药提醒和桌面小组件等 Android 功能。[MIT 许可证](./LICENSE)保留了 Joseph Smirnova Oyama 的版权声明。移植历史、素材来源和第三方许可说明见[项目致谢](./ATTRIBUTION.md)。
 
 Android 版通过 Capacitor 打包共享的 React 界面和 TypeScript 模型。存储、文件选择和应用生命周期由 Android 平台适配层处理，便于审查和移植网页版的后续改动。集成过程记录在[上游同步日志](./docs/upstream/SYNC-LOG.md)中。
