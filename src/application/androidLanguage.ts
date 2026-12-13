@@ -31,8 +31,9 @@ export async function connectAndroidLanguage(
 ) {
     const saved = (): string | undefined => runtime.getState().preferences['hrt-lang'];
     let observed = saved();
-    let reselection = runtime.getState().languageReselection;
+    let handledSelection = runtime.getState().unpublishedLanguageSelection;
     let editVersion = 0;
+    let loading = false;
     let persisted: string | null = null;
     try {
         persisted = device.getItem(CHECKPOINT);
@@ -62,10 +63,14 @@ export async function connectAndroidLanguage(
         persist(value);
     }
 
+    function markPending(value: string | undefined) {
+        editVersion++;
+        pendingEdit = true;
+        if (supportsOverrides) persist(pendingChoice(value));
+    }
+
     async function reconcile() {
-        // A confirmed tap can precede publication in the new mode. Wait for
-        // that snapshot rather than syncing the previous scope's selection.
-        if (runtime.getState().languageReselection !== reselection) return;
+        if (loading) return;
         const version = editVersion;
         const before = saved();
         if (pendingEdit && supportsOverrides) persist(pendingChoice(before));
@@ -133,33 +138,36 @@ export async function connectAndroidLanguage(
     }
     runtime.subscribe(() => {
         const state = runtime.controller.getState();
-        const selection = runtime.getState().languageReselection;
-        const repeated = selection !== reselection;
+        const selection = runtime.getState().unpublishedLanguageSelection;
+        const hasSelection = selection !== handledSelection;
         if (state.status !== 'ready') {
-            if (repeated && selection) {
-                editVersion++;
-                if (supportsOverrides) persist(pendingChoice(selection.value));
-            }
+            if (!loading) editVersion++;
+            loading = true;
+            // The store is still processing queued work from the previous mode.
+            // Block its imports now, then reconcile once the new snapshot arrives.
+            if (hasSelection && selection) markPending(selection.value);
             return;
         }
-        reselection = selection;
+        if (loading) {
+            loading = false;
+            refresh();
+        }
+        handledSelection = selection;
         if (importing && state.snapshots[PREFERENCES_NAMESPACE].revision >= importing.revision) {
             // A mode switch may coalesce the import and later preference commits.
             // Compare against the committed language, even if a newer edit reverted it.
             const { choice } = importing;
             importing = undefined;
             observed = choice === 'system' ? undefined : choice;
-            if (!repeated && observed === saved()) {
+            if (!hasSelection && observed === saved()) {
                 agree(choice);
                 refresh();
                 return;
             }
         }
-        if (!repeated && observed === saved()) return;
+        if (!hasSelection && observed === saved()) return;
         observed = saved();
-        editVersion++;
-        pendingEdit = true;
-        if (supportsOverrides) persist(pendingChoice(observed));
+        markPending(observed);
         refresh();
     });
     port.listen(refresh);

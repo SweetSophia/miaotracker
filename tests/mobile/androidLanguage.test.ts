@@ -320,6 +320,48 @@ it.each(['de', undefined])('honours a tap on %s queued behind a matching Android
     expect(storage.getItem('hrt-lang')).toBe(choice ?? null);
 });
 
+it.each(['repeat', 'switch back'])(
+    'protects a %s queued before a conflicting import across a mode switch',
+    async action => {
+        const storage = new MemoryStorage();
+        storage.setItem('hrt-lang', 'de');
+        const { runtime, started, release } = await delayedCommit(storage);
+        const device = phone('de');
+        await connectAndroidLanguage(runtime, device.port, storage);
+        const dispatch = vi.spyOn(runtime.controller, 'dispatch');
+        const saves = [];
+        if (action === 'switch back') saves.push(runtime.setPreference('hrt-lang', 'ko'));
+        saves.push(runtime.setPreference('hrt-lang', 'de'));
+        await started;
+        device.state.appLocales = 'ja';
+        device.refresh();
+        await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(saves.length + 1));
+        const switched = runtime.controller.activate({ backend: 'offline', owner: 'local', mode: 'transmasc' });
+        release();
+        await Promise.all([...saves, switched]);
+        expect(storage.getItem('hrt-lang')).toBe('de');
+        await vi.waitFor(() => expect(device.state.appLocales).toBe('de'));
+    },
+);
+
+it('rechecks an Android change signalled while the new mode is loading', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'de');
+    const { runtime, started, release } = await delayedCommit(storage);
+    const device = phone('de');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    const theme = runtime.setPreference('app-theme', 'dark');
+    await started;
+    const switched = runtime.controller.activate({ backend: 'offline', owner: 'local', mode: 'transmasc' });
+    device.state.appLocales = 'ja';
+    device.refresh();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    release();
+    await Promise.all([theme, switched]);
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
+    expect(device.port.write).not.toHaveBeenCalled();
+});
+
 it('retains a matching tap when a mode switch delays publication of the import', async () => {
     const storage = new MemoryStorage();
     const { runtime, started, release } = await delayedCommit(storage);

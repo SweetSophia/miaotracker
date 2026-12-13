@@ -31,8 +31,8 @@ export class ApplicationRuntime {
         preferences: Readonly<Record<string, string>>;
         /** Present only on Android. Never copied into a portable preference. */
         systemLanguage?: Lang;
-        /** A successful tap may repeat a queued import without changing its revision. */
-        languageReselection?: { readonly value: string | undefined };
+        /** Confirmed taps without an immediate preference change (same value or a scope switch). */
+        unpublishedLanguageSelection?: { readonly value: string | undefined };
         device: Readonly<Record<string, string>>;
         error?: unknown;
         failedDeviceWrite?: { key: DeviceKey; value: string };
@@ -131,8 +131,8 @@ export class ApplicationRuntime {
                     return false;
                 }),
             );
-            if (receipt.result) {
-                this.view = { ...this.view, languageReselection: { value } };
+            if (key === 'hrt-lang' && (receipt.result || !receipt.active)) {
+                this.view = { ...this.view, unpublishedLanguageSelection: { value } };
                 this.emit();
             }
             return receipt.active;
