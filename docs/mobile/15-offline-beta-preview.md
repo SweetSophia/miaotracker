@@ -63,6 +63,8 @@ For in-app update checks, publish the stable Android release under the tag `andr
 
 In the release PR, update both READMEs to link to the signed APK and release page for the Android version in `mobile/version.json`. After publishing, open the links from both READMEs. Confirm the APK downloads and the release page displays the English and Simplified Chinese notes.
 
+In each language section of the release notes, include a link to the browser demo beside the APK link. Use [Try MiaoTracker with sample data](https://miaotracker.app/en/) in English and [用示例数据在线体验喵值](https://miaotracker.app/zh/) in Simplified Chinese. Check that each link opens the matching language.
+
 The checker compares Android versions within the first 100 releases returned by GitHub. It reads one response with a 10 MiB limit after decompression. Keep the latest stable Android release in that window as other platforms are added.
 
 Starting with 2.0.2, the updater requests releases by GitHub repository ID and validates the canonical APK URL against the release page in that repository's response. **View release** opens the browser directly. The 2.0.2 build shipped before the repository moved to `SweetSophia/miaotracker`. Keep the old repository name unused so GitHub can redirect older **View release** links and other shared links. Users on 2.0.1 and earlier can install the latest signed APK as an in-place update if it does not appear in the app.

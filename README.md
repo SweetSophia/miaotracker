@@ -6,6 +6,10 @@ English · [简体中文](./README.zh-CN.md)
 
 [Download MiaoTracker for Android](#download-for-android)
 
+[**Try the interactive demo**](https://miaotracker.app/en/) · [Step-by-step guides](https://miaotracker.app/en/guides/)
+
+Explore MiaoTracker in your browser with fictional records. No installation or account required.
+
 ## App preview
 
 ![MiaoTracker in English, showing Overview and dose history in light and dark themes, plus Android home-screen widgets](./docs/images/miaotracker-preview-en.png)
