@@ -33,6 +33,7 @@ export async function connectAndroidLanguage(
     let observed = saved();
     let handledSelection = runtime.getState().unpublishedLanguageSelection;
     let editVersion = 0;
+    let scopeVersion = 0;
     let loading = false;
     let persisted: string | null = null;
     try {
@@ -70,14 +71,16 @@ export async function connectAndroidLanguage(
     }
 
     async function reconcile() {
-        if (loading) return;
         const version = editVersion;
+        const scope = scopeVersion;
         const before = saved();
-        if (pendingEdit && supportsOverrides) persist(pendingChoice(before));
+        if (!loading && pendingEdit && supportsOverrides) persist(pendingChoice(before));
         const { systemLocales, appLocales } = await languageCall(port.read());
         supportsOverrides = appLocales !== undefined;
+        // The retry screen needs the phone language even without a usable record store.
         runtime.setSystemLanguage(preferredLanguage(systemLocales.split(',')));
-        if (appLocales === undefined || editVersion !== version || importing) return;
+        if (appLocales === undefined || loading || scope !== scopeVersion || editVersion !== version || importing)
+            return;
 
         const local = isLangCode(before) ? before : 'system';
         const android = matchLanguage(appLocales.split(',')) ?? 'system';
@@ -89,7 +92,8 @@ export async function connectAndroidLanguage(
             if (!push) return importChoice(before, android);
             await languageCall(port.write(local === 'system' ? '' : ANDROID_LOCALES[local]));
         }
-        // A newer selection may already have saved its pending marker.
+        // Switching modes invalidates a read, but the language write applies
+        // across modes. Only a newer language edit supersedes its acknowledgement.
         if (editVersion === version) agree(local);
     }
 
@@ -141,7 +145,6 @@ export async function connectAndroidLanguage(
         const selection = runtime.getState().unpublishedLanguageSelection;
         const hasSelection = selection !== handledSelection;
         if (state.status !== 'ready') {
-            if (!loading) editVersion++;
             loading = true;
             // The store is still processing queued work from the previous mode.
             // Block its imports now, then reconcile once the new snapshot arrives.
@@ -150,6 +153,7 @@ export async function connectAndroidLanguage(
         }
         if (loading) {
             loading = false;
+            scopeVersion++;
             refresh();
         }
         handledSelection = selection;

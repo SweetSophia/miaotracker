@@ -344,6 +344,45 @@ it.each(['repeat', 'switch back'])(
     },
 );
 
+it('accepts a successful Android write across a mode switch before a later Settings change', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'en');
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('en');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    const write = deferred();
+    device.port.write.mockReturnValueOnce(write.promise);
+    await runtime.setPreference('hrt-lang', 'de');
+    await vi.waitFor(() => expect(device.port.write).toHaveBeenCalledWith('de'));
+    await runtime.controller.activate({ backend: 'offline', owner: 'local', mode: 'transmasc' });
+    device.state.appLocales = 'de';
+    write.resolve();
+    device.state.appLocales = 'ja';
+    device.refresh();
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
+    expect(device.port.write).toHaveBeenCalledTimes(1);
+});
+
+it('updates the system language on the retry screen and defers Android imports until recovery', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('', 'en');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    const scope = { backend: 'offline', owner: 'local', mode: 'transmasc' } as const;
+    vi.spyOn(storage, 'getItem').mockImplementationOnce(() => {
+        throw new Error('Unavailable');
+    });
+    await expect(runtime.controller.activate(scope)).rejects.toThrow('Unavailable');
+    device.state.systemLocales = 'de';
+    device.state.appLocales = 'ja';
+    device.refresh();
+    await vi.waitFor(() => expect(runtime.getState().systemLanguage).toBe('de'));
+    expect(storage.getItem('hrt-lang')).toBeNull();
+    await runtime.controller.activate(scope);
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
+    expect(device.port.write).not.toHaveBeenCalled();
+});
+
 it('rechecks an Android change signalled while the new mode is loading', async () => {
     const storage = new MemoryStorage();
     storage.setItem('hrt-lang', 'de');
