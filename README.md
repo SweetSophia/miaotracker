@@ -63,7 +63,7 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 
 ## Download for Android
 
-[Download the signed Android APK (MiaoTracker 2.3.0)](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.3.0/hrt-tracker-2.3.0.apk) · [Release notes](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.3.0)
+[Download the signed Android APK (MiaoTracker 2.4.0)](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.4.0/hrt-tracker-2.4.0.apk) · [Release notes](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.0)
 
 The app runs on Android 7.0 or newer. The shortcut requires Android 7.1 or newer and a compatible launcher. To update an earlier signed release or the private **HRT Tracker** beta, open the APK and choose **Update** to keep your records. If your installed version predates 2.3.0, open the downloaded APK manually this time. MiaoTracker’s package name (`org.askarys.hrttracker`) and signing key have passed Android developer verification. An iPhone version is planned.
 
