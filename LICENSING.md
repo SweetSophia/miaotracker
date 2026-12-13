@@ -2,7 +2,7 @@
 
 ## Which license applies?
 
-- **MPL 2.0** applies to new MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./scripts/mobile/sourceBundle.ts). The first covered file is the mobile source packaging helper, accompanied by its covered test.
+- **MPL 2.0** applies to new MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the new offline license viewer, the file list, the packaging helper and its test.
 - **MIT** remains the existing project license for code previously distributed under [the upstream MIT notice](./LICENSE). This transition leaves the shared web interface, model, prior Android code and earlier release tags unchanged.
 - **Third-party material** keeps its own terms. See [attribution](./ATTRIBUTION.md), [asset notes](./src/assets/README.md) and [the historical audit](./docs/mobile/licensing-audit-2.4.0.md). The permissions for the original recorder remain an open provenance question. This document does not establish a grant from its authors.
 

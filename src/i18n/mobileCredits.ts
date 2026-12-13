@@ -1,6 +1,14 @@
 import type { Lang } from './translations';
 
 export const MOBILE_CREDIT_KEYS = [
+    'mobileCredits.licenses',
+    'mobileCredits.document',
+    'mobileCredits.libraries',
+    'mobileCredits.fonts',
+    'mobileCredits.source',
+    'mobileCredits.instructions',
+    'mobileCredits.error',
+    'mobileCredits.retry',
     'mobileCredits.title',
     'mobileCredits.upstream_developers',
     'mobileCredits.mobile_developers',
@@ -24,6 +32,15 @@ export type MobileCreditsCopy = Record<MobileCreditKey, string>;
 
 export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
     zh: {
+        'mobileCredits.licenses': '开源许可',
+        'mobileCredits.document': '文档',
+        'mobileCredits.libraries': '依赖库',
+        'mobileCredits.fonts': '字体',
+        'mobileCredits.source': '源代码',
+        'mobileCredits.instructions':
+            '把安装包当作 ZIP 文件打开，在 assets/public/licenses/source/ 里就能找到采用 MPL 的源文件。也可以在上方的列表里选择文件查看。',
+        'mobileCredits.error': '无法打开这份文档。',
+        'mobileCredits.retry': '重试',
         'mobileCredits.title': '致谢',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker 开发者",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker 开发者',
@@ -43,6 +60,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': '提交问题',
     },
     'zh-TW': {
+        'mobileCredits.licenses': '開放原始碼授權',
+        'mobileCredits.document': '文件',
+        'mobileCredits.libraries': '程式庫',
+        'mobileCredits.fonts': '字型',
+        'mobileCredits.source': '原始碼',
+        'mobileCredits.instructions':
+            '將 APK 當作 ZIP 檔開啟，即可在 assets/public/licenses/source/ 找到採用 MPL 的原始碼。也可以在上方的清單中選取檔案查看。',
+        'mobileCredits.error': '無法開啟這份文件。',
+        'mobileCredits.retry': '重試',
         'mobileCredits.title': '致謝',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker 開發者",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker 開發者',
@@ -62,6 +88,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': '提出問題',
     },
     yue: {
+        'mobileCredits.licenses': '開源授權',
+        'mobileCredits.document': '文件',
+        'mobileCredits.libraries': '程式庫',
+        'mobileCredits.fonts': '字型',
+        'mobileCredits.source': '原始碼',
+        'mobileCredits.instructions':
+            '將 APK 當 ZIP 檔打開，喺 assets/public/licenses/source/ 就搵到採用 MPL 嘅原始碼。你亦可以喺上面揀檔案嚟睇。',
+        'mobileCredits.error': '開唔到呢份文件。',
+        'mobileCredits.retry': '再試',
         'mobileCredits.title': '鳴謝',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker 開發者",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker 開發者',
@@ -81,6 +116,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': '開一個問題',
     },
     en: {
+        'mobileCredits.licenses': 'Open-source licenses',
+        'mobileCredits.document': 'Document',
+        'mobileCredits.libraries': 'Libraries',
+        'mobileCredits.fonts': 'Fonts',
+        'mobileCredits.source': 'Source code',
+        'mobileCredits.instructions':
+            'Open this APK as a ZIP and look in assets/public/licenses/source/ for the MPL files. You can also select a source file from the list above.',
+        'mobileCredits.error': 'Could not open this document.',
+        'mobileCredits.retry': 'Retry',
         'mobileCredits.title': 'Credits',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker Developers",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker Developers',
@@ -102,6 +146,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': 'Open an issue',
     },
     de: {
+        'mobileCredits.licenses': 'Open-Source-Lizenzen',
+        'mobileCredits.document': 'Dokument',
+        'mobileCredits.libraries': 'Bibliotheken',
+        'mobileCredits.fonts': 'Schriftarten',
+        'mobileCredits.source': 'Quellcode',
+        'mobileCredits.instructions':
+            'Öffne die APK als ZIP-Datei. Den MPL-Quellcode findest du unter assets/public/licenses/source/ oder direkt hier.',
+        'mobileCredits.error': 'Das Dokument konnte nicht geöffnet werden.',
+        'mobileCredits.retry': 'Erneut versuchen',
         'mobileCredits.title': 'Mitwirkende',
         'mobileCredits.upstream_developers': 'Entwicklung von Oyamas HRT Tracker',
         'mobileCredits.mobile_developers': 'Entwicklung von HRT Tracker Mobile',
@@ -123,6 +176,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': 'Problem melden',
     },
     ja: {
+        'mobileCredits.licenses': 'オープンソースライセンス',
+        'mobileCredits.document': '文書',
+        'mobileCredits.libraries': 'ライブラリ',
+        'mobileCredits.fonts': 'フォント',
+        'mobileCredits.source': 'ソースコード',
+        'mobileCredits.instructions':
+            'APK を ZIP として開くと、assets/public/licenses/source/ に MPL 対象のソースがあります。上の一覧からも選べます。',
+        'mobileCredits.error': '文書を開けませんでした。',
+        'mobileCredits.retry': '再試行',
         'mobileCredits.title': 'クレジット',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker 開発者",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker 開発者',
@@ -144,6 +206,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': '問題を報告',
     },
     ko: {
+        'mobileCredits.licenses': '오픈소스 라이선스',
+        'mobileCredits.document': '문서',
+        'mobileCredits.libraries': '라이브러리',
+        'mobileCredits.fonts': '글꼴',
+        'mobileCredits.source': '소스 코드',
+        'mobileCredits.instructions':
+            'APK를 ZIP 파일로 열면 assets/public/licenses/source/ 에서 MPL 소스 파일을 찾을 수 있어요. 위 목록에서도 읽을 수 있어요.',
+        'mobileCredits.error': '문서를 열 수 없어요.',
+        'mobileCredits.retry': '다시 시도',
         'mobileCredits.title': '만든 사람들',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker 개발자",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker 개발자',
@@ -165,6 +236,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': '이슈 열기',
     },
     tr: {
+        'mobileCredits.licenses': 'Açık kaynak lisansları',
+        'mobileCredits.document': 'Belge',
+        'mobileCredits.libraries': 'Kütüphaneler',
+        'mobileCredits.fonts': 'Yazı tipleri',
+        'mobileCredits.source': 'Kaynak kodu',
+        'mobileCredits.instructions':
+            'APK dosyasını ZIP olarak açın. MPL kapsamındaki kaynak dosyalarını assets/public/licenses/source/ dizininde bulabilir veya burada okuyabilirsiniz.',
+        'mobileCredits.error': 'Belge açılamadı.',
+        'mobileCredits.retry': 'Yeniden dene',
         'mobileCredits.title': 'Katkılar',
         'mobileCredits.upstream_developers': "Oyama's HRT Tracker geliştiricileri",
         'mobileCredits.mobile_developers': 'Mobile HRT Tracker geliştiricileri',
@@ -186,6 +266,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': 'Sorun bildirin',
     },
     ru: {
+        'mobileCredits.licenses': 'Лицензии открытого ПО',
+        'mobileCredits.document': 'Документ',
+        'mobileCredits.libraries': 'Библиотеки',
+        'mobileCredits.fonts': 'Шрифты',
+        'mobileCredits.source': 'Исходный код',
+        'mobileCredits.instructions':
+            'Откройте APK как ZIP-архив. Файлы под лицензией MPL находятся в assets/public/licenses/source/. Их также можно прочитать здесь.',
+        'mobileCredits.error': 'Не удалось открыть документ.',
+        'mobileCredits.retry': 'Повторить',
         'mobileCredits.title': 'Участники',
         'mobileCredits.upstream_developers': "Разработчики Oyama's HRT Tracker",
         'mobileCredits.mobile_developers': 'Разработчики Mobile HRT Tracker',
@@ -207,6 +296,15 @@ export const MOBILE_CREDITS: Record<Lang, MobileCreditsCopy> = {
         'mobileCredits.issue': 'Сообщить о проблеме',
     },
     uk: {
+        'mobileCredits.licenses': 'Ліцензії відкритого ПЗ',
+        'mobileCredits.document': 'Документ',
+        'mobileCredits.libraries': 'Бібліотеки',
+        'mobileCredits.fonts': 'Шрифти',
+        'mobileCredits.source': 'Вихідний код',
+        'mobileCredits.instructions':
+            'Відкрийте APK як ZIP-архів. Файли під ліцензією MPL містяться в assets/public/licenses/source/. Їх також можна прочитати тут.',
+        'mobileCredits.error': 'Не вдалося відкрити документ.',
+        'mobileCredits.retry': 'Спробувати знову',
         'mobileCredits.title': 'Учасники',
         'mobileCredits.upstream_developers': "Розробники Oyama's HRT Tracker",
         'mobileCredits.mobile_developers': 'Розробники Mobile HRT Tracker',

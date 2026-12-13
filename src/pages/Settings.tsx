@@ -1,3 +1,4 @@
+import MobileLicenses from '../components/MobileLicenses';
 import { HELP_CATEGORIES, visibleHelpCategories } from '../content/help/catalog';
 import { readHelpPlatform } from '../content/help/platform';
 import { getBuildTarget, getCapabilities } from '../platform/runtime';
@@ -603,6 +604,7 @@ const Settings: React.FC<SettingsProps> = ({
                     label={getBuildTarget() === 'mobile' ? t('mobileCredits.title') : 'Credits'}
                     onClick={() => navTo(onNavigateToCredits, 'about')}
                 />
+                {getBuildTarget() === 'mobile' && <MobileLicenses t={t} />}
                 <NavRow label={t('drawer.disclaimer')} onClick={() => navTo(onNavigateToDisclaimer, 'about')} />
                 <NavRow label={t('opsec.title')} onClick={() => navTo(onNavigateToOpSec, 'about')} />
                 {/* The intro only ever shows itself once, so this is the only way back
