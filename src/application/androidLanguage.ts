@@ -31,6 +31,8 @@ export async function connectAndroidLanguage(
 ) {
     const saved = (): string | undefined => runtime.getState().preferences['hrt-lang'];
     let observed = saved();
+    let reselection = runtime.getState().languageReselection;
+    let editVersion = 0;
     let persisted: string | null = null;
     try {
         persisted = device.getItem(CHECKPOINT);
@@ -61,12 +63,16 @@ export async function connectAndroidLanguage(
     }
 
     async function reconcile() {
+        // A confirmed tap can precede publication in the new mode. Wait for
+        // that snapshot rather than syncing the previous scope's selection.
+        if (runtime.getState().languageReselection !== reselection) return;
+        const version = editVersion;
         const before = saved();
         if (pendingEdit && supportsOverrides) persist(pendingChoice(before));
         const { systemLocales, appLocales } = await languageCall(port.read());
         supportsOverrides = appLocales !== undefined;
         runtime.setSystemLanguage(preferredLanguage(systemLocales.split(',')));
-        if (appLocales === undefined || saved() !== before || importing) return;
+        if (appLocales === undefined || editVersion !== version || importing) return;
 
         const local = isLangCode(before) ? before : 'system';
         const android = matchLanguage(appLocales.split(',')) ?? 'system';
@@ -79,7 +85,7 @@ export async function connectAndroidLanguage(
             await languageCall(port.write(local === 'system' ? '' : ANDROID_LOCALES[local]));
         }
         // A newer selection may already have saved its pending marker.
-        if (saved() === before) agree(local);
+        if (editVersion === version) agree(local);
     }
 
     async function importChoice(before: string | undefined, choice: string) {
@@ -127,24 +133,31 @@ export async function connectAndroidLanguage(
     }
     runtime.subscribe(() => {
         const state = runtime.controller.getState();
-        if (
-            importing &&
-            state.status === 'ready' &&
-            state.snapshots[PREFERENCES_NAMESPACE].revision >= importing.revision
-        ) {
+        const selection = runtime.getState().languageReselection;
+        const repeated = selection !== reselection;
+        if (state.status !== 'ready') {
+            if (repeated && selection) {
+                editVersion++;
+                if (supportsOverrides) persist(pendingChoice(selection.value));
+            }
+            return;
+        }
+        reselection = selection;
+        if (importing && state.snapshots[PREFERENCES_NAMESPACE].revision >= importing.revision) {
             // A mode switch may coalesce the import and later preference commits.
             // Compare against the committed language, even if a newer edit reverted it.
             const { choice } = importing;
             importing = undefined;
             observed = choice === 'system' ? undefined : choice;
-            if (observed === saved()) {
+            if (!repeated && observed === saved()) {
                 agree(choice);
                 refresh();
                 return;
             }
         }
-        if (observed === saved()) return;
+        if (!repeated && observed === saved()) return;
         observed = saved();
+        editVersion++;
         pendingEdit = true;
         if (supportsOverrides) persist(pendingChoice(observed));
         refresh();

@@ -31,6 +31,8 @@ export class ApplicationRuntime {
         preferences: Readonly<Record<string, string>>;
         /** Present only on Android. Never copied into a portable preference. */
         systemLanguage?: Lang;
+        /** A successful tap may repeat a queued import without changing its revision. */
+        languageReselection?: { readonly value: string | undefined };
         device: Readonly<Record<string, string>>;
         error?: unknown;
         failedDeviceWrite?: { key: DeviceKey; value: string };
@@ -122,10 +124,17 @@ export class ApplicationRuntime {
         if (!PORTABLE_PREFERENCE_KEYS.includes(key)) throw new Error('Unknown portable preference');
         try {
             const receipt = await this.controller.dispatch(context =>
-                planRecordOperation(context, storage =>
-                    value === undefined ? storage.removeItem(key) : storage.setItem(key, value),
-                ),
+                planRecordOperation(context, storage => {
+                    if (key === 'hrt-lang' && storage.getItem(key) === (value ?? null)) return true;
+                    if (value === undefined) storage.removeItem(key);
+                    else storage.setItem(key, value);
+                    return false;
+                }),
             );
+            if (receipt.result) {
+                this.view = { ...this.view, languageReselection: { value } };
+                this.emit();
+            }
             return receipt.active;
         } catch {
             return false;

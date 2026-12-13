@@ -302,6 +302,69 @@ it('preserves a manual save matching an older Android read queued behind it', as
     expect(storage.getItem('hrt-lang')).toBe('de');
 });
 
+it.each(['de', undefined])('honours a tap on %s queued behind a matching Android import', async choice => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'en');
+    const { runtime, started, release } = await delayedCommit(storage);
+    const device = phone('en');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    device.state.appLocales = choice ?? '';
+    device.refresh();
+    await started;
+    device.state.appLocales = 'ja';
+    device.refresh();
+    const saving = runtime.setPreference('hrt-lang', choice);
+    release();
+    expect(await saving).toBe(true);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe(choice ?? ''));
+    expect(storage.getItem('hrt-lang')).toBe(choice ?? null);
+});
+
+it('retains a matching tap when a mode switch delays publication of the import', async () => {
+    const storage = new MemoryStorage();
+    const { runtime, started, release } = await delayedCommit(storage);
+    const device = phone('de');
+    const connected = connectAndroidLanguage(runtime, device.port, storage);
+    await started;
+    device.state.appLocales = 'ja';
+    const saving = runtime.setPreference('hrt-lang', 'de');
+    const switched = runtime.controller.activate({ backend: 'offline', owner: 'local', mode: 'transmasc' });
+    release();
+    await Promise.all([connected, saving, switched]);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('de'));
+    expect(storage.getItem('hrt-lang')).toBe('de');
+});
+
+it('does not turn a rejected tap into a pending override', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('de');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    vi.spyOn(runtime.controller, 'dispatch').mockRejectedValueOnce(new Error('Unavailable'));
+    expect(await runtime.setPreference('hrt-lang', 'de')).toBe(false);
+    device.state.appLocales = 'ja';
+    device.refresh();
+    await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
+    expect(device.port.write).not.toHaveBeenCalled();
+});
+
+it('discards a matching Android read that started before the user repeated a choice', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'de');
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('de');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    const read = deferred<typeof device.state>();
+    device.port.read.mockReturnValueOnce(read.promise);
+    device.refresh();
+    await vi.waitFor(() => expect(device.port.read).toHaveBeenCalledTimes(2));
+    const stale = { ...device.state };
+    device.state.appLocales = 'ja';
+    await runtime.setPreference('hrt-lang', 'de');
+    read.resolve(stale);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('de'));
+});
+
 it.each([false, true])('recognizes an import across a mode switch (queued theme change: %s)', async changeTheme => {
     const storage = new MemoryStorage();
     const { runtime, started, release } = await delayedCommit(storage);
