@@ -84,9 +84,11 @@ npm run build:mobile:offline-beta
 
 ## 上游项目与致谢
 
+[SweetSophia](https://github.com/SweetSophia) 负责维护喵值，和[项目贡献者](https://github.com/SweetSophia/miaotracker/graphs/contributors)一起开发了本地存储、用药提醒和桌面小组件等 Android 功能。[MIT 许可证](./LICENSE)保留了 Joseph Smirnova Oyama 的版权声明。移植历史、素材来源和第三方许可说明见[项目致谢](./ATTRIBUTION.md)。
+
 Android 版通过 Capacitor 打包共享的 React 界面和 TypeScript 模型。存储、文件选择和应用生命周期由 Android 平台适配层处理，便于审查和移植网页版的后续改动。集成过程记录在[上游同步日志](./docs/upstream/SYNC-LOG.md)中。
 
-[Oyama's HRT Tracker](https://github.com/xunxunProjects/Oyama-s-HRT-Tracker) 是上游网页项目。网页版、桌面版、云备份和分享链接的说明见其 README。原始记录工具和药代动力学模型来自 LaoZhong-Mihari 的 [HRT-Recorder](https://github.com/LaoZhong-Mihari/HRT-Recorder-online) 与[药代动力学模型仓库](https://github.com/LaoZhong-Mihari/HRT-Recorder-PKcomponent-Test)。另请参阅[算法说明](./Algorithm%20Explanation.md)和 [MIT 许可证](./LICENSE)。
+[Oyama's HRT Tracker](https://github.com/xunxunProjects/Oyama-s-HRT-Tracker) 是上游网页项目。网页版、桌面版、云备份和分享链接的说明见其 README。原始记录工具和药代动力学模型来自 LaoZhong-Mihari 的 [HRT-Recorder](https://github.com/LaoZhong-Mihari/HRT-Recorder-online) 与[药代动力学模型仓库](https://github.com/LaoZhong-Mihari/HRT-Recorder-PKcomponent-Test)。另请参阅[算法说明](./Algorithm%20Explanation.md)。
 
 ### Docker
 

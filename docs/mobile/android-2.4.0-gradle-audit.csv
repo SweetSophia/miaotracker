@@ -1,0 +1,59 @@
+Module,Resolved version,Declared license or URL,POM
+androidx.activity:activity,1.11.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/activity/activity/1.11.0/activity-1.11.0.pom
+androidx.annotation:annotation,1.8.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/1.8.1/annotation-1.8.1.pom
+androidx.annotation:annotation-experimental,1.4.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-experimental/1.4.1/annotation-experimental-1.4.1.pom
+androidx.annotation:annotation-jvm,1.8.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.pom
+androidx.appcompat:appcompat,1.7.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/1.7.1/appcompat-1.7.1.pom
+androidx.appcompat:appcompat-resources,1.7.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat-resources/1.7.1/appcompat-resources-1.7.1.pom
+androidx.arch.core:core-common,2.2.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/arch/core/core-common/2.2.0/core-common-2.2.0.pom
+androidx.arch.core:core-runtime,2.2.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/arch/core/core-runtime/2.2.0/core-runtime-2.2.0.pom
+androidx.collection:collection,1.4.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/collection/collection/1.4.2/collection-1.4.2.pom
+androidx.collection:collection-jvm,1.4.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/collection/collection-jvm/1.4.2/collection-jvm-1.4.2.pom
+androidx.concurrent:concurrent-futures,1.1.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/concurrent/concurrent-futures/1.1.0/concurrent-futures-1.1.0.pom
+androidx.coordinatorlayout:coordinatorlayout,1.3.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/coordinatorlayout/coordinatorlayout/1.3.0/coordinatorlayout-1.3.0.pom
+androidx.core:core,1.17.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/core/core/1.17.0/core-1.17.0.pom
+androidx.core:core-ktx,1.17.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/core/core-ktx/1.17.0/core-ktx-1.17.0.pom
+androidx.core:core-splashscreen,1.2.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/core/core-splashscreen/1.2.0/core-splashscreen-1.2.0.pom
+androidx.core:core-viewtree,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/core/core-viewtree/1.0.0/core-viewtree-1.0.0.pom
+androidx.cursoradapter:cursoradapter,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/cursoradapter/cursoradapter/1.0.0/cursoradapter-1.0.0.pom
+androidx.customview:customview,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/customview/customview/1.0.0/customview-1.0.0.pom
+androidx.drawerlayout:drawerlayout,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/drawerlayout/drawerlayout/1.0.0/drawerlayout-1.0.0.pom
+androidx.emoji2:emoji2,1.3.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/emoji2/emoji2/1.3.0/emoji2-1.3.0.pom
+androidx.emoji2:emoji2-views-helper,1.3.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/emoji2/emoji2-views-helper/1.3.0/emoji2-views-helper-1.3.0.pom
+androidx.fragment:fragment,1.8.9,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/fragment/fragment/1.8.9/fragment-1.8.9.pom
+androidx.interpolator:interpolator,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/interpolator/interpolator/1.0.0/interpolator-1.0.0.pom
+androidx.lifecycle:lifecycle-common,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-common/2.6.2/lifecycle-common-2.6.2.pom
+androidx.lifecycle:lifecycle-livedata,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-livedata/2.6.2/lifecycle-livedata-2.6.2.pom
+androidx.lifecycle:lifecycle-livedata-core,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-livedata-core/2.6.2/lifecycle-livedata-core-2.6.2.pom
+androidx.lifecycle:lifecycle-process,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-process/2.6.2/lifecycle-process-2.6.2.pom
+androidx.lifecycle:lifecycle-runtime,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime/2.6.2/lifecycle-runtime-2.6.2.pom
+androidx.lifecycle:lifecycle-viewmodel,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel/2.6.2/lifecycle-viewmodel-2.6.2.pom
+androidx.lifecycle:lifecycle-viewmodel-savedstate,2.6.2,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-viewmodel-savedstate/2.6.2/lifecycle-viewmodel-savedstate-2.6.2.pom
+androidx.loader:loader,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/loader/loader/1.0.0/loader-1.0.0.pom
+androidx.profileinstaller:profileinstaller,1.4.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.4.0/profileinstaller-1.4.0.pom
+androidx.resourceinspection:resourceinspection-annotation,1.0.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/resourceinspection/resourceinspection-annotation/1.0.1/resourceinspection-annotation-1.0.1.pom
+androidx.savedstate:savedstate,1.2.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/savedstate/savedstate/1.2.1/savedstate-1.2.1.pom
+androidx.sqlite:sqlite,2.4.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite/2.4.0/sqlite-2.4.0.pom
+androidx.startup:startup-runtime,1.1.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/startup/startup-runtime/1.1.1/startup-runtime-1.1.1.pom
+androidx.tracing:tracing,1.2.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.2.0/tracing-1.2.0.pom
+androidx.vectordrawable:vectordrawable,1.1.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/vectordrawable/vectordrawable/1.1.0/vectordrawable-1.1.0.pom
+androidx.vectordrawable:vectordrawable-animated,1.1.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/vectordrawable/vectordrawable-animated/1.1.0/vectordrawable-animated-1.1.0.pom
+androidx.versionedparcelable:versionedparcelable,1.1.1,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1.pom
+androidx.viewpager:viewpager,1.0.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/viewpager/viewpager/1.0.0/viewpager-1.0.0.pom
+androidx.webkit:webkit,1.14.0,"The Apache Software License, Version 2.0",https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.14.0/webkit-1.14.0.pom
+com.google.guava:listenablefuture,1.0,Apache-2.0 (parent guava-parent 26.0-android),https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.pom
+com.squareup.okhttp3:okhttp,4.12.1,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/4.12.1/okhttp-4.12.1.pom
+com.squareup.okio:okio,3.6.0,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/com/squareup/okio/okio/3.6.0/okio-3.6.0.pom
+com.squareup.okio:okio-jvm,3.6.0,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0.pom
+net.zetetic:sqlcipher-android,4.17.0,https://www.zetetic.net/sqlcipher/license/,https://repo.maven.apache.org/maven2/net/zetetic/sqlcipher-android/4.17.0/sqlcipher-android-4.17.0.pom
+org.apache.cordova:framework,14.0.1,"Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/apache/cordova/framework/14.0.1/framework-14.0.1.pom
+org.jetbrains:annotations,23.0.0,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom
+org.jetbrains.kotlin:kotlin-stdlib,2.0.21,"The Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom
+org.jetbrains.kotlin:kotlin-stdlib-common,2.0.21,"The Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/2.0.21/kotlin-stdlib-common-2.0.21.pom
+org.jetbrains.kotlin:kotlin-stdlib-jdk7,1.9.10,"The Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.9.10/kotlin-stdlib-jdk7-1.9.10.pom
+org.jetbrains.kotlin:kotlin-stdlib-jdk8,1.9.10,"The Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom
+org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.8.1/kotlinx-coroutines-android-1.8.1.pom
+org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-bom/1.8.1/kotlinx-coroutines-bom-1.8.1.pom
+org.jetbrains.kotlinx:kotlinx-coroutines-core,1.8.1,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.8.1/kotlinx-coroutines-core-1.8.1.pom
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm,1.8.1,"The Apache Software License, Version 2.0",https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.pom
+org.jspecify:jspecify,1.0.0,"The Apache License, Version 2.0",https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.pom
