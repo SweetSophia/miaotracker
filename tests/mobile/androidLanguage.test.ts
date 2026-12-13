@@ -222,6 +222,82 @@ it.each(['on first launch', 'after sync'])('keeps a return to system across a fa
     await vi.waitFor(() => expect(storage.getItem('hrt-lang')).toBe('ja'));
 });
 
+it.each(['ko', undefined])('recovers the pending choice %s after a restart during a bridge outage', async choice => {
+    const storage = new MemoryStorage();
+    if (!choice) storage.setItem('hrt-lang', 'ja');
+    const runtime = await createWebRuntime(storage, 'offline');
+    const offline = phone('de');
+    offline.port.read.mockRejectedValue(new Error('Unavailable'));
+    await connectAndroidLanguage(runtime, offline.port, storage);
+    await runtime.setPreference('hrt-lang', choice);
+    await vi.waitFor(() => expect(offline.port.read).toHaveBeenCalledTimes(2));
+
+    const recovered = phone('de');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), recovered.port, storage);
+    expect(recovered.state.appLocales).toBe(choice ?? '');
+    expect(storage.getItem('hrt-lang')).toBe(choice ?? null);
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), phone('tr').port, storage);
+    expect(storage.getItem('hrt-lang')).toBe('tr');
+});
+
+it('ignores a pending marker that no longer matches the saved language', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const offline = phone('de');
+    offline.port.read.mockRejectedValue(new Error('Unavailable'));
+    await connectAndroidLanguage(runtime, offline.port, storage);
+    await runtime.setPreference('hrt-lang', 'ko');
+    storage.removeItem('hrt-lang');
+    const recovered = phone('de');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), recovered.port, storage);
+    expect(storage.getItem('hrt-lang')).toBe('de');
+    expect(recovered.port.write).not.toHaveBeenCalled();
+});
+
+it('checkpoints an Android import directly without marking it as a pending local edit', async () => {
+    const checkpoint = new MemoryStorage();
+    const save = vi.spyOn(checkpoint, 'setItem');
+    await connectAndroidLanguage(await createWebRuntime(new MemoryStorage(), 'offline'), phone('de').port, checkpoint);
+    expect(save.mock.calls.map(([, value]) => value)).toEqual(['de']);
+});
+
+it('does not let an older write clear a newer pending reset before restart', async () => {
+    const storage = new MemoryStorage();
+    const runtime = await createWebRuntime(storage, 'offline');
+    const device = phone('');
+    await connectAndroidLanguage(runtime, device.port, storage);
+    let finish!: () => void;
+    device.port.write.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+    await runtime.setPreference('hrt-lang', 'ko');
+    await vi.waitFor(() => expect(device.port.write).toHaveBeenCalledWith('ko'));
+    device.port.read.mockRejectedValue(new Error('Unavailable'));
+    await runtime.setPreference('hrt-lang', undefined);
+    finish();
+    await vi.waitFor(() => expect(device.port.read).toHaveBeenCalledTimes(3));
+
+    const recovered = phone('ko');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), recovered.port, storage);
+    expect(recovered.state.appLocales).toBe('');
+});
+
+it('retries a failed checkpoint save on resume so a later Android reset survives restart', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('hrt-lang', 'de');
+    const device = phone('de');
+    const checkpoint = new MemoryStorage();
+    const save = vi.spyOn(checkpoint, 'setItem').mockImplementationOnce(() => {
+        throw new Error('Storage full');
+    });
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), device.port, checkpoint);
+    device.refresh();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+
+    const reset = phone('');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), reset.port, checkpoint);
+    expect(storage.getItem('hrt-lang')).toBeNull();
+    expect(reset.port.write).not.toHaveBeenCalled();
+});
+
 it('keeps the in-memory checkpoint and identifies a failed device save', async () => {
     const storage = new MemoryStorage();
     storage.setItem('hrt-lang', 'ko');
