@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { connectAndroidLanguage } from '../../src/application/androidLanguage';
-import { createWebRuntime } from '../../src/application/runtime';
+import { RecordController } from '../../src/application/recordController';
+import { ApplicationRuntime, createWebRuntime } from '../../src/application/runtime';
+import { WebRecordStore } from '../../src/platform/web/recordStore';
 import { ANDROID_LOCALES, browserLanguage, preferredLanguage } from '../../src/i18n/preferredLanguage';
 import { LANG_CODES } from '../../src/i18n/languages';
 import { planCompleteBackup } from '../../src/records';
@@ -251,6 +253,71 @@ it('ignores a pending marker that no longer matches the saved language', async (
     const recovered = phone('de');
     await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), recovered.port, storage);
     expect(storage.getItem('hrt-lang')).toBe('de');
+    expect(recovered.port.write).not.toHaveBeenCalled();
+});
+
+function deferred<T = void>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => {
+        resolve = done;
+    });
+    return { promise, resolve };
+}
+
+async function delayedCommit(storage: MemoryStorage) {
+    const store = new WebRecordStore(storage, 'offline');
+    const controller = new RecordController(store);
+    await controller.activate({ backend: 'offline', owner: 'local', mode: 'transfem' });
+    const runtime = new ApplicationRuntime(controller, 'offline', storage, {}, false);
+    const started = deferred();
+    const release = deferred();
+    const commit = store.commit.bind(store);
+    vi.spyOn(store, 'commit').mockImplementationOnce(async changes => {
+        started.resolve();
+        await release.promise;
+        return commit(changes);
+    });
+    return { runtime, started: started.promise, release: release.resolve };
+}
+
+it('preserves a manual save matching an older Android read queued behind it', async () => {
+    const storage = new MemoryStorage();
+    const { runtime, started, release } = await delayedCommit(storage);
+    const device = phone('de');
+    const read = deferred<typeof device.state>();
+    device.port.read.mockReturnValueOnce(read.promise);
+    const dispatch = vi.spyOn(runtime.controller, 'dispatch');
+    const connected = connectAndroidLanguage(runtime, device.port, storage);
+    await vi.waitFor(() => expect(device.port.read).toHaveBeenCalledOnce());
+    const captured = { ...device.state };
+    device.state.appLocales = 'ja';
+    device.refresh();
+    const saving = runtime.setPreference('hrt-lang', 'de');
+    await started;
+    read.resolve(captured);
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
+    release();
+    await Promise.all([saving, connected]);
+    await vi.waitFor(() => expect(device.state.appLocales).toBe('de'));
+    expect(storage.getItem('hrt-lang')).toBe('de');
+});
+
+it.each([false, true])('recognizes an import across a mode switch (queued theme change: %s)', async changeTheme => {
+    const storage = new MemoryStorage();
+    const { runtime, started, release } = await delayedCommit(storage);
+    const device = phone('de');
+    const connected = connectAndroidLanguage(runtime, device.port, storage);
+    await started;
+    const theme = changeTheme && runtime.setPreference('app-theme', 'dark');
+    const switched = runtime.controller.activate({ backend: 'offline', owner: 'local', mode: 'transmasc' });
+    device.port.read.mockRejectedValue(new Error('Unavailable'));
+    release();
+    await Promise.all([connected, switched, theme]);
+    expect(runtime.getState().preferences['hrt-lang']).toBe('de');
+
+    const recovered = phone('ja');
+    await connectAndroidLanguage(await createWebRuntime(storage, 'offline'), recovered.port, storage);
+    expect(storage.getItem('hrt-lang')).toBe('ja');
     expect(recovered.port.write).not.toHaveBeenCalled();
 });
 
