@@ -86,6 +86,8 @@ Android testing, issue reports, translations, accessibility feedback, design, do
 
 [SweetSophia](https://github.com/SweetSophia) maintains MiaoTracker with the [project contributors](https://github.com/SweetSophia/miaotracker/graphs/contributors). Their Android work includes offline storage, dose reminders and home screen widgets. The [MIT license](./LICENSE) retains Joseph Smirnova Oyama’s copyright notice. See the [source and asset credits](./ATTRIBUTION.md) for the history of the port and third-party notices.
 
+[Verify the official Android app or identify a fork](./BRANDING.md).
+
 The Android app bundles the shared React interface and TypeScript model in Capacitor. Android storage, file picking, and lifecycle adapters live at the platform boundary so changes from the web project can be reviewed and brought over. The [upstream sync log](./docs/upstream/SYNC-LOG.md) records that process.
 
 [Oyama's HRT Tracker](https://github.com/xunxunProjects/Oyama-s-HRT-Tracker) is the upstream web project. Its README covers the hosted web app, desktop versions, cloud backup, and share links. The original tracker and pharmacokinetic work come from [LaoZhong-Mihari's HRT-Recorder](https://github.com/LaoZhong-Mihari/HRT-Recorder-online) and [PK model repository](https://github.com/LaoZhong-Mihari/HRT-Recorder-PKcomponent-Test). See the [algorithm explanation](./Algorithm%20Explanation.md).
