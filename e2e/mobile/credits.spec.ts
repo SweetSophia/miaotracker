@@ -77,3 +77,37 @@ test('mobile credit additions use the selected language', async ({ page, context
     await expect(page.getByRole('heading', { name: text['mobileCredits.join'], exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Original work', exact: true })).toBeVisible();
 });
+
+for (const locale of ['en', 'zh'] as const) {
+    test('bundled license and source reader in ' + locale, async ({ page, context }) => {
+        const copy = TRANSLATIONS[locale];
+        await page.setViewportSize({ width: 360, height: 800 });
+        await seedStorage(context, baseStorage({ 'hrt-lang': locale }));
+        await page.goto('/');
+        await page.getByRole('button', { name: copy['nav.settings'], exact: true }).click();
+        await page.getByRole('button', { name: copy['settings.group.about'] }).click();
+        const toggle = page.getByRole('button', { name: copy['mobileCredits.licenses'] });
+        await toggle.click();
+        const select = page.getByRole('combobox', { name: copy['mobileCredits.document'] });
+        const reader = page.locator('pre[role="region"]');
+        await expect(reader).toContainText('Joseph Smirnova Oyama');
+        await select.selectOption({ label: copy['mobileCredits.libraries'] });
+        await expect(reader).toContainText('Drifty Co.');
+        await expect(reader).toContainText('Facebook, Inc.');
+        await select.selectOption({ label: 'src/components/MobileLicenses.tsx' });
+        await expect(reader).toContainText('SPDX-License-Identifier: MPL-2.0');
+        await expect(reader.locator('button')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+        await page.route(
+            '**/licenses/MPL-2.0.txt',
+            route => route.fulfill({ contentType: 'text/html', body: '<html>app shell</html>' }),
+            { times: 1 },
+        );
+        await select.selectOption({ label: 'Mozilla Public License 2.0' });
+        await expect(page.getByRole('alert')).toContainText(copy['mobileCredits.error']);
+        await page.getByRole('button', { name: copy['mobileCredits.retry'], exact: true }).click();
+        await expect(reader).toContainText('Mozilla Public License Version 2.0');
+        await toggle.click();
+        await expect(reader).toHaveCount(0);
+    });
+}
