@@ -25,7 +25,9 @@ describe('web/mobile build boundary', () => {
         expect(pluginNames(web)).toContain('vite:react-babel');
         expect(pluginNames(mobile)).toContain('vite:react-babel');
         expect(
-            pluginNames(mobile).filter(name => !['hrt:mobile-content-policy', 'hrt:mobile-notices'].includes(name)),
+            pluginNames(mobile).filter(
+                name => !['hrt:mobile-content-policy', 'hrt:mobile-notices', 'hrt:mobile-source'].includes(name),
+            ),
         ).toEqual(pluginNames(web).filter(name => !/^vite-plugin-pwa(?::|$)/.test(name)));
         expect(commonDefines(mobile)).toEqual(commonDefines(web));
         expect(mobile.resolve).toEqual(web.resolve);
@@ -46,6 +48,7 @@ describe('web/mobile build boundary', () => {
         expect(mobile.base).toBe('/');
         expect(pluginNames(mobile)).toContain('hrt:mobile-content-policy');
         expect(pluginNames(mobile)).toContain('hrt:mobile-notices');
+        expect(pluginNames(mobile)).toContain('hrt:mobile-source');
         expect(mobile.build?.license).toEqual({ fileName: 'licenses/bundled.json' });
         expect(web.build?.license).toBeUndefined();
     });

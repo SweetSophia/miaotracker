@@ -84,6 +84,8 @@ Android testing, issue reports, translations, accessibility feedback, design, do
 
 ## Upstream and attribution
 
+For the scope of the MIT and MPL 2.0 licenses and how to obtain the source included in Android builds, see [Licensing](./LICENSING.md).
+
 [SweetSophia](https://github.com/SweetSophia) maintains MiaoTracker with the [project contributors](https://github.com/SweetSophia/miaotracker/graphs/contributors). Their Android work includes offline storage, dose reminders and home screen widgets. The [MIT license](./LICENSE) retains Joseph Smirnova Oyama’s copyright notice. See the [source and asset credits](./ATTRIBUTION.md) for the history of the port and third-party notices.
 
 [Verify the official Android app or identify a fork](./BRANDING.md).

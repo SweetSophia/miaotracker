@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveApiOrigin } from './e2e/apiOrigin.ts';
 import { checkWorkerNotices, licenseManifest, mobileNotices } from './scripts/mobile/notices.ts';
+import { mobileSourceBundle } from './scripts/mobile/sourceBundle.ts';
 import { mobileContentPolicy } from './scripts/mobile/contentPolicy.ts';
 
 const chineseAppNames = { zh: '喵值', 'zh-TW': '喵值', yue: '喵值' };
@@ -58,7 +59,7 @@ export const createAppConfig =
             plugins: [
                 react(),
                 mobile
-                    ? [mobileContentPolicy(), mobileNotices(mode === 'mobile-probe')]
+                    ? [mobileContentPolicy(), mobileNotices(mode === 'mobile-probe'), mobileSourceBundle()]
                     : VitePWA({
                           // A new build waits until the user taps refresh in the update
                           // prompt (src/utils/swUpdate.ts registers the worker itself).

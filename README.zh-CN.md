@@ -84,6 +84,8 @@ npm run build:mobile:offline-beta
 
 ## 上游项目与致谢
 
+哪些文件沿用 MIT 许可证，哪些采用 MPL 2.0？如何从安卓安装包里提取对应的源代码？请看[许可说明](./LICENSING.md)（英文）。
+
 [SweetSophia](https://github.com/SweetSophia) 负责维护喵值，和[项目贡献者](https://github.com/SweetSophia/miaotracker/graphs/contributors)一起开发了本地存储、用药提醒和桌面小组件等 Android 功能。[MIT 许可证](./LICENSE)保留了 Joseph Smirnova Oyama 的版权声明。移植历史、素材来源和第三方许可说明见[项目致谢](./ATTRIBUTION.md)。
 
 [如何验证官方安装包，以及如何标明自己的衍生版本](./BRANDING.md)（英文）。

@@ -166,4 +166,4 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           ./android/gradlew -p android -PofflineBeta -PprivateBeta :app:assembleOfflineBeta
           export HRT_NOTICE_APK=android/app/build/outputs/apk/offlineBeta/app-offlineBeta-unsigned.apk
-          npx vitest run tests/mobile/notices.test.ts
+          npx vitest run tests/mobile/notices.test.ts tests/mobile/sourceBundle.test.ts

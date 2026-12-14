@@ -188,6 +188,10 @@ npm run tauri:dev
 
 ## Proposing a change 提交修改
 
+Check [licensing by file](./LICENSING.md) before introducing new code. Keep existing notices and flag any material copied from elsewhere for review.
+
+添加代码前，请先查看[各文件的许可说明](./LICENSING.md)。保留已有的版权和许可声明。如果引用了其他项目的代码，请在提交时注明来源，方便核对。
+
 1. **Open an issue first** for anything larger than a small fix, so we can agree
    on the approach before you spend time on it.
 
