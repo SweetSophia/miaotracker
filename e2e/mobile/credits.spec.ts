@@ -97,6 +97,12 @@ for (const locale of ['en', 'zh'] as const) {
         await select.selectOption({ label: 'src/components/MobileLicenses.tsx' });
         await expect(reader).toContainText('SPDX-License-Identifier: MPL-2.0');
         await expect(reader.locator('button')).toHaveCount(0);
+        await select.selectOption({ label: 'DoseWidgetProvider.java' });
+        await expect(reader).toContainText('class DoseWidgetProvider');
+        await select.selectOption({ label: 'HormoneWidgetGraph.java' });
+        await expect(reader).toContainText('class HormoneWidgetGraph');
+        await select.selectOption({ label: 'src/platform/capacitor/doseWidgets.ts' });
+        await expect(reader).toContainText('DOSE_WIDGET_PLUGIN');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
         await page.route(
             '**/licenses/MPL-2.0.txt',

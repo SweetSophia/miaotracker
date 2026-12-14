@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import React, { useEffect, useId, useState } from 'react';
-import { coveredFiles } from '../data/coveredFiles';
+import { coveredFiles, widgetSourceRoot } from '../data/coveredFiles';
 import { ChevronRight } from './icons';
 import { rowBleed } from './SettingsListItem';
 
@@ -84,7 +84,11 @@ export default function MobileLicenses({ t }: Copy) {
         ['noto-sans-OFL-1.1.txt', 'Noto Sans'],
         ['noto-sans-cjk-OFL-1.1.txt', 'Noto Sans CJK'],
         ['SOURCE.txt', t('mobileCredits.source')],
-        ...coveredFiles.map(path => ['source/' + path + '.txt', path]),
+        ...coveredFiles.map(path => [
+            'source/' + path + '.txt',
+            // Keep the class name visible in narrow Android pickers.
+            path.startsWith(widgetSourceRoot) ? path.slice(widgetSourceRoot.length) : path,
+        ]),
     ];
     const [file, label] = documents[selected];
     return (
