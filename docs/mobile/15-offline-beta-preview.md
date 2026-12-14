@@ -44,6 +44,7 @@ After the same npm setup above, assemble the unsigned release variant and align 
 ./android/gradlew -p android -PofflineBeta -PprivateBeta :app:assembleOfflineBeta
 sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
 unsigned="android/app/build/outputs/apk/offlineBeta/app-offlineBeta-unsigned.apk"
+HRT_NOTICE_APK="$unsigned" npx vitest run tests/mobile/notices.test.ts
 output=$(mktemp -d)
 version=$(node -p "require('./mobile/version.json').versionName")
 apk="$output/hrt-tracker-$version.apk"
@@ -72,3 +73,11 @@ The pinned ID `1466639463` is the value of `gh api repos/SweetSophia/miaotracker
 If the release notes include screenshots, verify that each image loads from the release tag before publishing.
 
 Before publishing, install the signed APK on a device or emulator with no active default network and walk the core offline journey: save a synthetic dose and lab result, force-stop and reopen the app, then export and restore a complete backup through the file picker. Use synthetic records only, and report device-specific problems through [issues](https://github.com/SweetSophia/miaotracker/issues/new/choose).
+
+## Review dependency notices
+
+CI builds the unsigned release profile and checks the APK with `unzip`. To repeat the check on a signed candidate, use `HRT_NOTICE_APK="$apk" npx vitest run tests/mobile/notices.test.ts` in the same checkout with its matching build outputs.
+
+- Vite collects licenses from the mobile bundle. [The build plugin](../../scripts/mobile/notices.ts) adds the native Capacitor license and supplemental notices, then emits `assets/public/licenses/DEPENDENCIES.txt` in the APK. For dependency changes, inspect the installed license, notices and embedded code before updating [reviewed packages](../../mobile/reviewed-packages.txt). Keep both versions when two are bundled. The SQLite probe has a separate entry in the plugin. Worker dependencies require explicit review because Vite collects the main graph.
+- Check ELK and elkjs source links against the upstream release whenever elkjs changes. Check additional license files and source headers for packages such as pako and es-toolkit. Package metadata alone cannot identify every notice.
+- Gradle checks selected external runtime modules against [the Android inventory](../../mobile/android-libraries.txt). Inspect changes with `./android/gradlew -p android -PofflineBeta -PprivateBeta :app:dependencies --configuration offlineBetaRuntimeClasspath`. Review upstream POMs and archives, update the inventory and its license summary, and add required notices under `android/app/src/offlineBeta/assets/licenses/`. Review local modules and file dependencies separately.

@@ -143,3 +143,27 @@ jobs:
             test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  android-notices:
+    name: Android APK notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Prepare Android assets
+        run: |
+          npm ci
+          npm run android:sync
+          npm run build:mobile:offline-beta
+      - name: Build unsigned release profile and verify offline notices
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./android/gradlew -p android -PofflineBeta -PprivateBeta :app:assembleOfflineBeta
+          export HRT_NOTICE_APK=android/app/build/outputs/apk/offlineBeta/app-offlineBeta-unsigned.apk
+          npx vitest run tests/mobile/notices.test.ts

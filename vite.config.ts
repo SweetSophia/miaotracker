@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type UserConfigFnObject } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveApiOrigin } from './e2e/apiOrigin.ts';
+import { checkWorkerNotices, licenseManifest, mobileNotices } from './scripts/mobile/notices.ts';
 import { mobileContentPolicy } from './scripts/mobile/contentPolicy.ts';
 
 const chineseAppNames = { zh: '喵值', 'zh-TW': '喵值', yue: '喵值' };
@@ -28,7 +29,9 @@ export const createAppConfig =
                       preview: { proxy: {} },
                   }
                 : {}),
+            ...(mobile ? { worker: { plugins: () => [checkWorkerNotices()] } } : {}),
             build: {
+                ...(mobile ? { license: { fileName: licenseManifest } } : {}),
                 // Preserve the Vite 6 syntax targets, including for older Android WebViews.
                 target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
                 // Keep the existing wide-gamut theme colors in the generated CSS.
@@ -55,7 +58,7 @@ export const createAppConfig =
             plugins: [
                 react(),
                 mobile
-                    ? mobileContentPolicy()
+                    ? [mobileContentPolicy(), mobileNotices(mode === 'mobile-probe')]
                     : VitePWA({
                           // A new build waits until the user taps refresh in the update
                           // prompt (src/utils/swUpdate.ts registers the worker itself).
