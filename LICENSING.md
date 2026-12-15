@@ -2,7 +2,7 @@
 
 ## Which license applies?
 
-- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android widget files described below, the offline license viewer, the file list, the packaging helper and its test.
+- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android widget and updater files described below, the offline license viewer, the file list, the packaging helper and its test.
 - **MIT** remains the existing project license for code previously distributed under [the upstream MIT notice](./LICENSE). The shared web interface, model and unmarked Android code retain their existing terms.
 - **Third-party material** keeps its own terms. See [attribution](./ATTRIBUTION.md), [asset notes](./src/assets/README.md) and [the historical audit](./docs/mobile/licensing-audit-2.4.0.md). The permissions for the original recorder remain an open provenance question. This document does not establish a grant from its authors.
 
@@ -10,7 +10,13 @@
 
 The maintainer confirmed independent development of the dose, Quick Log and hormone estimate widgets. Starting with this change, the marked Java files in the [widget package](./android/app/src/storageQualification/java/org/askarys/hrttracker/widgets/) and the [Capacitor bridge](./src/platform/capacitor/doseWidgets.ts) use MPL 2.0. Copies already published under MIT remain available under MIT. This change excludes widget resources, widget tests and shared TypeScript logic.
 
-In Android builds, open **Settings → About → Open-source licenses** and select a Java filename or the bridge path. The APK preserves the full source paths.
+## Android updates
+
+The eight marked Java files in the [update package](./android/app/src/storageQualification/java/org/askarys/hrttracker/updates/) and the [Capacitor update bridge](./src/platform/capacitor/androidUpdates.ts) now use MPL 2.0. They handle release checks, APK downloads, verification and the handoff to Android’s installer. Previously published MIT copies keep their terms. This change excludes the React interface, shared contracts and tests. OkHttp and Okio retain their [Apache 2.0 notices](./android/app/src/offlineBeta/assets/licenses/UPDATE-CLIENT-NOTICE.txt).
+
+## Finding a source file
+
+In Android builds, open **Settings → About → Open-source licenses** and select a source file. The picker shows Java filenames for readability. The full path inside the APK appears below the selected source.
 
 ## Sharing a modified build
 

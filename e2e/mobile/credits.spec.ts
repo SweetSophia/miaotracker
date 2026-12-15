@@ -101,6 +101,20 @@ for (const locale of ['en', 'zh'] as const) {
         await expect(reader).toContainText('class DoseWidgetProvider');
         await select.selectOption({ label: 'HormoneWidgetGraph.java' });
         await expect(reader).toContainText('class HormoneWidgetGraph');
+        const nativeRoot =
+            'assets/public/licenses/source/android/app/src/storageQualification/java/org/askarys/hrttracker/';
+        await expect(reader).toHaveAccessibleDescription(nativeRoot + 'widgets/HormoneWidgetGraph.java.txt');
+        await select.selectOption({ label: 'ReleaseApkInstaller.java' });
+        await expect(reader).toContainText('class ReleaseApkInstaller');
+        const installerPath = nativeRoot + 'updates/ReleaseApkInstaller.java.txt';
+        await expect(page.getByText(installerPath, { exact: true })).toBeVisible();
+        await expect(reader).toHaveAccessibleDescription(installerPath);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+        await select.selectOption({ label: 'src/platform/capacitor/androidUpdates.ts' });
+        await expect(reader).toContainText('function createAndroidUpdates');
+        await expect(reader).toHaveAccessibleDescription(
+            'assets/public/licenses/source/src/platform/capacitor/androidUpdates.ts.txt',
+        );
         await select.selectOption({ label: 'src/platform/capacitor/doseWidgets.ts' });
         await expect(reader).toContainText('DOSE_WIDGET_PLUGIN');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -113,6 +127,7 @@ for (const locale of ['en', 'zh'] as const) {
         await expect(page.getByRole('alert')).toContainText(copy['mobileCredits.error']);
         await page.getByRole('button', { name: copy['mobileCredits.retry'], exact: true }).click();
         await expect(reader).toContainText('Mozilla Public License Version 2.0');
+        await expect(reader).not.toHaveAttribute('aria-describedby');
         await toggle.click();
         await expect(reader).toHaveCount(0);
     });

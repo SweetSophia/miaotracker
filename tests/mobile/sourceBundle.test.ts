@@ -4,7 +4,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { coveredFiles, emitCoveredSource, mplHeader, sourceRoot } from '../../scripts/mobile/sourceBundle';
+import { emitCoveredSource, mplHeader } from '../../scripts/mobile/sourceBundle';
+import {
+    apkLicenseRoot,
+    coveredFiles,
+    sourceDirectory,
+    sourceDocument,
+    sourceLabel,
+} from '../../src/data/coveredFiles';
 
 it('lists every project file with the MPL header and includes the unmodified license', () => {
     const files = execFileSync('git', ['ls-files', '-z', '--', '*.java', '*.kt', '*.ts', '*.tsx', '*.js', '*.mjs'], {
@@ -19,12 +26,19 @@ it('lists every project file with the MPL header and includes the unmodified lic
     );
 });
 
+it('keeps every source label in the Android picker unambiguous', () => {
+    const labels = coveredFiles.map(sourceLabel);
+    expect(labels).toEqual([...new Set(labels)]);
+});
+
 const apk = process.env.HRT_NOTICE_APK;
 it.runIf(apk)('contains the exact MPL sources and retrieval instructions in the APK', () => {
-    const unpack = (path: string) =>
-        execFileSync('unzip', ['-p', apk!, 'assets/public/' + path], { maxBuffer: 8 * 1024 * 1024 });
-    emitCoveredSource((path, bytes) => expect(unpack(path).equals(bytes), path).toBe(true));
-    for (const file of coveredFiles)
-        expect(unpack(sourceRoot + file + '.txt').equals(readFileSync(file)), file).toBe(true);
-    expect(unpack('licenses/SOURCE.txt').toString()).toContain('assets/public/licenses/source/');
+    const unpack = (path: string) => execFileSync('unzip', ['-p', apk!, path], { maxBuffer: 8 * 1024 * 1024 });
+    emitCoveredSource((path, bytes) => expect(unpack('assets/public/' + path).equals(bytes), path).toBe(true));
+    // Read each entry using the exact path shown to users, independently of Vite's output path.
+    for (const file of coveredFiles) {
+        const displayedPath = apkLicenseRoot + sourceDocument(file);
+        expect(unpack(displayedPath).equals(readFileSync(file)), displayedPath).toBe(true);
+    }
+    expect(unpack(apkLicenseRoot + 'SOURCE.txt').toString()).toContain(apkLicenseRoot + sourceDirectory);
 });

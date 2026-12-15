@@ -1,13 +1,38 @@
 // SPDX-License-Identifier: MPL-2.0
 
-export const widgetSourceRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/widgets/';
+// Vite emits paths relative to the web root. Capacitor packages that root under assets/public/.
+export const licenseRoot = 'licenses/';
+export const apkLicenseRoot = 'assets/public/' + licenseRoot;
+export const sourceDirectory = 'source/';
+
+export function sourceDocument(file: string) {
+    return sourceDirectory + file + '.txt';
+}
+
+export function sourceLabel(file: string) {
+    // Keep the class name visible in narrow Android pickers.
+    return file.endsWith('.java') ? file.slice(file.lastIndexOf('/') + 1) : file;
+}
+
+const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/';
+const widgetSourceRoot = `${nativeRoot}widgets/`;
+const updateSourceRoot = `${nativeRoot}updates/`;
 
 // Each path is copied into the APK verbatim. Keep this explicit and review new entries.
 export const coveredFiles = [
     'scripts/mobile/sourceBundle.ts',
     'src/components/MobileLicenses.tsx',
     'src/data/coveredFiles.ts',
+    'src/platform/capacitor/androidUpdates.ts',
     'src/platform/capacitor/doseWidgets.ts',
+    `${updateSourceRoot}AndroidReleasePreferences.java`,
+    `${updateSourceRoot}GitHubReleaseFetcher.java`,
+    `${updateSourceRoot}HrtReleaseUpdatesPlugin.java`,
+    `${updateSourceRoot}ReleaseApkDownloads.java`,
+    `${updateSourceRoot}ReleaseApkInstaller.java`,
+    `${updateSourceRoot}ReleaseCatalog.java`,
+    `${updateSourceRoot}ReleaseUpdateEngine.java`,
+    `${updateSourceRoot}ReleaseUpdateState.java`,
     `${widgetSourceRoot}DoseWidgetAgenda.java`,
     `${widgetSourceRoot}DoseWidgetAppearance.java`,
     `${widgetSourceRoot}DoseWidgetConfigure.java`,

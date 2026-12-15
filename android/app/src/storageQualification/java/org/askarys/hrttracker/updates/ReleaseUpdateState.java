@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 package org.askarys.hrttracker.updates;
 
 /** Snapshot reported to the interface; null available or dismissed means none. */
