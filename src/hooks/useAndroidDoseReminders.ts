@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PluginListenerHandle } from '@capacitor/core';
 import type { DoseEvent, HRTMode } from '../domain/types';

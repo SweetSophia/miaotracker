@@ -38,10 +38,15 @@ export const createAppConfig =
                 : {
                       resolve: {
                           alias: {
+                              './androidLanguage': webAndroidFeatures,
                               './hooks/useAndroidDoseReminders': webAndroidFeatures,
+                              './hooks/useAndroidUpdates': webAndroidFeatures,
+                              './hooks/useDoseWidgets': webAndroidFeatures,
                               './hooks/useHormoneWidget': webAndroidFeatures,
+                              '../platform/capacitor/androidLanguage': webAndroidFeatures,
                               '../platform/capacitor/doseReminders': webAndroidFeatures,
-                              '../platform/doseWidgets': webAndroidFeatures,
+                              '../platform/back': webAndroidFeatures,
+                              '../platform/launcherShortcuts': webAndroidFeatures,
                               '../components/MobileLicenses': webAndroidFeatures,
                           },
                       },

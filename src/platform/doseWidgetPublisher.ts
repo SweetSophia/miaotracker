@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import type { DoseWidgetAction } from './contracts/doseWidgets';
 
 export class DoseWidgetScopeError extends Error {

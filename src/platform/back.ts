@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor } from '@capacitor/core';
 import type { BackPort } from './contracts/lifecycle';
 import { getBuildTarget } from './runtime';

@@ -38,10 +38,15 @@ describe('web/mobile build boundary', () => {
         expect(mobile.resolve?.alias).toBeUndefined();
         const stub = resolve('src/platform/web/androidFeatures.ts');
         expect(web.resolve?.alias).toEqual({
+            './androidLanguage': stub,
             './hooks/useAndroidDoseReminders': stub,
+            './hooks/useAndroidUpdates': stub,
+            './hooks/useDoseWidgets': stub,
             './hooks/useHormoneWidget': stub,
+            '../platform/capacitor/androidLanguage': stub,
             '../platform/capacitor/doseReminders': stub,
-            '../platform/doseWidgets': stub,
+            '../platform/back': stub,
+            '../platform/launcherShortcuts': stub,
             '../components/MobileLicenses': stub,
         });
         expect(mobile.server).toEqual(web.server);

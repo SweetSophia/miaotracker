@@ -32,9 +32,15 @@ MPL 2.0 covers the two marked Java files in the [document package](./android/app
 
 The shared backup format, validation, encryption, report generation, platform contracts, browser implementation and tests retain their existing terms. Previously published MIT copies keep their terms.
 
+## Android TypeScript integrations
+
+The [reviewed source list](./src/data/coveredFiles.ts) also covers the marked TypeScript files that start the native runtime, synchronize Android language settings, handle Back and launcher actions, and connect reminders, updates and widgets to the app. This includes the Android dose widget publisher, session and time checks.
+
+Shared platform contracts, scheduling and model utilities, and the [launcher hook](./src/hooks/useLauncherShortcut.ts) retain their existing terms. The hook also protects unsaved edits in the web app. Previously distributed MIT copies keep their terms.
+
 ## Web builds
 
-The web app, including the version served by Docker, excludes the Android document, storage, reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
+The web app, including the version served by Docker, excludes the covered Android integrations and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
 
 ## Finding a source file
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { isLangCode } from '../i18n/languages';
 import { ANDROID_LOCALES, matchLanguage, preferredLanguage } from '../i18n/preferredLanguage';
 import type { AndroidLanguagePort } from '../platform/contracts/androidLanguage';

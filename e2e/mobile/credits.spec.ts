@@ -104,6 +104,18 @@ for (const locale of ['en', 'zh'] as const) {
         const nativeRoot =
             'assets/public/licenses/source/android/app/src/storageQualification/java/org/askarys/hrttracker/';
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'widgets/HormoneWidgetGraph.java.txt');
+        for (const [file, symbol] of [
+            ['src/application/androidLanguage.ts', 'function connectAndroidLanguage'],
+            ['src/platform/capacitor/androidLanguage.ts', 'function createAndroidLanguage'],
+            ['src/platform/launcherShortcuts.ts', 'function connectLaunchActions'],
+            ['src/platform/capacitor/launcherShortcuts.ts', 'const androidLauncherShortcutPort'],
+            ['src/hooks/useDoseWidgets.ts', 'function useDoseWidgets'],
+        ]) {
+            await select.selectOption({ label: file });
+            await expect(reader).toContainText(symbol);
+            await expect(reader).toHaveAccessibleDescription('assets/public/licenses/source/' + file + '.txt');
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
         await select.selectOption({ label: 'DocumentIo.java' });
         await expect(reader).toContainText('class DocumentIo');
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'files/DocumentIo.java.txt');
