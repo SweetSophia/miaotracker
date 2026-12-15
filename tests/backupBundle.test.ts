@@ -1483,7 +1483,35 @@ describe('complete backup bundle data layer', () => {
             expect(sync.stats.removed).toBe(0);
         });
 
-        it('does not release a slot for a record tied with or older than a local deletion', () => {
+        it('blocks a stale record when the cutoff evicts its newer deletion from the same backup', async () => {
+            const local = new MemoryStorage();
+            const original = { ...history(NOW), z: NOW - 2 };
+            local.setItem(deletions, JSON.stringify({ events: original }));
+            const bundle = build(new MemoryStorage());
+            bundle.modes.transfem.events = [event('z', { updatedAt: NOW - 1 })];
+            bundle.modes.transfem.deletions!.events = { a: NOW, z: NOW };
+            bundle.modes.transfem.deletions!.labResults = { unrelated: NOW };
+
+            const store = new WebRecordStore(local, 'offline');
+            for (let round = 0; round < 2; round++) {
+                const snapshot = await planningContext(store);
+                const preview = previewCompleteBackup(snapshot, bundle, NOW);
+                expect(preview.blocked).toEqual(['transfem.events']);
+                expect(preview.stats).toMatchObject({ added: 0, removed: 0 });
+                expect(preview.deletionImpact.find(item => item.kind === 'events')).toMatchObject({
+                    accepted: 0,
+                    removedIds: [],
+                    droppedIds: ['a', 'z'],
+                });
+                await store.commit(planCompleteBackup(snapshot, bundle, 'merge', NOW, { preview, at: NOW }).changes);
+                const saved = build(local).modes.transfem;
+                expect(saved.events).toEqual([]);
+                expect(markers(local)).toEqual(original);
+                expect(saved.deletions?.labResults).toEqual({ unrelated: NOW });
+            }
+        });
+
+        it('skips a record tied with a local deletion without blocking the category or freeing a slot', () => {
             const local = new MemoryStorage();
             const original = { ...history(NOW), deleted: NOW };
             local.setItem(deletions, JSON.stringify({ events: original }));
@@ -1492,7 +1520,7 @@ describe('complete backup bundle data layer', () => {
             bundle.modes.transfem.events = [event('deleted', { updatedAt: NOW })];
             bundle.modes.transfem.deletions!.events = { keep: NOW - 1 };
             const preview = inspectCompleteBackupBundle(bundle, context(local));
-            expect(preview.stats.removed).toBe(0);
+            expect(preview).toMatchObject({ blocked: [], stats: { removed: 0, skipped: 1 } });
             expect(preview.deletionImpact.find(item => item.kind === 'events')?.droppedIds).toEqual(['keep']);
             mergeCompleteBackupBundleToStorage(bundle, context(local));
             expect(markers(local)).toEqual(original);
