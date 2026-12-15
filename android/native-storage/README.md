@@ -43,4 +43,8 @@ node scripts/mobile/run-native-storage-qualification.mjs --serial emulator-5580 
 
 The runner accepts only explicitly selected dedicated HRT AVDs and checks their measured page size before installation. It creates synthetic data in the separate qualification app, counts actual instrumentation results and writes JSON, JUnit XML and a log. Killed preparation phases are not counted as passed tests.
 
-SQLCipher Community Edition attribution and its license are bundled in `src/main/assets/licenses/`. AndroidX uses Apache 2.0. Preserve these notices and add accessible application attribution before shipping a production adapter; consult [Zetetic's notices](https://www.zetetic.net/sqlcipher/license/) when changing the native dependency.
+## Licensing
+
+The marked Java files in this module use MPL 2.0. See the [project licensing guide](../../LICENSING.md#android-encrypted-storage) for the full scope and instructions for retrieving source from the APK.
+
+Preserve the [native dependency notices](./src/main/assets/licenses/NOTICE.txt) when distributing the app. They are available under **Settings → About → Open-source licenses**. Consult [Zetetic's notices](https://www.zetetic.net/sqlcipher/license/) when changing SQLCipher.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { RecordStore, SecretStore } from '../contracts';
 import {

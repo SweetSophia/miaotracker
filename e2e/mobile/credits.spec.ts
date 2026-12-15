@@ -109,6 +109,16 @@ for (const locale of ['en', 'zh'] as const) {
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'reminders/ReminderSchedule.java.txt');
         await select.selectOption({ label: 'src/platform/capacitor/doseReminders.ts' });
         await expect(reader).toContainText('function getAndroidDoseReminders');
+        await select.selectOption({ label: 'KeystoreEnvelope.java' });
+        await expect(reader).toContainText('class KeystoreEnvelope');
+        await expect(reader).toHaveAccessibleDescription(
+            'assets/public/licenses/source/android/native-storage/src/main/java/org/askarys/hrttracker/storage/KeystoreEnvelope.java.txt',
+        );
+        await select.selectOption({ label: 'HrtNativeStoragePlugin.java' });
+        await expect(reader).toContainText('class HrtNativeStoragePlugin');
+        await expect(reader).toHaveAccessibleDescription(nativeRoot + 'storage/HrtNativeStoragePlugin.java.txt');
+        await select.selectOption({ label: 'src/platform/capacitor/recordStore.ts' });
+        await expect(reader).toContainText('class NativeRecordStore');
         await select.selectOption({ label: 'ReleaseApkInstaller.java' });
         await expect(reader).toContainText('class ReleaseApkInstaller');
         const installerPath = nativeRoot + 'updates/ReleaseApkInstaller.java.txt';

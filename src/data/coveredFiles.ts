@@ -16,6 +16,8 @@ export function sourceLabel(file: string) {
 
 const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/';
 const reminderSourceRoot = `${nativeRoot}reminders/`;
+const storageBridgeRoot = `${nativeRoot}storage/`;
+const storageLibraryRoot = 'android/native-storage/src/main/java/org/askarys/hrttracker/storage/';
 const widgetSourceRoot = `${nativeRoot}widgets/`;
 const updateSourceRoot = `${nativeRoot}updates/`;
 
@@ -25,8 +27,12 @@ export const coveredFiles = [
     'src/components/MobileLicenses.tsx',
     'src/data/coveredFiles.ts',
     'src/platform/capacitor/androidUpdates.ts',
+    'src/platform/capacitor/bridge.ts',
     'src/platform/capacitor/doseReminders.ts',
     'src/platform/capacitor/doseWidgets.ts',
+    'src/platform/capacitor/index.ts',
+    'src/platform/capacitor/recordStore.ts',
+    'src/platform/capacitor/secretStore.ts',
     `${reminderSourceRoot}DoseReminderReceiver.java`,
     `${reminderSourceRoot}DoseReminders.java`,
     `${reminderSourceRoot}HrtDoseRemindersPlugin.java`,
@@ -34,6 +40,14 @@ export const coveredFiles = [
     `${reminderSourceRoot}ReminderRecovery.java`,
     `${reminderSourceRoot}ReminderSchedule.java`,
     `${reminderSourceRoot}ReminderWorker.java`,
+    `${storageBridgeRoot}HrtNativeStoragePlugin.java`,
+    `${storageBridgeRoot}StorageBridgeProtocol.java`,
+    `${storageLibraryRoot}DurableFiles.java`,
+    `${storageLibraryRoot}EncryptedRecordStore.java`,
+    `${storageLibraryRoot}KeystoreEnvelope.java`,
+    `${storageLibraryRoot}NativeSecretStore.java`,
+    `${storageLibraryRoot}RecordProtocol.java`,
+    `${storageLibraryRoot}StoreGuard.java`,
     `${updateSourceRoot}AndroidReleasePreferences.java`,
     `${updateSourceRoot}GitHubReleaseFetcher.java`,
     `${updateSourceRoot}HrtReleaseUpdatesPlugin.java`,

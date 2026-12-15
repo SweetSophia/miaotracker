@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import type { SecretStore } from '../contracts';
 import { invokeNative, isRecord, nativeStorageUnavailable, type NativeStorageBridge } from './bridge';
 

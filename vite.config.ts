@@ -38,6 +38,8 @@ export const createAppConfig =
                 : {
                       resolve: {
                           alias: {
+                              './hooks/useAndroidDoseReminders': webAndroidFeatures,
+                              './hooks/useHormoneWidget': webAndroidFeatures,
                               '../platform/capacitor/doseReminders': webAndroidFeatures,
                               '../platform/doseWidgets': webAndroidFeatures,
                               '../components/MobileLicenses': webAndroidFeatures,
