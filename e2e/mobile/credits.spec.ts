@@ -104,6 +104,11 @@ for (const locale of ['en', 'zh'] as const) {
         const nativeRoot =
             'assets/public/licenses/source/android/app/src/storageQualification/java/org/askarys/hrttracker/';
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'widgets/HormoneWidgetGraph.java.txt');
+        await select.selectOption({ label: 'ReminderSchedule.java' });
+        await expect(reader).toContainText('class ReminderSchedule');
+        await expect(reader).toHaveAccessibleDescription(nativeRoot + 'reminders/ReminderSchedule.java.txt');
+        await select.selectOption({ label: 'src/platform/capacitor/doseReminders.ts' });
+        await expect(reader).toContainText('function getAndroidDoseReminders');
         await select.selectOption({ label: 'ReleaseApkInstaller.java' });
         await expect(reader).toContainText('class ReleaseApkInstaller');
         const installerPath = nativeRoot + 'updates/ReleaseApkInstaller.java.txt';

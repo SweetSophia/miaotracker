@@ -2,7 +2,7 @@
 
 ## Which license applies?
 
-- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android widget and updater files described below, the offline license viewer, the file list, the packaging helper and its test.
+- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android widget, updater and reminder files described below, the offline license viewer, the file list, the packaging helper and its test.
 - **MIT** remains the existing project license for code previously distributed under [the upstream MIT notice](./LICENSE). The shared web interface, model and unmarked Android code retain their existing terms.
 - **Third-party material** keeps its own terms. See [attribution](./ATTRIBUTION.md), [asset notes](./src/assets/README.md) and [the historical audit](./docs/mobile/licensing-audit-2.4.0.md). The permissions for the original recorder remain an open provenance question. This document does not establish a grant from its authors.
 
@@ -13,6 +13,12 @@ The maintainer confirmed independent development of the dose, Quick Log and horm
 ## Android updates
 
 The eight marked Java files in the [update package](./android/app/src/storageQualification/java/org/askarys/hrttracker/updates/) and the [Capacitor update bridge](./src/platform/capacitor/androidUpdates.ts) now use MPL 2.0. They handle release checks, APK downloads, verification and the handoff to Android’s installer. Previously published MIT copies keep their terms. This change excludes the React interface, shared contracts and tests. OkHttp and Okio retain their [Apache 2.0 notices](./android/app/src/offlineBeta/assets/licenses/UPDATE-CLIENT-NOTICE.txt).
+
+## Android dose reminders
+
+The seven marked Java files in the [reminder package](./android/app/src/storageQualification/java/org/askarys/hrttracker/reminders/) and the [Capacitor reminder bridge](./src/platform/capacitor/doseReminders.ts) use MPL 2.0. They handle local scheduling, notification delivery, retries and plan cancellations. This includes `ReminderSchedule.java`, which also calculates dates for dose widgets.
+
+Previously published MIT copies keep their terms. The React interface, shared TypeScript scheduling utilities, platform contracts, tests and third-party libraries retain their existing terms.
 
 ## Finding a source file
 
