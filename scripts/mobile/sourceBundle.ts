@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { readFileSync } from 'node:fs';
-import type { Plugin } from 'vite';
+import { resolve } from 'node:path';
+import { normalizePath, type Plugin } from 'vite';
 
 import { coveredFiles, licenseRoot, sourceDocument } from '../../src/data/coveredFiles.ts';
 export const mplHeader = '// SPDX-License-Identifier: MPL-2.0';
@@ -15,6 +16,23 @@ export function emitCoveredSource(emit: (name: string, content: Buffer) => void)
         emit(licenseRoot + sourceDocument(file), bytes);
     }
 }
+
+// Only Android ships the corresponding source. Check lazy chunks and workers too.
+export const checkWebSources = (checkoutRoot: string): Plugin => ({
+    name: 'hrt:web-source-boundary',
+    apply: 'build',
+    generateBundle(_, bundle) {
+        const mobileFiles = new Set(coveredFiles.map(file => normalizePath(resolve(checkoutRoot, file))));
+        for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== 'chunk') continue;
+            for (const id of chunk.moduleIds) {
+                if (mobileFiles.has(normalizePath(id.split('?')[0]))) {
+                    throw new Error('Android-only source included in web build: ' + id);
+                }
+            }
+        }
+    },
+});
 
 export const mobileSourceBundle = (): Plugin => ({
     name: 'hrt:mobile-source',

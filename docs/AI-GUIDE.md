@@ -421,6 +421,15 @@ Treat these as hard constraints, not suggestions:
 
 ## 8. Build, test, and CI
 
+### Web and Android source boundaries
+
+Only the Android build packages the sources listed in `src/data/coveredFiles.ts`.
+Web builds use Vite aliases for the reminder and widget ports and the Android
+license viewer. A runtime platform check alone can leave those modules in
+web output. Keep the web substitutions in `src/platform/web/androidFeatures.ts`
+aligned with their callers. Run `npm run build` to check the web chunks and
+workers, then test the mobile build separately.
+
 ### Local commands
 
 ```bash

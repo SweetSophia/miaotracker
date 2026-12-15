@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 package org.askarys.hrttracker.reminders;
 
 /** Backoff for one series of unattended reconciliation attempts. */

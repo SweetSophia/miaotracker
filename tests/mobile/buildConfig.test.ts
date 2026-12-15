@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveConfig, type Plugin, type UserConfig } from 'vite';
+import { build, loadConfigFromFile, resolveConfig, type Plugin, type UserConfig } from 'vite';
 import { createAppConfig } from '../../vite.config';
 
 const files: string[] = [];
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe('web/mobile build boundary', () => {
-    it('keeps common React, resolution, and development-server configuration together', () => {
+    it('shares React and dev server settings and substitutes Android-only features on web', () => {
         vi.stubEnv('VITE_API_ORIGIN', '');
         const web = config('web');
         const mobile = config('mobile');
@@ -28,13 +28,58 @@ describe('web/mobile build boundary', () => {
             pluginNames(mobile).filter(
                 name => !['hrt:mobile-content-policy', 'hrt:mobile-notices', 'hrt:mobile-source'].includes(name),
             ),
-        ).toEqual(pluginNames(web).filter(name => !/^vite-plugin-pwa(?::|$)/.test(name)));
+        ).toEqual(
+            pluginNames(web).filter(
+                name => name !== 'hrt:web-source-boundary' && !/^vite-plugin-pwa(?::|$)/.test(name),
+            ),
+        );
         expect(commonDefines(mobile)).toEqual(commonDefines(web));
-        expect(mobile.resolve).toEqual(web.resolve);
+        expect(pluginNames(web)).toContain('hrt:web-source-boundary');
+        expect(mobile.resolve?.alias).toBeUndefined();
+        const stub = resolve('src/platform/web/androidFeatures.ts');
+        expect(web.resolve?.alias).toEqual({
+            '../platform/capacitor/doseReminders': stub,
+            '../platform/doseWidgets': stub,
+            '../components/MobileLicenses': stub,
+        });
         expect(mobile.server).toEqual(web.server);
         expect(web.server?.proxy?.['/api']).toMatchObject({ target: 'http://127.0.0.1:8787' });
         expect(mobile.define?.__HRT_BUILD_TARGET__).toBe('"mobile"');
         expect(web.define?.__HRT_BUILD_TARGET__).toBe('"web"');
+    });
+
+    it('resolves web substitutions and rejects covered modules when launched outside the checkout', async () => {
+        const root = resolve('.');
+        const cwd = vi.spyOn(process, 'cwd').mockReturnValue(resolve(root, '..'));
+        try {
+            const loaded = await loadConfigFromFile(
+                { command: 'build', mode: 'production' },
+                resolve(root, 'vite.config.ts'),
+                root,
+            );
+            if (!loaded) throw new Error('Missing Vite config');
+            const web = loaded.config;
+            expect(web.resolve?.alias).toMatchObject({
+                '../platform/capacitor/doseReminders': resolve(root, 'src/platform/web/androidFeatures.ts'),
+            });
+            const boundary = web.plugins?.find(
+                plugin => plugin && 'name' in plugin && plugin.name === 'hrt:web-source-boundary',
+            );
+            await expect(
+                build({
+                    root,
+                    configFile: false,
+                    logLevel: 'silent',
+                    plugins: [boundary],
+                    build: {
+                        write: false,
+                        lib: { entry: resolve(root, 'src/data/coveredFiles.ts'), formats: ['es'] },
+                    },
+                }),
+            ).rejects.toThrow(/Android-only source included in web build: .*coveredFiles\.ts/);
+        } finally {
+            cwd.mockRestore();
+        }
     });
 
     it('retains web PWA support while placing mobile assets in their own output', () => {
