@@ -563,6 +563,54 @@ describe('complete backup bundle data layer', () => {
         expect(mergeSyncStates(read(), cloud).merged.weight).toBe(62);
     });
 
+    it('still merges records when a future local stamp prevents a legacy calibration change', async () => {
+        const storage = new MemoryStorage();
+        const future = NOW + 86_400_000;
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-model-settings-at', String(future));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = { ...build(new MemoryStorage()), calibration: { method: 'off', historyMode: 'forward' } };
+        incoming.modes.transfem.events = [event('incoming')];
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.scalars.calibration?.action).toBe('blocked');
+        const confirmation = { preview, at: NOW };
+        expect(() => planCompleteBackup(reviewed, incoming, 'merge', future + 1, confirmation)).toThrow(
+            CompleteBackupReviewChanged,
+        );
+        await store.commit(planCompleteBackup(reviewed, incoming, 'merge', NOW, confirmation).changes);
+        expect(storage.getItem('hrt-cal-method')).toBe('ekf');
+        expect(storage.getItem('hrt-model-settings-at')).toBe(String(future));
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('incoming');
+    });
+
+    it('keeps existing future stamps for identical settings and explicit clears during Replace', async () => {
+        const storage = new MemoryStorage();
+        const future = String(NOW + 86_400_000);
+        const fields = ['weight', 'birth-year', 'pk-params', 'model-settings'];
+        for (const field of fields) storage.setItem('hrt-' + field + '-at', future);
+        storage.setItem('hrt-weight', '70');
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-cal-history-mode', 'forward');
+        storage.setItem('hrt-age-beta', 'true');
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = {
+            ...build(new MemoryStorage()),
+            weight: 70,
+            pkParams: null,
+            birthYear: null,
+            calibration: { method: 'ekf', historyMode: 'forward' },
+            modelSettings: { calibrationMethod: 'ekf', calibrationHistoryMode: 'forward', ageBeta: true },
+        };
+        incoming.modes.transfem.events = [event('restored')];
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.issues).toEqual([]);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW }).changes);
+        for (const field of fields) expect(storage.getItem('hrt-' + field + '-at')).toBe(future);
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('restored');
+    });
+
     it('uses the queue clock for deletion expiry and legacy calibration after rollback', async () => {
         const storage = new MemoryStorage();
         storage.setItem('hrt-cal-method', 'ekf');

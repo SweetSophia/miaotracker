@@ -170,7 +170,7 @@ export interface CompleteBackupContext {
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
     /** A confirmed import can reserve a new timestamp for a local edit or deletion. */
-    localEditStamp?: (kind: 'scalar' | 'deletion', previous?: number) => number;
+    localEditStamp?: (kind: keyof typeof editStampKeys | 'deletion', previous?: number) => number;
 }
 
 export interface BundleCounts {
@@ -1976,6 +1976,15 @@ const planScalars = (
     if (blocked.has('modelSettings')) blocked.add('calibration');
     if (parsed.calibration) {
         const current = calibrationFrom(context.active);
+        // A legacy backup has no model timestamp. Changing this calibration
+        // would create a local edit that must be newer than the stored tuple.
+        if (
+            !parsed.modelSettings &&
+            !sameCalibration(current, parsed.calibration) &&
+            (readStampString(storage.getItem(nsFor(owner, 'model-settings-at'))) ?? 0) >= now
+        ) {
+            blocked.add('calibration');
+        }
         const action = blocked.has('calibration')
             ? 'blocked'
             : preview.modelSettings?.action === 'skipped'
@@ -2270,8 +2279,18 @@ const modelSettingsWrites = (owner: string, settings: ModelSettings, stamp: numb
     { key: nsFor(owner, 'model-settings-at'), value: String(stamp) },
 ];
 
-const localEditStamp = (context: CompleteBackupContext, key: string, now: number): number =>
-    context.localEditStamp?.('scalar', readStampString(context.storage.getItem(nsFor(context.owner, key)))) ?? now;
+const editStampKeys = {
+    weight: 'weight-at',
+    pkParams: 'pk-params-at',
+    birthYear: 'birth-year-at',
+    modelSettings: 'model-settings-at',
+} as const;
+
+const localEditStamp = (context: CompleteBackupContext, field: keyof typeof editStampKeys, now: number): number =>
+    context.localEditStamp?.(
+        field,
+        readStampString(context.storage.getItem(nsFor(context.owner, editStampKeys[field]))),
+    ) ?? now;
 
 const legacyCalibrationWrites = (
     context: CompleteBackupContext,
@@ -2283,7 +2302,7 @@ const legacyCalibrationWrites = (
     if (hasStoredModelMetadata(storage, owner) && !sameCalibration(calibrationFrom(active), calibration))
         writes.push({
             key: nsFor(owner, 'model-settings-at'),
-            value: String(localEditStamp(context, 'model-settings-at', now)),
+            value: String(localEditStamp(context, 'modelSettings', now)),
         });
     return writes;
 };
@@ -2588,7 +2607,7 @@ export function replaceCompleteBackupBundleToStorage(
         writes.push({ key: nsFor(context.owner, 'weight'), value: String(parsed.weight) });
         writes.push({
             key: nsFor(context.owner, 'weight-at'),
-            value: String(localEditStamp(context, 'weight-at', now)),
+            value: String(localEditStamp(context, 'weight', now)),
         });
         result.weight = parsed.weight;
         result.applied.push('weight');
@@ -2600,24 +2619,20 @@ export function replaceCompleteBackupBundleToStorage(
         });
         writes.push({
             key: nsFor(context.owner, 'pk-params-at'),
-            value: String(localEditStamp(context, 'pk-params-at', now)),
+            value: String(localEditStamp(context, 'pkParams', now)),
         });
         result.pkParams = parsed.pkParams;
         result.applied.push('pkParams');
     }
 
     if (parsed.birthYear !== undefined) {
-        writes.push(...birthYearWrites(context.owner, parsed.birthYear, localEditStamp(context, 'birth-year-at', now)));
+        writes.push(...birthYearWrites(context.owner, parsed.birthYear, localEditStamp(context, 'birthYear', now)));
         result.birthYear = parsed.birthYear;
         result.applied.push('birthYear');
     }
     if (parsed.modelSettings) {
         writes.push(
-            ...modelSettingsWrites(
-                context.owner,
-                parsed.modelSettings,
-                localEditStamp(context, 'model-settings-at', now),
-            ),
+            ...modelSettingsWrites(context.owner, parsed.modelSettings, localEditStamp(context, 'modelSettings', now)),
         );
         result.modelSettings = parsed.modelSettings;
         result.applied.push('modelSettings');

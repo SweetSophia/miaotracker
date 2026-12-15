@@ -22,6 +22,7 @@ import {
     type CompleteBackupContext,
     type CompleteBackupPreview,
 } from '../utils/backupBundle';
+import { canonical } from '../utils/backupRecords';
 import { MODE_KEYS, type SyncState } from '../utils/syncMerge';
 import { normalizeStoredLab } from '../utils/labPanelBackup';
 import { planRecordOperation, RecordOperationDeclined, type RecordContext } from './snapshot';
@@ -115,8 +116,13 @@ export function planCompleteBackup(
                 if (kind === 'deletion') return Math.max(now, confirmation.at);
                 // Manual edits use the device clock. A future-dated restore
                 // could win over the user's next edit during cloud sync.
-                if (previous !== undefined && previous >= now) throw new CompleteBackupClockChanged();
-                return now;
+                if (previous === undefined || previous < now) return now;
+                // Keeping an explicitly stored value (including a clear) does
+                // not require a new timestamp to win a sync conflict.
+                const field = preview.scalars[kind];
+                if (field?.current !== undefined && canonical(field.current) === canonical(field.incoming))
+                    return previous;
+                throw new CompleteBackupClockChanged();
             };
         }
         const applied =
