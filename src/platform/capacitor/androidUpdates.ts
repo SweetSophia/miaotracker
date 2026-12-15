@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { App, type AppState } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { AndroidDownloadResult, AndroidUpdatePort, AndroidUpdateState } from '../contracts/androidUpdates';

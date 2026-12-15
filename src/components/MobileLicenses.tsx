@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import React, { useEffect, useId, useState } from 'react';
-import { coveredFiles, widgetSourceRoot } from '../data/coveredFiles';
+import { coveredFiles } from '../data/coveredFiles';
 import { ChevronRight } from './icons';
 import { rowBleed } from './SettingsListItem';
 
 type Copy = { t: (key: string) => string };
 
 function DocumentText({ file, label, t }: Copy & { file: string; label: string }) {
+    const locationId = useId();
+    const isSource = file.startsWith('source/');
     const [text, setText] = useState<string>();
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {
@@ -54,15 +56,27 @@ function DocumentText({ file, label, t }: Copy & { file: string; label: string }
             </div>
         );
     return (
-        <pre
-            tabIndex={0}
-            role="region"
-            aria-label={label}
-            dir="ltr"
-            className="max-h-[min(40vh,20rem)] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-start font-sans text-sm leading-relaxed p-2 rounded-lg bg-[var(--surface-hover)]"
-        >
-            {text}
-        </pre>
+        <>
+            <pre
+                tabIndex={0}
+                role="region"
+                aria-label={label}
+                aria-describedby={isSource ? locationId : undefined}
+                dir="ltr"
+                className="max-h-[min(40vh,20rem)] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-start font-sans text-sm leading-relaxed p-2 rounded-lg bg-[var(--surface-hover)]"
+            >
+                {text}
+            </pre>
+            {isSource && (
+                <p
+                    id={locationId}
+                    dir="ltr"
+                    className="select-text text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]"
+                >
+                    {`assets/public/licenses/${file}`}
+                </p>
+            )}
+        </>
     );
 }
 
@@ -87,7 +101,7 @@ export default function MobileLicenses({ t }: Copy) {
         ...coveredFiles.map(path => [
             'source/' + path + '.txt',
             // Keep the class name visible in narrow Android pickers.
-            path.startsWith(widgetSourceRoot) ? path.slice(widgetSourceRoot.length) : path,
+            path.endsWith('.java') ? path.slice(path.lastIndexOf('/') + 1) : path,
         ]),
     ];
     const [file, label] = documents[selected];
