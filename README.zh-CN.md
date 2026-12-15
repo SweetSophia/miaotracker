@@ -6,6 +6,10 @@
 
 [下载喵值 Android 版](#下载-android-版)
 
+[**在线体验喵值**](https://miaotracker.app/zh/) · [分步教程](https://miaotracker.app/zh/guides/)
+
+用示例数据在浏览器里试用喵值，无需安装或注册。
+
 ## 界面预览
 
 ![喵值简体中文界面预览，展示深浅两种主题下的概览、用药记录、检查记录和 Android 桌面小组件](./docs/images/miaotracker-preview-zh-cn.png)
