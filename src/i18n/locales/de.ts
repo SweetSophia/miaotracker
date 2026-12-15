@@ -654,6 +654,8 @@ export const DE = {
     'import.bundle_settings_only':
         'Es wurden nur Einstellungen importiert; der Rest der Sicherung konnte nicht zusammengeführt werden.',
     'import.bundle_nothing': 'Aus der Sicherung konnte nichts zusammengeführt werden.',
+    'import.bundle_clock_changed':
+        'Es wurde nichts importiert. Prüfe Datum und Uhrzeit auf diesem Gerät und versuche es erneut.',
     'import.bundle_merge_failed': 'Der Import ist fehlgeschlagen. Auf diesem Gerät wurde nichts geändert.',
     'import.bundle_merge_partial':
         'Der Import wurde nicht abgeschlossen, ein Teil wurde möglicherweise bereits übernommen.',

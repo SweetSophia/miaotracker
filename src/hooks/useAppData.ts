@@ -1,5 +1,5 @@
 import { isModelLab } from '../domain/labMarkers';
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShowDialog } from '../contexts/DialogContext';
 import { defaultModelEvents, hasDefaultDoseModel } from '../domain/dispatch';
@@ -22,8 +22,8 @@ import { PlanItem, regimensFromPlan } from '../utils/plan';
 import { DoseTemplate, ModelSettings, QuickDose } from '../utils/backupState';
 import {
     buildCompleteBackupBundleReportFromStorage,
-    inspectCompleteBackupBundle,
     type CompleteBackupMergeResult,
+    type CompleteBackupPreview,
     type CompleteBackupReplaceResult,
 } from '../utils/backupBundle';
 import { useAppModel } from './useAppModel';
@@ -41,6 +41,9 @@ import { SyncState, fingerprintState, normalizeSyncState } from '../utils/syncMe
 import {
     readModeLabResults,
     readReportRecords,
+    CompleteBackupReviewChanged,
+    CompleteBackupClockChanged,
+    previewCompleteBackup,
     planCompleteBackup,
     planSyncedState,
     planRecordOperation,
@@ -71,6 +74,11 @@ import {
 import type { HistoricalDoseChoices, HistoricalDosePeriod } from '../utils/historicalDoses';
 
 export type { DoseTemplate, QuickDose } from '../utils/backupState';
+export interface CompleteBackupReview {
+    readonly binding: string;
+    readonly preview: CompleteBackupPreview;
+}
+
 export interface DoseDayGroup {
     key: string;
     label: string;
@@ -80,7 +88,7 @@ export interface DoseDayGroup {
 /** React reads confirmed snapshots; all writes are admitted through the controller. */
 export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: { withPrediction?: boolean } = {}) => {
     const { t, lang } = useTranslation();
-    const { mode, isTransmasc } = useHRTMode();
+    const { isTransmasc } = useHRTMode();
     const { controller, state } = useRecordController();
     if (state.status !== 'ready') throw new Error('Record boundary is not ready');
     const identity = state.scope;
@@ -531,33 +539,31 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
             ),
         ).result;
     };
-    const completeReview = useRef<string>();
-    const previewCompleteBackupBundle = (raw: unknown) => {
+    const previewCompleteBackupBundle = (raw: unknown): CompleteBackupReview => {
         const context = liveContext();
-        completeReview.current = reviewBinding(context);
-        return planRecordOperation(context, storage =>
-            inspectCompleteBackupBundle(raw, {
-                storage,
-                owner: context.scope.owner,
-                mode,
-                active: readRecordState(context),
-            }),
-        ).result;
+        return { binding: reviewBinding(context), preview: previewCompleteBackup(context, raw, Date.now()) };
     };
-    const completeBackup = async (raw: unknown, strategy: 'merge' | 'replace') => {
-        const reviewed = completeReview.current ?? reviewBinding(liveContext());
+    const completeBackup = async (raw: unknown, strategy: 'merge' | 'replace', review: CompleteBackupReview) => {
+        const confirmation = { preview: review.preview, at: Date.now() };
         const input = structuredClone(raw);
-        const now = Date.now();
-        const receipt = await dispatch(context => {
-            assertReview(context, reviewed);
-            return planCompleteBackup(context, input, strategy, now);
-        });
-        return receipt.active ? receipt.result.applied : null;
+        try {
+            const receipt = await dispatch(context => {
+                if (reviewBinding(context) !== review.binding) throw new CompleteBackupReviewChanged();
+                return planCompleteBackup(context, input, strategy, Date.now(), confirmation);
+            });
+            return receipt.active ? receipt.result.applied : null;
+        } catch (error) {
+            if (!(error instanceof CompleteBackupReviewChanged || error instanceof CompleteBackupClockChanged))
+                throw error;
+            const current = controller.getState();
+            if (current.status !== 'ready' || current.scope !== identity) return null;
+            return error instanceof CompleteBackupClockChanged ? 'clock' : 'changed';
+        }
     };
-    const applyCompleteBackupBundle = (raw: unknown) =>
-        completeBackup(raw, 'merge') as Promise<CompleteBackupMergeResult | null>;
-    const replaceCompleteBackupBundle = (raw: unknown) =>
-        completeBackup(raw, 'replace') as Promise<CompleteBackupReplaceResult | null>;
+    const applyCompleteBackupBundle = (raw: unknown, review: CompleteBackupReview) =>
+        completeBackup(raw, 'merge', review) as Promise<CompleteBackupMergeResult | 'changed' | 'clock' | null>;
+    const replaceCompleteBackupBundle = (raw: unknown, review: CompleteBackupReview) =>
+        completeBackup(raw, 'replace', review) as Promise<CompleteBackupReplaceResult | 'changed' | 'clock' | null>;
     const applySyncedState = async (input: SyncState, expectedPayload: unknown): Promise<boolean> => {
         const now = Date.now();
         const prepared = prepareLegacyImport(input, now, uuidv4) as SyncState;

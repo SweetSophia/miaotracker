@@ -169,6 +169,9 @@ export interface CompleteBackupContext {
     active: CompleteBackupActive;
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
+    /** A confirmed import checks local edits against the device clock before writing. */
+    localEditStamp?: (kind: keyof typeof editStampKeys, previous?: number) => number;
+    checkDeletions?: (removed: ReadonlyMap<string, number>, retained: TombstoneMap, authored: boolean) => void;
 }
 
 export interface BundleCounts {
@@ -1974,6 +1977,15 @@ const planScalars = (
     if (blocked.has('modelSettings')) blocked.add('calibration');
     if (parsed.calibration) {
         const current = calibrationFrom(context.active);
+        // A legacy backup has no model timestamp. Changing this calibration
+        // would create a local edit that must be newer than the stored tuple.
+        if (
+            !parsed.modelSettings &&
+            !sameCalibration(current, parsed.calibration) &&
+            (readStampString(storage.getItem(nsFor(owner, 'model-settings-at'))) ?? 0) >= now
+        ) {
+            blocked.add('calibration');
+        }
         const action = blocked.has('calibration')
             ? 'blocked'
             : preview.modelSettings?.action === 'skipped'
@@ -2268,6 +2280,19 @@ const modelSettingsWrites = (owner: string, settings: ModelSettings, stamp: numb
     { key: nsFor(owner, 'model-settings-at'), value: String(stamp) },
 ];
 
+const editStampKeys = {
+    weight: 'weight-at',
+    pkParams: 'pk-params-at',
+    birthYear: 'birth-year-at',
+    modelSettings: 'model-settings-at',
+} as const;
+
+const localEditStamp = (context: CompleteBackupContext, field: keyof typeof editStampKeys, now: number): number =>
+    context.localEditStamp?.(
+        field,
+        readStampString(context.storage.getItem(nsFor(context.owner, editStampKeys[field]))),
+    ) ?? now;
+
 const legacyCalibrationWrites = (
     context: CompleteBackupContext,
     calibration: CompleteBackupCalibration,
@@ -2276,7 +2301,10 @@ const legacyCalibrationWrites = (
     const { owner, storage, active } = context;
     const writes = calibrationWrites(owner, calibration);
     if (hasStoredModelMetadata(storage, owner) && !sameCalibration(calibrationFrom(active), calibration))
-        writes.push({ key: nsFor(owner, 'model-settings-at'), value: String(now) });
+        writes.push({
+            key: nsFor(owner, 'model-settings-at'),
+            value: String(localEditStamp(context, 'modelSettings', now)),
+        });
     return writes;
 };
 
@@ -2417,8 +2445,8 @@ export function mergeCompleteBackupBundleToStorage(
     return result;
 }
 
-/** Ids this device holds for a category, in React state or in storage. */
-const heldIds = (context: CompleteBackupContext, mode: ModeKey, category: ArrayCategory): string[] => {
+/** The newest revision of each record held in React state or storage. */
+const heldRevisions = (context: CompleteBackupContext, mode: ModeKey, category: ArrayCategory) => {
     const stored = loadJSONFromStorage<unknown>(
         context.storage,
         modeKeyFor(context.owner, mode, CATEGORY_SUFFIX[category]),
@@ -2428,7 +2456,12 @@ const heldIds = (context: CompleteBackupContext, mode: ModeKey, category: ArrayC
         ...(Array.isArray(stored) ? stored : []),
         ...(mode === context.mode ? context.active[category] : []),
     ];
-    return records.flatMap(record => (isObject(record) && isRecordId(record.id) ? [record.id] : []));
+    const revisions = new Map<string, number>();
+    for (const record of records) {
+        if (!isObject(record) || !isRecordId(record.id)) continue;
+        revisions.set(record.id, Math.max(revisions.get(record.id) ?? 0, recordStamp(record) ?? 0));
+    }
+    return revisions;
 };
 
 /**
@@ -2455,9 +2488,21 @@ const replacementTombstones = (
                 if (!hasOwn(map, id) || at > map[id]) map[id] = at;
             }
         }
-        for (const id of heldIds(context, mode, category)) map[id] = now;
-        for (const record of block[category] ?? []) delete map[record.id];
+        const removed = heldRevisions(context, mode, category);
+        for (const record of block[category] ?? []) {
+            removed.delete(record.id);
+            delete map[record.id];
+        }
+        let authored = false;
+        for (const id of removed.keys()) {
+            if (map[id] >= now) continue;
+            map[id] = now;
+            authored = true;
+        }
+        // Use the ordinary sync retention rule. Giving these IDs priority
+        // only on this device would lose them on the next merge.
         out[kind] = pruneTombstoneMap(map, now);
+        context.checkDeletions?.(removed, out[kind], authored);
     }
     return out;
 };
@@ -2569,7 +2614,10 @@ export function replaceCompleteBackupBundleToStorage(
 
     if (parsed.weight !== undefined) {
         writes.push({ key: nsFor(context.owner, 'weight'), value: String(parsed.weight) });
-        writes.push({ key: nsFor(context.owner, 'weight-at'), value: String(now) });
+        writes.push({
+            key: nsFor(context.owner, 'weight-at'),
+            value: String(localEditStamp(context, 'weight', now)),
+        });
         result.weight = parsed.weight;
         result.applied.push('weight');
     }
@@ -2578,18 +2626,23 @@ export function replaceCompleteBackupBundleToStorage(
             key: nsFor(context.owner, 'pk-params'),
             value: parsed.pkParams === null ? null : JSON.stringify(parsed.pkParams),
         });
-        writes.push({ key: nsFor(context.owner, 'pk-params-at'), value: String(now) });
+        writes.push({
+            key: nsFor(context.owner, 'pk-params-at'),
+            value: String(localEditStamp(context, 'pkParams', now)),
+        });
         result.pkParams = parsed.pkParams;
         result.applied.push('pkParams');
     }
 
     if (parsed.birthYear !== undefined) {
-        writes.push(...birthYearWrites(context.owner, parsed.birthYear, now));
+        writes.push(...birthYearWrites(context.owner, parsed.birthYear, localEditStamp(context, 'birthYear', now)));
         result.birthYear = parsed.birthYear;
         result.applied.push('birthYear');
     }
     if (parsed.modelSettings) {
-        writes.push(...modelSettingsWrites(context.owner, parsed.modelSettings, now));
+        writes.push(
+            ...modelSettingsWrites(context.owner, parsed.modelSettings, localEditStamp(context, 'modelSettings', now)),
+        );
         result.modelSettings = parsed.modelSettings;
         result.applied.push('modelSettings');
     } else {

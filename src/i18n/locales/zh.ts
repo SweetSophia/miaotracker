@@ -610,6 +610,7 @@ export const ZH = {
     'import.bundle_merged': '备份合并好了。',
     'import.bundle_settings_only': '只导入了设置，备份里没有能合并的记录。',
     'import.bundle_nothing': '备份里没有能合并的内容。',
+    'import.bundle_clock_changed': '未导入任何数据。请检查本机的日期和时间后重试。',
     'import.bundle_merge_failed': '导入失败了，这台设备上的数据没有变。',
     'import.bundle_merge_partial': '导入没有完成，可能只写进去了一部分。',
     'import.bundle_invalid': '这不是能读取的完整备份文件。',

@@ -1,10 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { decryptCloudPayload, encryptCloudPayload } from '../src/domain/crypto';
 import {
     baseStorage,
     confirmDialog,
+    dismissAlert,
     gotoApp,
+    makeBundle,
     pasteAndImport,
+    pasteAndReplace,
     readStorage,
     type RegisteredUser,
     registerUser,
@@ -13,11 +16,28 @@ import {
     SYNTHETIC_PASSWORD,
 } from './helpers';
 
-const openWeight = async (page: import('@playwright/test').Page) => {
+const openWeight = async (page: Page) => {
     await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
     await page.getByRole('tab', { name: 'General', exact: true }).click();
     await page.getByRole('button', { name: /^Weight/ }).click();
 };
+
+const holdRecordLock = async (page: Page) => {
+    await page.evaluate(() => {
+        void navigator.locks.request(
+            'hrt-record-store-v1',
+            () =>
+                new Promise<void>(resolve => {
+                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
+                }),
+        );
+    });
+    await expect
+        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
+        .toBe('function');
+    return () => page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+};
+
 test('startup does not write default record arrays or model settings', async ({ page, context }) => {
     await seedStorage(context, baseStorage());
     await gotoApp(page);
@@ -63,23 +83,12 @@ test('save waits for the browser storage lock before leaving the form', async ({
     await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
     await gotoApp(page);
     await openWeight(page);
-    await page.evaluate(() => {
-        void navigator.locks.request(
-            'hrt-record-store-v1',
-            () =>
-                new Promise<void>(resolve => {
-                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
-                }),
-        );
-    });
-    await expect
-        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
-        .toBe('function');
+    const release = await holdRecordLock(page);
     await page.getByRole('spinbutton').fill('72');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('spinbutton')).toHaveValue('72');
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('70');
-    await page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+    await release();
     await expect(page.getByRole('spinbutton')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('72');
 });
@@ -126,25 +135,129 @@ test('a delayed save cannot navigate away from a newer page', async ({ page, con
     await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
     await gotoApp(page);
     await openWeight(page);
-    await page.evaluate(() => {
-        void navigator.locks.request(
-            'hrt-record-store-v1',
-            () =>
-                new Promise<void>(resolve => {
-                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
-                }),
-        );
-    });
-    await expect
-        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
-        .toBe('function');
+    const release = await holdRecordLock(page);
     await page.getByRole('spinbutton').fill('72');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Labs', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
-    await page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+    await release();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('72');
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
+});
+
+const openLabs = async (page: Page) => {
+    await page.getByRole('button', { name: 'Labs', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
+};
+
+const queueReplacement = async (page: Page, weight = '72', weightUpdatedAt = Date.now() - 60_000) => {
+    await gotoApp(page);
+    await openWeight(page);
+    const release = await holdRecordLock(page);
+    await page.getByRole('spinbutton').fill(weight);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await openLabs(page);
+    await pasteAndReplace(page, JSON.stringify(makeBundle({ weight: 61, weightUpdatedAt })));
+    return release;
+};
+
+test('a queued replacement cannot reopen over a new import after leaving Settings', async ({ page, context }) => {
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
+    const release = await queueReplacement(page);
+    await confirmDialog(page, 'Replace everything');
+
+    // The earlier save will invalidate the replacement, but this visit owns a new prompt.
+    await openLabs(page);
+    await pasteAndImport(page, JSON.stringify(makeBundle()));
+    const dialog = page.locator('[data-prompt="confirm"]');
+    await expect(dialog).toContainText('Merge this backup?');
+    await release();
+    // Take the lock again after the save and its queued continuation have run.
+    await page.evaluate(() => navigator.locks.request('hrt-record-store-v1', () => undefined));
+    await expect(dialog).toContainText('Merge this backup?');
+    await confirmDialog(page, 'Cancel');
+    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+    expect(await readStorage(page, 'hrt-weight')).toBe(72);
+});
+
+test('a renewed replacement prompt closes when switching from Import to Export', async ({ page, context }) => {
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
+    const release = await queueReplacement(page);
+    await confirmDialog(page, 'Replace everything');
+    const dialog = page.locator('[data-prompt="confirm"]');
+    await expect(dialog).toBeHidden();
+    await release();
+    await expect(dialog).toContainText('Replace this device');
+    await page.getByRole('button', { name: 'Export a copy first' }).click();
+    await expect(page.getByRole('button', { name: /Complete backup/ })).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect(await readStorage(page, 'hrt-weight')).toBe(72);
+});
+
+test('a queued replacement waits for the clock to pass the reviewed edit before a retry', async ({ page, context }) => {
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
+    // Saving the same value at the same instant holds the queue without changing the snapshot.
+    const release = await queueReplacement(page, '70');
+    await page.clock.setFixedTime(now + 100);
+    await confirmDialog(page, 'Replace everything');
+    await page.clock.setFixedTime(now - 100);
+    await release();
+    await expect(page.locator('[data-prompt="alert"]')).toContainText('Check the date and time');
+    await dismissAlert(page);
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    await page.clock.setFixedTime(now + 100);
+    await page.getByRole('button', { name: 'Replace device', exact: true }).click();
+    await confirmDialog(page, 'Replace everything');
+    await expect(page.locator('[data-prompt="alert"]')).toContainText('Complete backup restored.');
+    expect(await readStorage(page, 'hrt-weight')).toBe(61);
+    expect(await readStorage(page, 'hrt-weight-at')).toBe(now + 100);
+});
+
+test('a queued replacement stops if a one-millisecond rollback invalidates the backup', async ({ page, context }) => {
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
+    const release = await queueReplacement(page, '70', now + 5 * 60_000);
+    await confirmDialog(page, 'Replace everything');
+    await page.clock.setFixedTime(now - 1);
+    await release();
+    const alert = page.locator('[data-prompt="alert"]');
+    await expect(alert).toContainText('not a complete backup');
+    await page.getByRole('button', { name: 'Export a copy first' }).click();
+    await expect(page.getByRole('button', { name: /Complete backup/ })).toBeVisible();
+    await expect(alert).toBeHidden();
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
+    expect(await readStorage(page, 'hrt-cal-method')).toBe('ekf');
+});
+
+test('a clock rollback beyond tolerance stops Replace without inviting an unsafe retry', async ({ page, context }) => {
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
+    const release = await queueReplacement(page, '70', now - 3_600_000);
+    const paste = page.getByPlaceholder('Paste JSON content here...');
+    const backup = await paste.inputValue();
+    await confirmDialog(page, 'Replace everything');
+    await page.clock.setFixedTime(now - 6 * 60_000);
+    await release();
+    const alert = page.locator('[data-prompt="alert"]');
+    await expect(alert).toContainText('Check the date and time');
+    await dismissAlert(page);
+    await expect(page.locator('[data-prompt="confirm"]')).toBeHidden();
+    const replace = page.getByRole('button', { name: 'Replace device', exact: true });
+    await expect(replace).toBeEnabled();
+    await expect(paste).toHaveValue(backup);
+    await replace.click();
+    await confirmDialog(page, 'Replace everything');
+    await expect(alert).toContainText('Check the date and time');
+    await page.getByRole('button', { name: 'Export a copy first' }).click();
+    await expect(page.getByRole('button', { name: /Complete backup/ })).toBeVisible();
+    await expect(alert).toBeHidden();
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
 });
 
 test('sync uploads the merged panel and unitless legacy E2 reading in their correct arrays', async ({
@@ -182,7 +295,7 @@ test('sync uploads the merged panel and unitless legacy E2 reading in their corr
     expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), storageKey)).toEqual([shbg, estradiol]);
 });
 
-async function openCloudBackup(page: import('@playwright/test').Page, backup: unknown) {
+async function openCloudBackup(page: Page, backup: unknown) {
     await page.route('**/api/content', route =>
         route.fulfill({ json: [{ id: 'sample', created_at: 1700000000, data_size: 200 }] }),
     );

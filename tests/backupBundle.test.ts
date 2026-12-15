@@ -24,7 +24,13 @@ import {
     type CompleteBackupContext,
 } from '../src/utils/backupBundle';
 import { processImportedDataToStorage, mergeImportedDataToStorage } from '../src/utils/backupImport';
-import { buildExportPayloadFromStorage, MAX_IMPORT_ENTRIES, modeKeyFor, nsFor } from '../src/utils/backupState';
+import {
+    applySyncedStateToStorage,
+    buildExportPayloadFromStorage,
+    MAX_IMPORT_ENTRIES,
+    modeKeyFor,
+    nsFor,
+} from '../src/utils/backupState';
 import {
     TOMBSTONE_MAX_PER_KIND,
     TOMBSTONE_TTL_MS,
@@ -35,7 +41,14 @@ import {
     type Tombstones,
 } from '../src/utils/syncMerge';
 import { normalizePlanItem, regimensFromPlan } from '../src/utils/plan';
-import { planCompleteBackup } from '../src/records';
+import {
+    CompleteBackupClockChanged,
+    CompleteBackupReviewChanged,
+    planCompleteBackup,
+    previewCompleteBackup,
+} from '../src/records';
+import { assertReview, planEdit, reviewBinding } from '../src/records/commands';
+import { RecordController } from '../src/application/recordController';
 import { namespacesFor, PORTABLE_PREFERENCE_KEYS, recordNamespace, type RecordScope } from '../src/records/scope';
 import { planWidgetMutation } from '../src/records/widgetCommands';
 import { createWidgetUndoReceipt, quickWidgetUndo, widgetKey, widgetRemovalId } from '../src/utils/doseWidgets';
@@ -454,6 +467,314 @@ describe('complete backup bundle data layer', () => {
         const before = new Map(target.map);
         expect(() => replaceCompleteBackupBundleToStorage(raw, context(target))).toThrow(/Invalid complete backup/);
         expect(target.map).toEqual(before);
+    });
+
+    it('requires a new review when calibration becomes eligible one millisecond after confirmation', async () => {
+        const target = new MemoryStorage();
+        target.setItem('hrt-model-settings-at', String(NOW - 3_600_000));
+        target.setItem('hrt-age-beta', 'false');
+        target.setItem('hrt-cal-method', 'ekf');
+        target.setItem('hrt-cal-history-mode', 'retrospective');
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            preferences: { 'app-theme': 'dark' },
+            calibration: { method: 'off', historyMode: 'forward' },
+            modelSettings: { calibrationMethod: 'off', calibrationHistoryMode: 'forward', ageBeta: true },
+            modelSettingsUpdatedAt: NOW + ALLOWED_CLOCK_SKEW_MS,
+        };
+        const store = new WebRecordStore(target, 'offline');
+        const controller = new RecordController(store);
+        await controller.activate({ backend: 'offline', owner: OWNER, mode: 'transfem' });
+        const reviewed = controller.getState();
+        if (reviewed.status !== 'ready') throw new Error('Expected the offline record store to be ready');
+        const binding = reviewBinding(reviewed);
+        const before = target.snapshot();
+        const confirmed = previewCompleteBackup(reviewed, incoming, NOW - 1);
+        expect(confirmed.scalars.calibration?.action).toBe('blocked');
+
+        const merge = (preview: typeof confirmed) =>
+            controller.dispatch(current => {
+                assertReview(current, binding);
+                return planCompleteBackup(current, incoming, 'merge', NOW, { preview, at: NOW });
+            });
+        await expect(merge(confirmed)).rejects.toBeInstanceOf(CompleteBackupReviewChanged);
+        expect(target.snapshot()).toBe(before);
+        expect(controller.getState()).not.toHaveProperty('error');
+
+        const refreshed = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(refreshed.scalars.calibration?.action).toBe('overwrite');
+        await merge(refreshed);
+        expect(target.getItem('hrt-cal-method')).toBe('off');
+        expect(target.getItem('hrt-cal-history-mode')).toBe('forward');
+        expect(target.getItem('hrt-age-beta')).toBe('true');
+        expect(target.getItem('hrt-model-settings-at')).toBe(String(incoming.modelSettingsUpdatedAt));
+        expect(target.getItem('app-theme')).toBe('dark');
+    });
+
+    it('rechecks a complete replacement if the clock moves back across the allowed window', async () => {
+        const target = new MemoryStorage();
+        const reviewed = await planningContext(new WebRecordStore(target, 'offline'));
+        const incoming = { ...build(seed()), weightUpdatedAt: NOW + ALLOWED_CLOCK_SKEW_MS };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.issues).toEqual([]);
+        const confirmation = { preview, at: NOW };
+        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW - 1, confirmation)).toThrow(
+            CompleteBackupReviewChanged,
+        );
+        expect(planCompleteBackup(reviewed, incoming, 'replace', NOW + 1, confirmation).result.applied.weight).toBe(70);
+    });
+
+    it('stamps edits at queue time and stops on a rollback beyond the clock tolerance', async () => {
+        const reviewed = await planningContext(new WebRecordStore(new MemoryStorage(), 'offline'));
+        const incoming = build(seed());
+        const confirmation = { preview: previewCompleteBackup(reviewed, incoming, NOW), at: NOW };
+        const replace = (now: number) => planCompleteBackup(reviewed, incoming, 'replace', now, confirmation);
+        const boundary = NOW - ALLOWED_CLOCK_SKEW_MS;
+        expect(replace(boundary).changes[0].puts['hrt-weight-at']).toBe(String(boundary));
+        expect(() => replace(boundary - 1)).toThrow(CompleteBackupClockChanged);
+    });
+
+    it('preserves both a restore and the following manual edit across sync without future dating either', async () => {
+        const storage = new MemoryStorage();
+        const priorAt = NOW + 4 * 60_000;
+        storage.setItem('hrt-weight', '70');
+        storage.setItem('hrt-weight-at', String(priorAt));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = { ...build(new MemoryStorage()), weight: 61, weightUpdatedAt: NOW - 3_600_000 };
+        const replace = (at: number) =>
+            planCompleteBackup(reviewed, incoming, 'replace', at, {
+                preview: previewCompleteBackup(reviewed, incoming, at),
+                at,
+            });
+        expect(() => replace(NOW)).toThrow(CompleteBackupClockChanged);
+        expect(() => replace(priorAt)).toThrow(CompleteBackupClockChanged);
+        const read = () => ({
+            ...emptySyncState(),
+            weight: Number(storage.getItem('hrt-weight')),
+            weightUpdatedAt: Number(storage.getItem('hrt-weight-at')),
+        });
+        const prior = read();
+        await store.commit(replace(priorAt + 1).changes);
+        const restored = read();
+        expect(restored.weightUpdatedAt).toBe(priorAt + 1);
+        const cloud = mergeSyncStates(restored, prior).merged;
+        expect(cloud.weight).toBe(61);
+        const edit = planEdit(await planningContext(store), { kind: 'scalar', key: 'weight', value: 62 }, priorAt + 2);
+        await store.commit(edit.changes);
+        expect(mergeSyncStates(read(), cloud).merged.weight).toBe(62);
+    });
+
+    it('still merges records when a future local stamp prevents a legacy calibration change', async () => {
+        const storage = new MemoryStorage();
+        const future = NOW + 86_400_000;
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-model-settings-at', String(future));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = { ...build(new MemoryStorage()), calibration: { method: 'off', historyMode: 'forward' } };
+        incoming.modes.transfem.events = [event('incoming')];
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.scalars.calibration?.action).toBe('blocked');
+        const confirmation = { preview, at: NOW };
+        expect(() => planCompleteBackup(reviewed, incoming, 'merge', future + 1, confirmation)).toThrow(
+            CompleteBackupReviewChanged,
+        );
+        await store.commit(planCompleteBackup(reviewed, incoming, 'merge', NOW, confirmation).changes);
+        expect(storage.getItem('hrt-cal-method')).toBe('ekf');
+        expect(storage.getItem('hrt-model-settings-at')).toBe(String(future));
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('incoming');
+    });
+
+    it('keeps existing future stamps for identical settings and explicit clears during Replace', async () => {
+        const storage = new MemoryStorage();
+        const future = String(NOW + 86_400_000);
+        const fields = ['weight', 'birth-year', 'pk-params', 'model-settings'];
+        for (const field of fields) storage.setItem('hrt-' + field + '-at', future);
+        storage.setItem('hrt-weight', '70');
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-cal-history-mode', 'forward');
+        storage.setItem('hrt-age-beta', 'true');
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = {
+            ...build(new MemoryStorage()),
+            weight: 70,
+            pkParams: null,
+            birthYear: null,
+            calibration: { method: 'ekf', historyMode: 'forward' },
+            modelSettings: { calibrationMethod: 'ekf', calibrationHistoryMode: 'forward', ageBeta: true },
+        };
+        incoming.modes.transfem.events = [event('restored')];
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.issues).toEqual([]);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW }).changes);
+        for (const field of fields) expect(storage.getItem('hrt-' + field + '-at')).toBe(future);
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('restored');
+    });
+
+    it('recognises a legacy default as unchanged without accepting a new value at the same stamp', async () => {
+        const storage = new MemoryStorage();
+        const stamp = String(NOW + 86_400_000);
+        storage.setItem('hrt-pk-params', JSON.stringify({ ...DEFAULT_PK_PARAMS, t_ff_TC: 0.025 }));
+        storage.setItem('hrt-pk-params-at', stamp);
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = { ...build(new MemoryStorage()), pkParams: { ...DEFAULT_PK_PARAMS } };
+        incoming.modes.transfem.events = [event('restored')];
+        const replace = () => {
+            const preview = previewCompleteBackup(reviewed, incoming, NOW);
+            return planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW });
+        };
+        incoming.pkParams.e2_kClear = 0.42;
+        expect(replace).toThrow(CompleteBackupClockChanged);
+        incoming.pkParams.e2_kClear = DEFAULT_PK_PARAMS.e2_kClear;
+        await store.commit(replace().changes);
+        expect(storage.getItem('hrt-pk-params-at')).toBe(stamp);
+        expect(JSON.parse(storage.getItem('hrt-pk-params')!)).toEqual(DEFAULT_PK_PARAMS);
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('restored');
+    });
+
+    it('uses the queue clock for deletion expiry and legacy calibration after rollback', async () => {
+        const storage = new MemoryStorage();
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-model-settings-at', String(NOW - 1_000));
+        const keyName = key('transfem', 'deletions');
+        const events = { prior: NOW - TOMBSTONE_TTL_MS };
+        storage.setItem(keyName, JSON.stringify({ events, labResults: {}, doseTemplates: {} }));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            calibration: { method: 'off', historyMode: 'forward' },
+        };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'merge', NOW - 1, { preview, at: NOW });
+        await store.commit(plan.changes);
+        expect(storage.getItem('hrt-cal-method')).toBe('off');
+        expect(storage.getItem('hrt-model-settings-at')).toBe(String(NOW - 1));
+        expect(JSON.parse(storage.getItem(keyName)!).events).toEqual(events);
+    });
+
+    it('preserves a replacement deletion already stamped exactly at the allowed limit', async () => {
+        const storage = new MemoryStorage();
+        storage.setItem(key('transfem', 'events'), JSON.stringify([event('removed')]));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const stamp = NOW + ALLOWED_CLOCK_SKEW_MS;
+        incoming.modes.transfem.deletions = { events: { removed: stamp }, labResults: {}, doseTemplates: {} };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.issues).toEqual([]);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW }).changes);
+        const saved = JSON.parse(storage.getItem(key('transfem', 'deletions'))!) as Tombstones;
+        expect(saved.events.removed).toBe(stamp);
+    });
+
+    it('stops Replace if a clock rollback puts a removed record ahead of its deletion', async () => {
+        const storage = new MemoryStorage();
+        const records = key('transfem', 'events');
+        const updatedAt = NOW + 2 * 60_000;
+        storage.setItem(records, JSON.stringify([event('removed', { updatedAt })]));
+        const oldCopy = build(storage);
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const at = NOW + 4 * 60_000;
+        const preview = previewCompleteBackup(reviewed, incoming, at);
+        const before = storage.snapshot();
+        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at })).toThrow(
+            CompleteBackupClockChanged,
+        );
+        expect(storage.snapshot()).toBe(before);
+        // An existing marker that covers the record is enough, even after rollback.
+        incoming.modes.transfem.deletions!.events.removed = updatedAt;
+        const next = previewCompleteBackup(reviewed, incoming, NOW);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview: next, at: NOW }).changes);
+        mergeCompleteBackupBundleToStorage(oldCopy, context(storage));
+        expect(JSON.parse(storage.getItem(records)!)).toEqual([]);
+    });
+
+    it('a later edit survives merging a replacement made after a clock rollback', async () => {
+        const storage = new MemoryStorage();
+        const records = key('transfem', 'events');
+        storage.setItem(records, JSON.stringify([event('removed')]));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const at = NOW + 4 * 60_000;
+        const preview = previewCompleteBackup(reviewed, incoming, at);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at }).changes);
+        const exported = build(storage);
+        expect(exported.modes.transfem.deletions?.events.removed).toBe(NOW);
+        const older = new MemoryStorage();
+        older.setItem(records, JSON.stringify([event('removed')]));
+        mergeCompleteBackupBundleToStorage(exported, context(older));
+        expect(JSON.parse(older.getItem(records)!)).toEqual([]);
+        const other = new MemoryStorage();
+        const edited = event('removed', { updatedAt: NOW + 60_000 });
+        other.setItem(records, JSON.stringify([edited]));
+        mergeCompleteBackupBundleToStorage(exported, { ...context(other), now: edited.updatedAt });
+        expect(JSON.parse(other.getItem(records)!)).toMatchObject([edited]);
+    });
+
+    it('waits until replacement deletions can survive merging back into the same full history', async () => {
+        const storage = new MemoryStorage();
+        const events = Object.fromEntries(
+            Array.from({ length: TOMBSTONE_MAX_PER_KIND }, (_, i) => [`prior-${i}`, NOW - 1]),
+        );
+        storage.setItem(key('transfem', 'events'), JSON.stringify([event('removed'), event('reused')]));
+        storage.setItem(key('transfem', 'deletions'), JSON.stringify({ events, labResults: {}, doseTemplates: {} }));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        incoming.modes.transfem.deletions = { events: { reused: NOW - 1 }, labResults: {}, doseTemplates: {} };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const other = new MemoryStorage();
+        copyInto(other, storage);
+        const replace = (now: number) => planCompleteBackup(reviewed, incoming, 'replace', now, { preview, at: NOW });
+        expect(() => replace(NOW - 2)).toThrow(CompleteBackupClockChanged);
+        expect(storage.snapshot()).toBe(other.snapshot());
+        await store.commit(replace(NOW).changes);
+        const saved = JSON.parse(storage.getItem(key('transfem', 'deletions'))!) as Tombstones;
+        expect(saved.events.reused).toBe(NOW);
+        expect(saved.events.removed).toBe(NOW);
+        expect(Object.keys(saved.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+        const exported = build(storage);
+        const synced = mergeSyncStates(normalizeSyncState(exported), normalizeSyncState(build(other))).merged;
+        const persisted = new MemoryStorage();
+        applySyncedStateToStorage(persisted, OWNER, 'transfem', synced, NOW);
+        const markers = JSON.parse(persisted.getItem(key('transfem', 'deletions'))!) as Tombstones;
+        expect(markers.events).toMatchObject({ removed: NOW, reused: NOW });
+        expect(Object.keys(markers.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+        mergeCompleteBackupBundleToStorage(exported, context(other));
+        expect(JSON.parse(other.getItem(key('transfem', 'events'))!)).toEqual([]);
+    });
+
+    it('can still merge unchanged preferences after a rollback beyond the clock tolerance', async () => {
+        const reviewed = await planningContext(new WebRecordStore(new MemoryStorage(), 'offline'));
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            preferences: { 'app-theme': 'dark' },
+        };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'merge', NOW - ALLOWED_CLOCK_SKEW_MS - 1, {
+            preview,
+            at: NOW,
+        });
+        expect(plan.result.applied.preferences).toEqual({ 'app-theme': 'dark' });
     });
 
     it('binds changes in the age fields and their precedence to the preview fingerprint', () => {
