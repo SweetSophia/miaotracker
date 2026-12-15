@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { build, resolveConfig, type Plugin, type UserConfig } from 'vite';
+import { build, loadConfigFromFile, resolveConfig, type Plugin, type UserConfig } from 'vite';
 import { createAppConfig } from '../../vite.config';
 
 const files: string[] = [];
@@ -48,22 +48,38 @@ describe('web/mobile build boundary', () => {
         expect(web.define?.__HRT_BUILD_TARGET__).toBe('"web"');
     });
 
-    it('rejects covered code that bypasses the web substitutions', async () => {
-        const web = config('web');
-        const boundary = web.plugins?.find(
-            plugin => plugin && 'name' in plugin && plugin.name === 'hrt:web-source-boundary',
-        );
-        await expect(
-            build({
-                configFile: false,
-                logLevel: 'silent',
-                plugins: [boundary],
-                build: {
-                    write: false,
-                    lib: { entry: resolve('src/data/coveredFiles.ts'), formats: ['es'] },
-                },
-            }),
-        ).rejects.toThrow(/Android-only source included in web build: .*coveredFiles\.ts/);
+    it('resolves web substitutions and rejects covered modules when launched outside the checkout', async () => {
+        const root = resolve('.');
+        const cwd = vi.spyOn(process, 'cwd').mockReturnValue(resolve(root, '..'));
+        try {
+            const loaded = await loadConfigFromFile(
+                { command: 'build', mode: 'production' },
+                resolve(root, 'vite.config.ts'),
+                root,
+            );
+            if (!loaded) throw new Error('Missing Vite config');
+            const web = loaded.config;
+            expect(web.resolve?.alias).toMatchObject({
+                '../platform/capacitor/doseReminders': resolve(root, 'src/platform/web/androidFeatures.ts'),
+            });
+            const boundary = web.plugins?.find(
+                plugin => plugin && 'name' in plugin && plugin.name === 'hrt:web-source-boundary',
+            );
+            await expect(
+                build({
+                    root,
+                    configFile: false,
+                    logLevel: 'silent',
+                    plugins: [boundary],
+                    build: {
+                        write: false,
+                        lib: { entry: resolve(root, 'src/data/coveredFiles.ts'), formats: ['es'] },
+                    },
+                }),
+            ).rejects.toThrow(/Android-only source included in web build: .*coveredFiles\.ts/);
+        } finally {
+            cwd.mockRestore();
+        }
     });
 
     it('retains web PWA support while placing mobile assets in their own output', () => {

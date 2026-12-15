@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type UserConfigFnObject } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -8,7 +9,8 @@ import { checkWebSources, mobileSourceBundle } from './scripts/mobile/sourceBund
 import { mobileContentPolicy } from './scripts/mobile/contentPolicy.ts';
 
 // Runtime checks alone leave the Android implementations in the web distribution.
-const webAndroidFeatures = resolve('src/platform/web/androidFeatures.ts');
+const checkoutRoot = fileURLToPath(new URL('.', import.meta.url));
+const webAndroidFeatures = resolve(checkoutRoot, 'src/platform/web/androidFeatures.ts');
 
 const chineseAppNames = { zh: '喵值', 'zh-TW': '喵值', yue: '喵值' };
 const manifestNames = {
@@ -42,7 +44,7 @@ export const createAppConfig =
                           },
                       },
                   }),
-            worker: { plugins: () => [mobile ? checkWorkerNotices() : checkWebSources()] },
+            worker: { plugins: () => [mobile ? checkWorkerNotices() : checkWebSources(checkoutRoot)] },
             build: {
                 ...(mobile ? { license: { fileName: licenseManifest } } : {}),
                 // Preserve the Vite 6 syntax targets, including for older Android WebViews.
@@ -70,7 +72,7 @@ export const createAppConfig =
             },
             plugins: [
                 react(),
-                !mobile && checkWebSources(),
+                !mobile && checkWebSources(checkoutRoot),
                 mobile
                     ? [mobileContentPolicy(), mobileNotices(mode === 'mobile-probe'), mobileSourceBundle()]
                     : VitePWA({

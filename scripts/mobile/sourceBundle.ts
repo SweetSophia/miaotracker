@@ -18,11 +18,11 @@ export function emitCoveredSource(emit: (name: string, content: Buffer) => void)
 }
 
 // Only Android ships the corresponding source. Check lazy chunks and workers too.
-export const checkWebSources = (): Plugin => ({
+export const checkWebSources = (checkoutRoot: string): Plugin => ({
     name: 'hrt:web-source-boundary',
     apply: 'build',
     generateBundle(_, bundle) {
-        const mobileFiles = new Set(coveredFiles.map(file => normalizePath(resolve(file))));
+        const mobileFiles = new Set(coveredFiles.map(file => normalizePath(resolve(checkoutRoot, file))));
         for (const chunk of Object.values(bundle)) {
             if (chunk.type !== 'chunk') continue;
             for (const id of chunk.moduleIds) {
