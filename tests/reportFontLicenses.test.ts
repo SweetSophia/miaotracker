@@ -1,4 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import manifest from '../src/reports/fonts/manifest.json';
 
@@ -23,12 +25,16 @@ describe('distributed PDF font licences', () => {
     });
 
     it('credits the unmodified KaTeX font families separately from the Noto subsets', () => {
-        const notice = read('../public/licenses/THIRD-PARTY-NOTICES.txt').split('KaTeX fonts')[1];
+        const notice = read('../public/licenses/THIRD-PARTY-NOTICES.txt').split(/^KaTeX fonts\r?$/m)[1];
         expect(notice).toContain('2009-2010, Design Science, Inc.');
         expect(notice).toContain('2014-2018 Khan Academy');
         expect(notice).toContain('SIL Open Font License, Version 1.1');
         expect(notice).toContain('noto-sans-OFL-1.1.txt');
-        const files = readdirSync('node_modules/katex/dist/fonts').filter(file => file.endsWith('.ttf'));
+        // Mermaid may resolve a different KaTeX version than the app.
+        const app = createRequire(import.meta.url);
+        const files = [app, createRequire(app.resolve('mermaid'))]
+            .flatMap(from => readdirSync(join(dirname(from.resolve('katex/package.json')), 'dist/fonts')))
+            .filter(file => /\.(ttf|woff2?)$/.test(file));
         const families = new Set(files.map(file => file.split('-')[0]));
         expect(families.size).toBeGreaterThan(0);
         for (const family of families) expect(notice).toContain(family);

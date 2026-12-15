@@ -1,7 +1,7 @@
 Third-party notices
 ==================
 
-This distribution includes subsets of the Noto fonts.
+This distribution includes Noto font subsets and unmodified KaTeX fonts.
 
 Noto Sans, Noto Sans SC, Noto Sans TC, Noto Sans HK, Noto Sans JP and
 Noto Sans KR

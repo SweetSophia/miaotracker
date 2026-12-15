@@ -1,2 +1,3 @@
 android/gradlew.bat text eol=crlf
 LICENSES/MPL-2.0.txt text eol=lf
+mobile/notices/*.txt text eol=lf

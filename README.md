@@ -84,7 +84,7 @@ Android testing, issue reports, translations, accessibility feedback, design, do
 
 ## Upstream and attribution
 
-See [Licensing](./LICENSING.md) for the MIT and MPL 2.0 terms. In builds from this branch, open **Settings → About → Open-source licenses** to read third-party notices and the covered source files offline. For [Android 2.4.0](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.0), which predates the viewer, download the source archive from the release page.
+See [Licensing](./LICENSING.md) for the MIT and MPL 2.0 terms. On Android, open **Settings → About → Open-source licenses** to read third-party notices and the covered source files offline. We added the viewer after the [Android 2.4.0 release](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.0). If you use that release, download its source archive from the release page.
 
 [SweetSophia](https://github.com/SweetSophia) maintains MiaoTracker with the [project contributors](https://github.com/SweetSophia/miaotracker/graphs/contributors). Their Android work includes offline storage, dose reminders and home screen widgets. The [MIT license](./LICENSE) retains Joseph Smirnova Oyama’s copyright notice. See the [source and asset credits](./ATTRIBUTION.md) for the history of the port and third-party notices.
 

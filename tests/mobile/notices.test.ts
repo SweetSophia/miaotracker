@@ -24,15 +24,35 @@ function checkEmbedded(id: string, section: string) {
         expect(createHash('sha256').update(license).digest('hex')).toBe(
             'ba5a977288ff7463c51ea0cc5bf5a34372707985655c1ccc054f2a0caa3d9bff',
         );
-        expect(section.replaceAll('\r\n', '\n')).toContain(license.trim());
+        expect(section).toContain(license.trim());
     } else if (id.startsWith('normalize-wheel@')) {
-        expect(section).toContain('Copyright 2004-present Facebook');
-        expect(section).toContain('Copyright 2013-2015, Facebook, Inc.');
-        expect(section).toContain('Modernizr 3.0.0pre (Custom Build) | MIT');
+        const event = installed('normalize-wheel/src/isEventSupported.js');
+        const header = event.slice(0, event.indexOf('*/') + 2);
+        expect(header).toContain('Copyright 2013-2015, Facebook, Inc.');
+        expect(header).toContain('BSD-style license');
+        expect(header).toContain('PATENTS');
         const mit = installed('@babel/runtime/LICENSE');
-        expect(section).toContain(mit.slice(mit.indexOf('Permission is hereby granted')));
+        const grant = mit.indexOf('Permission is hereby granted');
+        expect(grant).toBeGreaterThanOrEqual(0);
+        // Check the headings and their contents together. Finding the grant
+        // somewhere else in the same package would misattribute it to Facebook.
+        expect(section).toContain(
+            [
+                'Facebook code in normalize-wheel (BSD-3-Clause)',
+                'Copyright 2004-present Facebook. All Rights Reserved.',
+                header,
+                'The normalize-wheel 1.0.1 npm package omits the PATENTS file mentioned above.',
+                'Code borrowed from Modernizr in src/isEventSupported.js',
+                'Modernizr 3.0.0pre (Custom Build) | MIT',
+                mit.slice(grant),
+            ].join('\n\n'),
+        );
     } else if (id.startsWith('dompurify@')) {
-        expect(section).toContain('regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc.');
+        const banner = installed('dompurify/dist/purify.es.mjs')
+            .split('\n')
+            .find(line => line.startsWith('/*! regenerator-runtime'));
+        expect(banner).toContain('Copyright (c) 2014-present, Facebook, Inc.');
+        expect(section).toContain(banner!.trim());
         expect(section).toContain(installed('@babel/helpers/LICENSE'));
     } else if (id.startsWith('jspdf@') || id.startsWith('cytoscape@')) {
         const pdf = id.startsWith('jspdf@');
@@ -75,8 +95,10 @@ describe('mobile dependency notices', () => {
     });
 
     it.each(embedded)('requires another embedded notice review when upgrading %s', id => {
-        const [name] = id.split('@');
-        expect(() => renderNotices([{ ...entry, name }], new Set([name + '@1']))).toThrow(name);
+        const [name, version] = id.split('@');
+        expect(() => renderNotices([{ ...entry, name }], new Set([name + '@1']))).toThrow(
+            `Review embedded notices for ${name}@1 (expected ${version})`,
+        );
     });
 
     it('reviews new virtual runtime dependencies even when Vite omits them from its manifest', () => {
@@ -85,9 +107,19 @@ describe('mobile dependency notices', () => {
     });
 
     it('counts included helpers once and ignores ordinary module paths', () => {
-        const entries = runtimeNotices(['src/App.tsx', '\0vite/modulepreload-polyfill.js', '\0vite/preload-helper.js']);
-        expect(entries.map(entry => entry.name)).toEqual(['vite']);
+        const entries = runtimeNotices([
+            'src/App.tsx',
+            '\0vite/modulepreload-polyfill.js',
+            '\0vite/preload-helper.js',
+            '\0rolldown/runtime.js',
+            ...['typeof', 'toPrimitive', 'toPropertyKey', 'defineProperty'].map(
+                helper => `\0@oxc-project+runtime@0.160.0/helpers/esm/${helper}.js`,
+            ),
+        ]);
+        expect(entries.map(entry => entry.name)).toEqual(['vite', 'rolldown', '@oxc-project/runtime']);
         expect(entries[0].text).toContain('VoidZero Inc. and Vite contributors');
+        expect(entries[1].text).toContain('rollup/rollup');
+        expect(entries[1].text).toContain('Evan Wallace');
     });
 
     it('uses the MIT text verified against the Oxc package for its Babel-derived helpers', () => {
@@ -117,10 +149,12 @@ describe.runIf(apk)('packaged Android notices', () => {
         );
         const rolldown = section('rolldown@1.3.4');
         expect(rolldown).toContain(installed('rolldown/LICENSE'));
-        for (const notice of installed('rolldown/THIRD-PARTY-LICENSE')
-            .split(/\r?\n---\r?\n/)
-            .slice(0, 2))
-            expect(rolldown).toContain(notice.trim());
+        const notices = installed('rolldown/THIRD-PARTY-LICENSE').split(/\r?\n---\r?\n/);
+        for (const credit of ['rollup/rollup', 'Copyright (c) 2020 Evan Wallace']) {
+            const matches = notices.filter(notice => notice.includes(credit));
+            expect(matches).toHaveLength(1);
+            expect(rolldown).toContain(matches[0].trim());
+        }
         expect(section('@oxc-project/runtime@0.160.0')).toContain(installed('@babel/runtime/LICENSE'));
     });
     it('packages the reviewed versions, complete license texts and supplemental notices', () => {

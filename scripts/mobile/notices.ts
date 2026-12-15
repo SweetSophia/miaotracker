@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 
@@ -15,8 +16,10 @@ const read = (file: string) => readFileSync('node_modules/' + file, 'utf8').trim
 // These packages embed other projects outside their root license. A version
 // change needs a separate review even after updating reviewed-packages.txt.
 function reviewedNotice(entry: Entry, version: string, text: string, credits: string[]): string {
-    if (entry.version !== version || !credits.every(credit => text.includes(credit)))
-        throw new Error('Review embedded notices for ' + entry.name + '@' + entry.version);
+    const context = `Review embedded notices for ${entry.name}@${entry.version}`;
+    if (entry.version !== version) throw new Error(`${context} (expected ${version})`);
+    const missing = credits.filter(credit => !text.includes(credit));
+    if (missing.length) throw new Error(`${context} (missing ${missing.join(', ')})`);
     return text;
 }
 
@@ -42,7 +45,8 @@ function supplement(entry: Entry): string {
         }
         case 'cytoscape': {
             const blocks = read('cytoscape/dist/cytoscape.esm.mjs').match(/\/\*![^]*?\*\//g);
-            return reviewedNotice(entry, '3.34.4', blocks?.join('\n\n') ?? '', [
+            if (blocks?.length !== 4) throw new Error('Review embedded cytoscape license blocks');
+            return reviewedNotice(entry, '3.34.4', blocks.join('\n\n'), [
                 'Ralf S. Engelschall',
                 'jQuery events',
                 'Gaetan Renaudeau',
@@ -53,27 +57,32 @@ function supplement(entry: Entry): string {
             const event = read('normalize-wheel/src/isEventSupported.js');
             const agent = read('normalize-wheel/src/UserAgent_DEPRECATED.js');
             const notices = [
-                'Additional normalize-wheel credits (BSD-3-Clause)',
+                'Facebook code in normalize-wheel (BSD-3-Clause)',
                 agent.match(/Copyright [^\r\n]+/)?.[0],
-                event.match(/Copyright [^\r\n]+/)?.[0],
+                event.match(/^\/\*\*[^]*?\*\//)?.[0],
+                'The normalize-wheel 1.0.1 npm package omits the PATENTS file mentioned above.',
+                'Code borrowed from Modernizr in src/isEventSupported.js',
                 event.match(/Modernizr [^\r\n]+/)?.[0],
                 // The Modernizr header names MIT. Supply the complete grant
                 // without attributing this code to MiaoTracker or Oyama.
                 read('@babel/runtime/LICENSE').match(/Permission is hereby granted[^]*/)?.[0],
             ];
             return reviewedNotice(entry, '1.0.1', notices.join('\n\n'), [
-                '2004-present Facebook',
+                'Copyright 2004-present Facebook. All Rights Reserved.',
                 '2013-2015, Facebook',
+                'BSD-style license',
+                'PATENTS file in the same directory',
                 'Modernizr 3.0.0pre (Custom Build) | MIT',
                 'Permission is hereby granted',
             ]);
         }
         case 'dompurify': {
             const credit = read('dompurify/dist/purify.es.mjs').match(/\/\*! regenerator-runtime[^]*?\*\//)?.[0];
+            // Only the helpers license includes the Facebook regenerator copyright.
             const helpers = read('@babel/helpers/LICENSE');
             return reviewedNotice(entry, '3.5.1', [credit, helpers].join('\n\n'), [
                 'regenerator-runtime -- Copyright',
-                'Facebook, Inc.',
+                'Facebook, Inc. (ONLY ./src/helpers/regenerator* files)',
                 'Permission is hereby granted',
             ]);
         }
@@ -137,12 +146,17 @@ export function runtimeNotices(moduleIds: string[]): Entry[] {
         entries.push({ name: 'vite', version: JSON.parse(read('vite/package.json')).version, text: core.trim() });
     }
     if (take(['rolldown/runtime.js'])) {
-        const [rollup, esbuild] = read('rolldown/THIRD-PARTY-LICENSE').split(/\r?\n---\r?\n/);
-        if (!rollup.includes('rollup/rollup') || !esbuild?.includes('Evan Wallace'))
-            throw new Error('Review Rolldown runtime licenses');
+        const version = JSON.parse(read('rolldown/package.json')).version;
+        // Only Rollup and esbuild contribute to the emitted runtime. Review
+        // the entire supplier file again if any of its 14 sections changes.
+        const notices = read('rolldown/THIRD-PARTY-LICENSE');
+        const digest = createHash('sha256').update(notices.replaceAll('\r\n', '\n')).digest('hex');
+        if (version !== '1.3.4' || digest !== 'c939604246b441e396d41829846446390e5d4ef031cf17139b4953d6151e23c2')
+            throw new Error('Review Rolldown runtime licenses for rolldown@' + version);
+        const [rollup, esbuild] = notices.split(/\r?\n---\r?\n/);
         entries.push({
             name: 'rolldown',
-            version: JSON.parse(read('rolldown/package.json')).version,
+            version,
             text: [read('rolldown/LICENSE'), rollup.trim(), esbuild.trim()].join('\n\n'),
         });
     }
@@ -164,7 +178,8 @@ export const checkWorkerNotices = (): Plugin => ({
         for (const chunk of Object.values(bundle)) {
             if (chunk.type !== 'chunk') continue;
             const dependency = chunk.moduleIds.find(id => id.startsWith('\0') || /[/\\]node_modules[/\\]/.test(id));
-            if (dependency) throw new Error('Review mobile worker dependency notices for ' + dependency);
+            if (dependency)
+                throw new Error('Review mobile worker dependency notices for ' + dependency.replace(/^\0/, ''));
         }
     },
 });
