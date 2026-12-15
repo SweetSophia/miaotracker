@@ -104,6 +104,14 @@ for (const locale of ['en', 'zh'] as const) {
         const nativeRoot =
             'assets/public/licenses/source/android/app/src/storageQualification/java/org/askarys/hrttracker/';
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'widgets/HormoneWidgetGraph.java.txt');
+        await select.selectOption({ label: 'DocumentIo.java' });
+        await expect(reader).toContainText('class DocumentIo');
+        await expect(reader).toHaveAccessibleDescription(nativeRoot + 'files/DocumentIo.java.txt');
+        await select.selectOption({ label: 'HrtNativeDocumentsPlugin.java' });
+        await expect(reader).toContainText('class HrtNativeDocumentsPlugin');
+        await expect(reader).toHaveAccessibleDescription(nativeRoot + 'files/HrtNativeDocumentsPlugin.java.txt');
+        await select.selectOption({ label: 'src/platform/capacitor/files.ts' });
+        await expect(reader).toContainText('class NativeFiles');
         await select.selectOption({ label: 'ReminderSchedule.java' });
         await expect(reader).toContainText('class ReminderSchedule');
         await expect(reader).toHaveAccessibleDescription(nativeRoot + 'reminders/ReminderSchedule.java.txt');

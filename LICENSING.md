@@ -26,9 +26,15 @@ MPL 2.0 covers the six marked Java files in the [native storage library](./andro
 
 SQLCipher, SQLite, LibTomCrypt and AndroidX retain their own [notices and terms](./android/native-storage/src/main/assets/licenses/NOTICE.txt). The shared storage contracts, browser storage implementation and previously distributed MIT copies retain their existing terms.
 
+## Android backup and export files
+
+MPL 2.0 covers the two marked Java files in the [document package](./android/app/src/storageQualification/java/org/askarys/hrttracker/files/) and the [Capacitor file adapter](./src/platform/capacitor/files.ts). They open Android’s system file picker, read the backup the user selects and save exports such as backups, PDF reports and calendar files.
+
+The shared backup format, validation, encryption, report generation, platform contracts, browser implementation and tests retain their existing terms. Previously published MIT copies keep their terms.
+
 ## Web builds
 
-The web app, including the version served by Docker, excludes the Android storage, reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
+The web app, including the version served by Docker, excludes the Android document, storage, reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
 
 ## Finding a source file
 

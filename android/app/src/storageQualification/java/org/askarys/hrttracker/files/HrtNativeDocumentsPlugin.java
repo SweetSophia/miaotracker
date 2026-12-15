@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 package org.askarys.hrttracker.files;
 
 import android.app.Activity;
