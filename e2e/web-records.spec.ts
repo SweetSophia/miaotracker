@@ -4,7 +4,9 @@ import {
     baseStorage,
     confirmDialog,
     gotoApp,
+    makeBundle,
     pasteAndImport,
+    pasteAndReplace,
     readStorage,
     type RegisteredUser,
     registerUser,
@@ -18,6 +20,23 @@ const openWeight = async (page: import('@playwright/test').Page) => {
     await page.getByRole('tab', { name: 'General', exact: true }).click();
     await page.getByRole('button', { name: /^Weight/ }).click();
 };
+
+const holdRecordLock = async (page: import('@playwright/test').Page) => {
+    await page.evaluate(() => {
+        void navigator.locks.request(
+            'hrt-record-store-v1',
+            () =>
+                new Promise<void>(resolve => {
+                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
+                }),
+        );
+    });
+    await expect
+        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
+        .toBe('function');
+    return () => page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+};
+
 test('startup does not write default record arrays or model settings', async ({ page, context }) => {
     await seedStorage(context, baseStorage());
     await gotoApp(page);
@@ -48,23 +67,12 @@ test('save waits for the browser storage lock before leaving the form', async ({
     await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
     await gotoApp(page);
     await openWeight(page);
-    await page.evaluate(() => {
-        void navigator.locks.request(
-            'hrt-record-store-v1',
-            () =>
-                new Promise<void>(resolve => {
-                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
-                }),
-        );
-    });
-    await expect
-        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
-        .toBe('function');
+    const release = await holdRecordLock(page);
     await page.getByRole('spinbutton').fill('72');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('spinbutton')).toHaveValue('72');
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('70');
-    await page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+    await release();
     await expect(page.getByRole('spinbutton')).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('72');
 });
@@ -111,25 +119,42 @@ test('a delayed save cannot navigate away from a newer page', async ({ page, con
     await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
     await gotoApp(page);
     await openWeight(page);
-    await page.evaluate(() => {
-        void navigator.locks.request(
-            'hrt-record-store-v1',
-            () =>
-                new Promise<void>(resolve => {
-                    (window as unknown as { releaseRecords: () => void }).releaseRecords = resolve;
-                }),
-        );
-    });
-    await expect
-        .poll(() => page.evaluate(() => typeof (window as unknown as { releaseRecords?: unknown }).releaseRecords))
-        .toBe('function');
+    const release = await holdRecordLock(page);
     await page.getByRole('spinbutton').fill('72');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Labs', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
-    await page.evaluate(() => (window as unknown as { releaseRecords: () => void }).releaseRecords());
+    await release();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('72');
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
+});
+
+test('a queued replacement cannot reopen over a new import after leaving Settings', async ({ page, context }) => {
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
+    await gotoApp(page);
+    await openWeight(page);
+    const release = await holdRecordLock(page);
+    await page.getByRole('spinbutton').fill('72');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const leave = async () => {
+        await page.getByRole('button', { name: 'Labs', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
+    };
+    await leave();
+    const backup = JSON.stringify(makeBundle({ weight: 61, weightUpdatedAt: Date.now() }));
+    await pasteAndReplace(page, backup);
+    await confirmDialog(page, 'Replace everything');
+
+    // The earlier save will invalidate the replacement, but this visit owns a new prompt.
+    await leave();
+    await pasteAndImport(page, JSON.stringify(makeBundle()));
+    const dialog = page.locator('[data-prompt="confirm"]');
+    await expect(dialog).toContainText('Merge this backup?');
+    await release();
+    await expect.poll(() => readStorage(page, 'hrt-weight')).toBe(72);
+    await confirmDialog(page, 'Cancel');
+    await expect(dialog).toBeHidden();
+    expect(await readStorage(page, 'hrt-weight')).toBe(72);
 });
 
 test('sync uploads the merged panel and unitless legacy E2 reading in their correct arrays', async ({

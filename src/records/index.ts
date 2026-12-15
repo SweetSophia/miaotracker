@@ -13,14 +13,16 @@ import {
     type StorageLike,
 } from '../utils/backupState';
 import {
+    completeBackupPreviewFingerprint,
     inspectCompleteBackupBundle,
     mergeCompleteBackupBundleToStorage,
     replaceCompleteBackupBundleToStorage,
     type CompleteBackupActive,
+    type CompleteBackupPreview,
 } from '../utils/backupBundle';
 import { MODE_KEYS, type SyncState } from '../utils/syncMerge';
 import { normalizeStoredLab } from '../utils/labPanelBackup';
-import { planRecordOperation, type RecordContext } from './snapshot';
+import { planRecordOperation, RecordOperationDeclined, type RecordContext } from './snapshot';
 export { planRecordOperation } from './snapshot';
 export type { RecordContext, RecordOperation, RecordPlan } from './snapshot';
 
@@ -66,18 +68,42 @@ function checkClock(now: number) {
     if (!Number.isSafeInteger(now) || now <= 0) throw new Error('Invalid operation clock');
 }
 
-export function planCompleteBackup(context: RecordContext, raw: unknown, strategy: 'merge' | 'replace', now: number) {
+export class CompleteBackupReviewChanged extends RecordOperationDeclined {}
+
+function backupTarget(context: RecordContext, storage: StorageLike, now: number) {
+    return {
+        storage,
+        owner: context.scope.owner,
+        mode: context.scope.mode,
+        active: activeFromSnapshot(storage, context),
+        now,
+    };
+}
+
+export function previewCompleteBackup(context: RecordContext, raw: unknown, now: number) {
+    checkClock(now);
+    return planRecordOperation(context, storage =>
+        inspectCompleteBackupBundle(raw, backupTarget(context, storage, now)),
+    ).result;
+}
+
+export function planCompleteBackup(
+    context: RecordContext,
+    raw: unknown,
+    strategy: 'merge' | 'replace',
+    now: number,
+    confirmed?: CompleteBackupPreview,
+) {
     checkClock(now);
     if (strategy !== 'merge' && strategy !== 'replace') throw new Error('Invalid restore strategy');
     return planRecordOperation(context, storage => {
-        const target = {
-            storage,
-            owner: context.scope.owner,
-            mode: context.scope.mode,
-            active: activeFromSnapshot(storage, context),
-            now,
-        };
+        const target = backupTarget(context, storage, now);
         const preview = inspectCompleteBackupBundle(raw, target);
+        // A timestamp can enter the allowed window even when every record revision
+        // still matches. Check the same snapshot and clock used for the writes.
+        if (confirmed && completeBackupPreviewFingerprint(preview) !== completeBackupPreviewFingerprint(confirmed)) {
+            throw new CompleteBackupReviewChanged();
+        }
         const applied =
             strategy === 'replace'
                 ? replaceCompleteBackupBundleToStorage(raw, target)

@@ -35,7 +35,9 @@ import {
     type Tombstones,
 } from '../src/utils/syncMerge';
 import { normalizePlanItem, regimensFromPlan } from '../src/utils/plan';
-import { planCompleteBackup } from '../src/records';
+import { CompleteBackupReviewChanged, planCompleteBackup, previewCompleteBackup } from '../src/records';
+import { assertReview, reviewBinding } from '../src/records/commands';
+import { RecordController } from '../src/application/recordController';
 import { namespacesFor, PORTABLE_PREFERENCE_KEYS, recordNamespace, type RecordScope } from '../src/records/scope';
 import { planWidgetMutation } from '../src/records/widgetCommands';
 import { createWidgetUndoReceipt, quickWidgetUndo, widgetKey, widgetRemovalId } from '../src/utils/doseWidgets';
@@ -454,6 +456,64 @@ describe('complete backup bundle data layer', () => {
         const before = new Map(target.map);
         expect(() => replaceCompleteBackupBundleToStorage(raw, context(target))).toThrow(/Invalid complete backup/);
         expect(target.map).toEqual(before);
+    });
+
+    it('requires a new review when calibration becomes eligible one millisecond after confirmation', async () => {
+        const target = new MemoryStorage();
+        target.setItem('hrt-model-settings-at', String(NOW - 3_600_000));
+        target.setItem('hrt-age-beta', 'false');
+        target.setItem('hrt-cal-method', 'ekf');
+        target.setItem('hrt-cal-history-mode', 'retrospective');
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            preferences: { 'app-theme': 'dark' },
+            calibration: { method: 'off', historyMode: 'forward' },
+            modelSettings: { calibrationMethod: 'off', calibrationHistoryMode: 'forward', ageBeta: true },
+            modelSettingsUpdatedAt: NOW + ALLOWED_CLOCK_SKEW_MS,
+        };
+        const store = new WebRecordStore(target, 'offline');
+        const controller = new RecordController(store);
+        await controller.activate({ backend: 'offline', owner: OWNER, mode: 'transfem' });
+        const reviewed = controller.getState();
+        if (reviewed.status !== 'ready') throw new Error('Expected the offline record store to be ready');
+        const binding = reviewBinding(reviewed);
+        const before = target.snapshot();
+        const confirmed = previewCompleteBackup(reviewed, incoming, NOW - 1);
+        expect(confirmed.scalars.calibration?.action).toBe('blocked');
+
+        const merge = (preview: typeof confirmed) =>
+            controller.dispatch(current => {
+                assertReview(current, binding);
+                return planCompleteBackup(current, incoming, 'merge', NOW, preview);
+            });
+        await expect(merge(confirmed)).rejects.toBeInstanceOf(CompleteBackupReviewChanged);
+        expect(target.snapshot()).toBe(before);
+        expect(controller.getState()).not.toHaveProperty('error');
+
+        const refreshed = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(refreshed.scalars.calibration?.action).toBe('overwrite');
+        await merge(refreshed);
+        expect(target.getItem('hrt-cal-method')).toBe('off');
+        expect(target.getItem('hrt-cal-history-mode')).toBe('forward');
+        expect(target.getItem('hrt-age-beta')).toBe('true');
+        expect(target.getItem('hrt-model-settings-at')).toBe(String(incoming.modelSettingsUpdatedAt));
+        expect(target.getItem('app-theme')).toBe('dark');
+    });
+
+    it('rechecks a complete replacement if the clock moves back across the allowed window', async () => {
+        const target = new MemoryStorage();
+        const reviewed = await planningContext(new WebRecordStore(target, 'offline'));
+        const incoming = { ...build(seed()), weightUpdatedAt: NOW + ALLOWED_CLOCK_SKEW_MS };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        expect(preview.issues).toEqual([]);
+        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW - 1, preview)).toThrow(
+            CompleteBackupReviewChanged,
+        );
+        expect(planCompleteBackup(reviewed, incoming, 'replace', NOW + 1, preview).result.applied.weight).toBe(70);
     });
 
     it('binds changes in the age fields and their precedence to the preview fingerprint', () => {

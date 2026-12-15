@@ -37,7 +37,6 @@ import { parseCloudBackup } from './utils/cloudBackup';
 import {
     classifyCompleteBackupOutcome,
     completeBackupPreviewFingerprint,
-    type CompleteBackupMergeResult,
     type CompleteBackupPreview,
 } from './utils/backupBundle';
 import {
@@ -50,7 +49,7 @@ import {
     describeUnreadableCompleteBackup,
     isPartialReplaceFailure,
 } from './utils/backupWarnings';
-import { useAppData } from './hooks/useAppData';
+import { useAppData, type CompleteBackupReview } from './hooks/useAppData';
 import type { ReportEstimateSource } from './reports/types';
 import { ModelStatus } from './components/ModelStatus';
 import { useAppNavigation, tabForView, ViewKey } from './hooks/useAppNavigation';
@@ -156,7 +155,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
     const androidUpdates = useAndroidUpdates(runtime.androidUpdates);
     const [showPrediction, setShowPrediction] = usePortablePreference('app-show-prediction', raw => raw === 'true');
     const pendingScreenExport = useRef<AbortController | null>(null);
-    const cancelScreenExport = useCallback(() => {
+    // A queued import can finish after the user leaves and returns to the
+    // same page. Only the visit that started it may reopen its review.
+    const screenVisit = useRef(0);
+    const cancelScreenWork = useCallback(() => {
+        screenVisit.current += 1;
         pendingScreenExport.current?.abort();
     }, []);
     const {
@@ -169,10 +172,10 @@ const AppContent = ({ session }: { session: UiSession }) => {
         navItems,
         isViewActive,
         hasPendingNavigation,
-    } = useAppNavigation(user, session, cancelScreenExport);
+    } = useAppNavigation(user, session, cancelScreenWork);
     // Cancel work tied to the outgoing screen when a view update commits or
     // record scope changes unmount this component.
-    useLayoutEffect(() => cancelScreenExport, [cancelScreenExport, currentView]);
+    useLayoutEffect(() => cancelScreenWork, [cancelScreenWork, currentView]);
     const withPrediction = showPrediction && currentView === 'home';
 
     // Use Custom Hooks
@@ -649,87 +652,72 @@ const AppContent = ({ session }: { session: UiSession }) => {
     // its own validation, preview and confirmation below.
     const confirmCompleteBackupImport = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
+            const visit = screenVisit.current;
             const rejectUnreadable = (unreadable: CompleteBackupPreview) => {
                 console.warn('Complete backup not imported:', unreadable.errors.join(' / '));
                 showDialog('alert', describeUnreadableCompleteBackup(unreadable, t));
                 resolve(false);
             };
 
-            const preview = completeBackupRef.current.preview(parsed);
-            if (!preview.ok) {
-                rejectUnreadable(preview);
-                return;
-            }
-            if (preview.issues.length || preview.conflicts.length) {
-                console.warn('Complete backup preview:', {
-                    issues: preview.issues.length,
-                    conflicts: preview.conflicts.length,
-                });
-            }
-
-            const run = async () => {
-                let result: CompleteBackupMergeResult | null;
+            const run = async (review: CompleteBackupReview) => {
                 try {
-                    result = await completeBackupRef.current.apply(parsed);
+                    const result = await completeBackupRef.current.apply(parsed, review);
+                    if (result === 'changed') {
+                        if (visit === screenVisit.current) openPreview(completeBackupRef.current.preview(parsed));
+                        else resolve(false);
+                        return;
+                    }
                     if (!result) {
                         resolve(false);
                         return;
                     }
+                    const outcome = classifyCompleteBackupOutcome(result);
+                    showDialog('alert', describeCompleteBackupResult(result, outcome, t));
+                    resolve(outcome !== 'nothing');
                 } catch (err) {
                     console.error(err);
                     showDialog('alert', describeCompleteBackupFailure(err, t));
                     resolve(false);
-                    return;
                 }
-                const outcome = classifyCompleteBackupOutcome(result);
-                showDialog('alert', describeCompleteBackupResult(result, outcome, t));
-                resolve(outcome !== 'nothing');
             };
 
-            const openPreview = (current: CompleteBackupPreview) => {
+            const openPreview = (review: CompleteBackupReview) => {
+                const current = review.preview;
+                if (!current.ok) {
+                    rejectUnreadable(current);
+                    return;
+                }
+                if (current.issues.length || current.conflicts.length) {
+                    console.warn('Complete backup preview:', {
+                        issues: current.issues.length,
+                        conflicts: current.conflicts.length,
+                    });
+                }
                 showDialog(
                     'confirm',
                     describeCompleteBackupPreview(current, { t, lang, user }),
                     () => {
-                        // The active arrays can change while a dialog is open.
-                        // Recompute at confirm time; if the visible outcome
-                        // changed, show it again instead of applying stale consent.
-                        const latest = completeBackupRef.current.preview(parsed);
-                        if (!latest.ok) {
-                            rejectUnreadable(latest);
+                        if (current.scalars.calibration?.action !== 'overwrite') {
+                            run(review);
                             return;
                         }
-                        if (completeBackupPreviewFingerprint(latest) !== completeBackupPreviewFingerprint(current)) {
+                        // Check before requesting separate calibration consent. The
+                        // queued operation checks the same review again before writing.
+                        const latest = completeBackupRef.current.preview(parsed);
+                        if (
+                            latest.binding !== review.binding ||
+                            completeBackupPreviewFingerprint(latest.preview) !==
+                                completeBackupPreviewFingerprint(current)
+                        ) {
                             openPreview(latest);
                             return;
                         }
-                        if (latest.scalars.calibration?.action !== 'overwrite') {
-                            run();
-                            return;
-                        }
-                        // Calibration changes how PK estimates are interpreted.
-                        // It gets its own explicit confirmation instead of
-                        // riding on the merge. Apply re-previews again, so a
-                        // change during this dialog cannot bypass the latest
-                        // conflict/block decisions.
-                        showDialog(
-                            'confirm',
-                            t('import.bundle_calibration_confirm'),
-                            () => {
-                                const finalPreview = completeBackupRef.current.preview(parsed);
-                                if (!finalPreview.ok) {
-                                    rejectUnreadable(finalPreview);
-                                    return;
-                                }
-                                run();
-                            },
-                            {
-                                danger: true,
-                                title: t('import.bundle_calibration_confirm_title'),
-                                confirmLabel: t('import.bundle_calibration_confirm_btn'),
-                                onCancel: () => resolve(false),
-                            },
-                        );
+                        showDialog('confirm', t('import.bundle_calibration_confirm'), () => run(review), {
+                            danger: true,
+                            title: t('import.bundle_calibration_confirm_title'),
+                            confirmLabel: t('import.bundle_calibration_confirm_btn'),
+                            onCancel: () => resolve(false),
+                        });
                     },
                     {
                         // A merge that only adds records is not a red-button
@@ -742,7 +730,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 );
             };
 
-            openPreview(preview);
+            openPreview(completeBackupRef.current.preview(parsed));
         });
 
     /**
@@ -752,6 +740,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
      */
     const confirmCompleteBackupReplace = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
+            const visit = screenVisit.current;
             const optionalMissing = new Set(['weight', 'pkParams', 'preferences']);
             const requiredMissing = (preview: CompleteBackupPreview) =>
                 preview.missing.filter(path => !optionalMissing.has(path));
@@ -765,15 +754,14 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 resolve(false);
             };
 
-            const preview = completeBackupRef.current.preview(parsed);
-            if (!preview.ok || preview.issues.length > 0 || requiredMissing(preview).length > 0) {
-                reject(preview);
-                return;
-            }
-
-            const run = async () => {
+            const run = async (review: CompleteBackupReview) => {
                 try {
-                    const result = await completeBackupRef.current.replace(parsed);
+                    const result = await completeBackupRef.current.replace(parsed, review);
+                    if (result === 'changed') {
+                        if (visit === screenVisit.current) open();
+                        else resolve(false);
+                        return;
+                    }
                     if (!result) {
                         resolve(false);
                         return;
@@ -795,36 +783,22 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 }
             };
 
-            const open = (current: CompleteBackupPreview, fingerprint: string) => {
-                showDialog(
-                    'confirm',
-                    describeCompleteBackupReplace(current, { t, lang, user }),
-                    () => {
-                        // The active arrays can change while the dialog is open.
-                        // Replacing them without showing the new contents would
-                        // be consent to a different operation.
-                        const latest = completeBackupRef.current.preview(parsed);
-                        if (!latest.ok || latest.issues.length > 0 || requiredMissing(latest).length > 0) {
-                            reject(latest);
-                            return;
-                        }
-                        const latestFingerprint = completeBackupPreviewFingerprint(latest);
-                        if (latestFingerprint !== fingerprint) {
-                            open(latest, latestFingerprint);
-                            return;
-                        }
-                        run();
-                    },
-                    {
-                        danger: true,
-                        title: t('import.replace_complete_title'),
-                        confirmLabel: t('import.replace_complete_btn'),
-                        onCancel: () => resolve(false),
-                    },
-                );
+            const open = () => {
+                const review = completeBackupRef.current.preview(parsed);
+                const current = review.preview;
+                if (!current.ok || current.issues.length > 0 || requiredMissing(current).length > 0) {
+                    reject(current);
+                    return;
+                }
+                showDialog('confirm', describeCompleteBackupReplace(current, { t, lang, user }), () => run(review), {
+                    danger: true,
+                    title: t('import.replace_complete_title'),
+                    confirmLabel: t('import.replace_complete_btn'),
+                    onCancel: () => resolve(false),
+                });
             };
 
-            open(preview, completeBackupPreviewFingerprint(preview));
+            open();
         });
 
     const handleEditEvent = (e: DoseEvent) => {
