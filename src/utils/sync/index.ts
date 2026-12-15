@@ -20,7 +20,13 @@ export {
     TOMBSTONE_TTL_MS,
 } from './types';
 
-export { pruneTombstoneMap, pruneTombstones, sanitizeTombstoneMap, sanitizeTombstones } from './tombstones';
+export {
+    compareTombstones,
+    pruneTombstoneMap,
+    pruneTombstones,
+    sanitizeTombstoneMap,
+    sanitizeTombstones,
+} from './tombstones';
 
 export { normalizeSyncState } from './normalize';
 
