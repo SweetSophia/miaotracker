@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { StaleRevisionError } from '../contracts';
 
 export const NATIVE_STORAGE_PLUGIN = 'HrtNativeStorage';

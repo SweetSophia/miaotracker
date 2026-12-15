@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import type { RecordStore, StoreChange, StoreSnapshot, StoreSnapshots } from '../contracts';
 import {
     DEVICE_PREFERENCES_NAMESPACE,

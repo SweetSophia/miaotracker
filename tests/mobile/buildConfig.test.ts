@@ -38,6 +38,8 @@ describe('web/mobile build boundary', () => {
         expect(mobile.resolve?.alias).toBeUndefined();
         const stub = resolve('src/platform/web/androidFeatures.ts');
         expect(web.resolve?.alias).toEqual({
+            './hooks/useAndroidDoseReminders': stub,
+            './hooks/useHormoneWidget': stub,
             '../platform/capacitor/doseReminders': stub,
             '../platform/doseWidgets': stub,
             '../components/MobileLicenses': stub,

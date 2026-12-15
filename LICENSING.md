@@ -2,7 +2,7 @@
 
 ## Which license applies?
 
-- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android widget, updater and reminder files described below, the offline license viewer, the file list, the packaging helper and its test.
+- **MPL 2.0** applies to MiaoTracker files explicitly marked `SPDX-License-Identifier: MPL-2.0`. See the [complete text](./LICENSES/MPL-2.0.txt) and the [reviewed source list](./src/data/coveredFiles.ts). Coverage includes the Android components described below, the offline license viewer, the file list, the packaging helper and its test.
 - **MIT** remains the existing project license for code previously distributed under [the upstream MIT notice](./LICENSE). The shared web interface, model and unmarked Android code retain their existing terms.
 - **Third-party material** keeps its own terms. See [attribution](./ATTRIBUTION.md), [asset notes](./src/assets/README.md) and [the historical audit](./docs/mobile/licensing-audit-2.4.0.md). The permissions for the original recorder remain an open provenance question. This document does not establish a grant from its authors.
 
@@ -20,9 +20,15 @@ The seven marked Java files in the [reminder package](./android/app/src/storageQ
 
 Previously published MIT copies keep their terms. The React interface, shared TypeScript scheduling utilities, platform contracts, tests and third-party libraries retain their existing terms.
 
+## Android encrypted storage
+
+MPL 2.0 covers the six marked Java files in the [native storage library](./android/native-storage/src/main/java/org/askarys/hrttracker/storage/), the two Java files in the [storage plugin](./android/app/src/storageQualification/java/org/askarys/hrttracker/storage/) and four Capacitor adapters ([bridge](./src/platform/capacitor/bridge.ts), [registration](./src/platform/capacitor/index.ts), [records](./src/platform/capacitor/recordStore.ts) and [secrets](./src/platform/capacitor/secretStore.ts)). These files implement MiaoTracker’s encrypted record and secret stores, including the code that uses Android Keystore.
+
+SQLCipher, SQLite, LibTomCrypt and AndroidX retain their own [notices and terms](./android/native-storage/src/main/assets/licenses/NOTICE.txt). The shared storage contracts, browser storage implementation and previously distributed MIT copies retain their existing terms.
+
 ## Web builds
 
-The web app, including the version served by Docker, excludes the Android reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
+The web app, including the version served by Docker, excludes the Android storage, reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
 
 ## Finding a source file
 

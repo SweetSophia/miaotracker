@@ -3,8 +3,13 @@ export function getAndroidDoseReminders() {
     return null;
 }
 
-export function onAndroidReminderResume() {
-    throw new Error('Android reminder resume requires a native reminder port');
+// These Android hooks import the native storage bridge even before checking capabilities.
+export function useAndroidDoseReminders() {
+    return null;
+}
+
+export function useHormoneWidget() {
+    return undefined;
 }
 
 export function getDoseWidgetPort() {
