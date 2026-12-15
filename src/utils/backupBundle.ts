@@ -1688,7 +1688,8 @@ const planCategoryMerge = (
     }
 
     const kind = STAMPED_CATEGORIES.has(category) ? (category as RecordKind) : undefined;
-    const removedLocal = new Set(kind ? (deletionPlan?.kinds[kind]?.removedLocalIds ?? []) : []);
+    const deletions = kind ? deletionPlan?.kinds[kind] : undefined;
+    const removedLocal = new Set(deletions?.removedLocalIds);
     const merged = local.filter(
         record => !(isObject(record) && typeof record.id === 'string' && removedLocal.has(record.id)),
     );
@@ -1709,12 +1710,7 @@ const planCategoryMerge = (
         const localTombstoneAt =
             kindTombstones && hasOwn(kindTombstones, record.id) ? kindTombstones[record.id] : undefined;
 
-        if (
-            kind &&
-            deletionPlan &&
-            hasOwn(deletionPlan.kinds[kind].accepted, record.id) &&
-            hasOwn(deletionPlan.kinds[kind].finalMap, record.id)
-        ) {
+        if (deletions && hasOwn(deletions.accepted, record.id) && hasOwn(deletions.finalMap, record.id)) {
             // planDeletions only accepts a tombstone when the record in the same
             // bundle is not newer, so the surviving incoming tombstone wins.
             // Report the contradiction instead of dropping the record silently.
@@ -1728,6 +1724,14 @@ const planCategoryMerge = (
         if (localTombstoneAt !== undefined) {
             const incomingStamp = recordStamp(record);
             if (incomingStamp === undefined || incomingStamp <= localTombstoneAt) {
+                // Skipping this record is safe only while its deletion survives.
+                // Otherwise importing the same file again would restore it.
+                if (deletions && !hasOwn(deletions.finalMap, record.id)) {
+                    return {
+                        blocked: `${path}: the retention limit would discard the local deletion protecting id ${record.id}`,
+                        conflicts: [],
+                    };
+                }
                 skipped++;
                 conflicts.push(
                     `${path}: id ${record.id} is hidden by a local deletion at ${localTombstoneAt}; incoming record was not restored`,
@@ -2056,9 +2060,9 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
                 skipped += result.plan.skipped;
             }
 
-            // A duplicate or same-ID conflict can still block a category. Replan
-            // from the original history so provisional clears and evictions for
-            // that category affect neither the preview nor the saved map.
+            // Record reconciliation can still block a category. Replan from
+            // the original history so provisional clears and evictions for that
+            // category affect neither the preview nor the saved map.
             if (deletionPlan && blocked.size !== blockedBefore) deletionPlan = planForMode();
 
             // A tombstone can delete a local record even when the bundle omits

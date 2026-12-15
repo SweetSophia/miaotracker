@@ -1390,6 +1390,54 @@ describe('complete backup bundle data layer', () => {
             expect(build(peer).modes.transfem).toEqual(exported.modes.transfem);
         });
 
+        it.each([
+            { timing: 'tied', offset: 0 },
+            { timing: 'one millisecond newer', offset: 1 },
+        ])('keeps a stale record hidden on repeat merge when the competing deletion is $timing', async ({ offset }) => {
+            const source = new MemoryStorage();
+            const peer = new MemoryStorage();
+            const shared = history(NOW);
+            const original = { ...shared, z: NOW };
+            const held = [event('a', { updatedAt: NOW - 1 })];
+            for (const storage of [source, peer]) {
+                storage.setItem(records, JSON.stringify(held));
+                const events = storage === peer ? original : { ...shared, older: NOW - 1000 };
+                storage.setItem(deletions, JSON.stringify({ events }));
+            }
+
+            const time = NOW + offset;
+            const incoming = build(new MemoryStorage());
+            incoming.modes.transfem.events = [event('z', { updatedAt: NOW - 1 })];
+            incoming.modes.transfem.deletions!.labResults = { unrelated: NOW };
+            const store = new WebRecordStore(source, 'offline');
+            const reviewed = await planningContext(store);
+            const preview = previewCompleteBackup(reviewed, incoming, time);
+            await store.commit(planCompleteBackup(reviewed, incoming, 'replace', time, { preview, at: time }).changes);
+            const exported = build(source);
+            expect(exported.modes.transfem.deletions?.events.a).toBe(time);
+            expect(exported.modes.transfem.events?.map(row => row.id)).toEqual(['z']);
+            const raw = JSON.stringify(exported);
+            const target = new WebRecordStore(peer, 'offline');
+            for (let round = 0; round < 2; round++) {
+                const bundle = JSON.parse(raw);
+                const snapshot = await planningContext(target);
+                const merge = previewCompleteBackup(snapshot, bundle, time);
+                expect(merge.blocked).toEqual(['transfem.events']);
+                expect(merge.conflicts).toContainEqual(expect.stringContaining('local deletion protecting id z'));
+                expect(merge.stats).toMatchObject({ added: 0, removed: 0 });
+                expect(merge.deletionImpact.find(item => item.kind === 'events')).toMatchObject({
+                    accepted: 0,
+                    removedIds: [],
+                });
+                await target.commit(
+                    planCompleteBackup(snapshot, bundle, 'merge', time, { preview: merge, at: time }).changes,
+                );
+                expect(JSON.parse(peer.getItem(records)!)).toEqual(held);
+                expect(markers(peer)).toEqual(original);
+                expect(build(peer).modes.transfem.deletions?.labResults).toEqual({ unrelated: NOW });
+            }
+        });
+
         it('uses the same ID order for tied markers at import, export and sync in either direction', () => {
             const shared = history(NOW);
             const first = emptySyncState();
