@@ -69,6 +69,7 @@ import {
     RECORD_KINDS,
     TOMBSTONE_MAX_PER_KIND,
     TOMBSTONE_TTL_MS,
+    compareTombstones,
     emptyTombstones,
     hasOwn,
     nullMap,
@@ -688,7 +689,7 @@ const validateTombstoneMap = (
         else live.push([id, at]);
     }
     if (live.length > TOMBSTONE_MAX_PER_KIND) {
-        live.sort((a, b) => b[1] - a[1]);
+        live.sort(compareTombstones);
         drops.overCap = live.slice(TOMBSTONE_MAX_PER_KIND).map(([id]) => id);
         live.length = TOMBSTONE_MAX_PER_KIND;
     }
@@ -979,7 +980,7 @@ const cleanExportTombstoneMap = (raw: TombstoneMap, path: string, now: number, i
     if (future.length) issues.push(`${path}: dropped ${future.length} tombstone(s) newer than the allowed clock skew`);
     if (expired.length) issues.push(`${path}: dropped ${expired.length} tombstone(s) older than the 180-day TTL`);
     if (live.length > TOMBSTONE_MAX_PER_KIND) {
-        live.sort((a, b) => b[1] - a[1]);
+        live.sort(compareTombstones);
         const overCap = live.slice(TOMBSTONE_MAX_PER_KIND).map(([id]) => id);
         live.length = TOMBSTONE_MAX_PER_KIND;
         issues.push(`${path}: dropped ${overCap.length} tombstone(s) above the ${TOMBSTONE_MAX_PER_KIND}-per-kind cap`);
@@ -1512,7 +1513,6 @@ interface ModeDeletionPlan {
     tombstones: Tombstones;
     kinds: Record<RecordKind, KindDeletionPlan>;
     impacts: CompleteBackupDeletionImpact[];
-    writeNeeded: boolean;
     conflicts: string[];
 }
 
@@ -1532,18 +1532,17 @@ const planDeletions = (
     parsed: ParsedBundle,
     context: CompleteBackupContext,
     mode: ModeKey,
+    localTombstones: Tombstones,
     now: number,
     blocked: ReadonlySet<string>,
 ): ModeDeletionPlan | undefined => {
     const block = parsed.modes[mode];
     if (!block?.deletions) return undefined;
 
-    const localTombstones = readLocalTombstones(context.storage, context.owner, mode);
     const kinds = {} as Record<RecordKind, KindDeletionPlan>;
     const tombstones = emptyTombstones();
     const impacts: CompleteBackupDeletionImpact[] = [];
     const conflicts: string[] = [];
-    let writeNeeded = false;
 
     for (const kind of RECORD_KINDS) {
         const category = KIND_CATEGORY[kind];
@@ -1590,6 +1589,13 @@ const planDeletions = (
             const existing = hasOwn(candidate, id) ? candidate[id] : 0;
             candidate[id] = Math.max(existing, at);
         }
+        // A newer record releases its slot before the cap is applied. Compare
+        // with both local and incoming markers to preserve same-bundle deletions.
+        if (!blocked.has(`${mode}.${category}`)) {
+            for (const [id, record] of incomingById) {
+                if (hasOwn(candidate, id) && (recordStamp(record) ?? 0) > candidate[id]) delete candidate[id];
+            }
+        }
         const finalMap = pruneTombstoneMap(candidate, now);
         for (const id of Object.keys(accepted)) {
             if (!hasOwn(finalMap, id)) {
@@ -1597,18 +1603,6 @@ const planDeletions = (
                 conflicts.push(`${path}: tombstone for ${id} was not retained after TTL/cap bounds`);
             }
         }
-        const droppedLocal = Object.keys(candidate).filter(id => !hasOwn(finalMap, id) && !hasOwn(accepted, id));
-        if (droppedLocal.length) {
-            conflicts.push(`${path}: dropped ${droppedLocal.length} local tombstone(s) outside the TTL/cap bounds`);
-        }
-        // The pruned map is what the merge checks against, so it must replace
-        // the stored map too. Otherwise an expired local tombstone is gone only
-        // for this import and can delete the restored record on the next sync.
-        const prunedLocal = pruneTombstoneMap(localTombstones[kind], now);
-        if (droppedLocal.length > 0 || !sameTombstoneMap(prunedLocal, localTombstones[kind])) {
-            writeNeeded = true;
-        }
-
         const removedLocalIds: string[] = [];
         for (const id of Object.keys(accepted)) {
             if (hasOwn(finalMap, id) && localById.has(id) && !protectedIds.includes(id)) {
@@ -1617,7 +1611,6 @@ const planDeletions = (
         }
 
         const retainedAccepted = Object.keys(accepted).filter(id => hasOwn(finalMap, id)).length;
-        if (retainedAccepted > 0) writeNeeded = true;
         const rawIncoming =
             parsed.categoryCounts[path] ??
             parseDrops.future.length +
@@ -1639,7 +1632,7 @@ const planDeletions = (
         });
     }
 
-    return { tombstones, kinds, impacts, writeNeeded, conflicts };
+    return { tombstones, kinds, impacts, conflicts };
 };
 
 interface CategoryMergePlan {
@@ -2019,39 +2012,13 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
         const block = parsed.modes[mode];
         const categories: Partial<Record<ArrayCategory, CategoryMergePlan>> = {};
         const localTombstonesBefore = readLocalTombstones(context.storage, context.owner, mode);
-        // Expired local tombstones are not authoritative: a row past its TTL
-        // must not keep an older incoming record from being restored.
+        // Use the same bounded history for records and deletions. A marker
+        // already outside the cap must not reappear when a restore frees a slot.
         const localTombstonesPruned = pruneTombstones(localTombstonesBefore, now);
-        let tombstones = localTombstonesBefore;
-        let writeTombstones = false;
-        let clearedAnyTombstone = false;
-        const deletionPlan = planDeletions(parsed, context, mode, now, blocked);
-        if (deletionPlan) {
-            tombstones = deletionPlan.tombstones;
-            writeTombstones = deletionPlan.writeNeeded;
-            conflicts.push(...deletionPlan.conflicts);
-            deletionImpact.push(...deletionPlan.impacts);
-            removed += deletionPlan.impacts.reduce((total, impact) => total + impact.removedLocal, 0);
-        } else {
-            // The bundle may omit `deletions` entirely. There is nothing to
-            // import, but an expired local map still has to stop existing:
-            // otherwise it survives this merge and deletes a restored record
-            // on the next sync.
-            const prunedLocal = pruneTombstones(localTombstonesBefore, now);
-            const localChanged = RECORD_KINDS.some(
-                kind => !sameTombstoneMap(prunedLocal[kind], localTombstonesBefore[kind]),
-            );
-            if (localChanged) {
-                tombstones = prunedLocal;
-                writeTombstones = true;
-            }
-        }
-        const acceptedTombstonesRemain = (): boolean =>
-            RECORD_KINDS.some(kind => {
-                const kindPlan = deletionPlan?.kinds[kind];
-                if (!kindPlan) return false;
-                return Object.keys(kindPlan.accepted).some(id => hasOwn(kindPlan.finalMap, id));
-            });
+        const categoryConflicts: string[] = [];
+        const blockedBefore = blocked.size;
+        const planForMode = () => planDeletions(parsed, context, mode, localTombstonesPruned, now, blocked);
+        let deletionPlan = planForMode();
 
         if (block) {
             for (const category of ARRAY_CATEGORIES) {
@@ -2079,15 +2046,20 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
                 );
                 if (!result.plan) {
                     blocked.add(path);
-                    conflicts.push(result.blocked);
+                    categoryConflicts.push(result.blocked);
                     continue;
                 }
                 categories[category] = result.plan;
-                conflicts.push(...result.conflicts);
+                categoryConflicts.push(...result.conflicts);
                 added += result.plan.added;
                 updated += result.plan.updated;
                 skipped += result.plan.skipped;
             }
+
+            // A duplicate or same-ID conflict can still block a category. Replan
+            // from the original history so provisional clears and evictions for
+            // that category affect neither the preview nor the saved map.
+            if (deletionPlan && blocked.size !== blockedBefore) deletionPlan = planForMode();
 
             // A tombstone can delete a local record even when the bundle omits
             // that record array. Write the filtered array so the UI and storage
@@ -2109,50 +2081,36 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
                     clearedTombstoneIds: [],
                 };
             }
-
-            for (const kind of RECORD_KINDS) {
-                const plan = categories[KIND_CATEGORY[kind]];
-                if (!plan) continue;
-                for (const id of plan.clearedTombstoneIds) {
-                    delete tombstones[kind][id];
-                    writeTombstones = true;
-                    clearedAnyTombstone = true;
-                }
-            }
-
-            // A category can become blocked during reconciliation (for example
-            // an equal-time conflict). Do not delete local records or import
-            // tombstones for a category whose merge was aborted.
-            for (const kind of RECORD_KINDS) {
-                const path = `${mode}.${KIND_CATEGORY[kind]}`;
-                const kindPlan = deletionPlan?.kinds[kind];
-                if (!blocked.has(path) || !kindPlan) continue;
-                const acceptedIds = Object.keys(kindPlan.accepted);
-                if (acceptedIds.length === 0) continue;
-                for (const id of acceptedIds) {
-                    const original = hasOwn(localTombstonesBefore[kind], id)
-                        ? localTombstonesBefore[kind][id]
-                        : undefined;
-                    if (original === undefined) delete tombstones[kind][id];
-                    else tombstones[kind][id] = original;
-                }
-                const impact = deletionPlan.impacts.find(item => item.kind === kind);
-                if (impact) {
-                    impact.accepted = 0;
-                    impact.removedLocal = 0;
-                    impact.removedIds = [];
-                    impact.droppedIds = [...new Set([...impact.droppedIds, ...acceptedIds])];
-                }
-                removed -= kindPlan.removedLocalIds.length;
-                kindPlan.accepted = {};
-                kindPlan.removedLocalIds = [];
-                writeTombstones = writeTombstones || clearedAnyTombstone || acceptedTombstonesRemain();
-            }
-        } else {
-            // Envelope/mode-level errors skip this mode entirely; still record
-            // tombstone pruning and scalar previews below.
         }
 
+        const tombstones = deletionPlan?.tombstones ?? localTombstonesPruned;
+        if (deletionPlan) {
+            conflicts.push(...deletionPlan.conflicts);
+            deletionImpact.push(...deletionPlan.impacts);
+            removed += deletionPlan.impacts.reduce((total, impact) => total + impact.removedLocal, 0);
+        }
+        for (const kind of RECORD_KINDS) {
+            const cleared = new Set(categories[KIND_CATEGORY[kind]]?.clearedTombstoneIds);
+            if (!deletionPlan) {
+                // Even a bundle without a deletions block can restore a record.
+                for (const id of cleared) delete tombstones[kind][id];
+                continue;
+            }
+            const dropped = Object.keys(localTombstonesBefore[kind]).filter(
+                id =>
+                    !hasOwn(tombstones[kind], id) && !cleared.has(id) && !hasOwn(deletionPlan.kinds[kind].accepted, id),
+            );
+            if (dropped.length) {
+                conflicts.push(
+                    `${mode}.deletions.${kind}: dropped ${dropped.length} local tombstone(s) outside the TTL/cap bounds`,
+                );
+            }
+        }
+        conflicts.push(...categoryConflicts);
+        // Persist expiry and cleared markers too, or the next sync can undo the restore.
+        const writeTombstones =
+            deletionPlan?.impacts.some(impact => impact.accepted > 0) ||
+            RECORD_KINDS.some(kind => !sameTombstoneMap(tombstones[kind], localTombstonesBefore[kind]));
         modes[mode] = { categories, tombstones, writeTombstones };
     }
 

@@ -30,11 +30,16 @@ export function sanitizeTombstones(raw: unknown): Tombstones {
     };
 }
 
+/** Newest first. Break ties by the raw ID so neither insertion order nor device locale chooses the cutoff. */
+export function compareTombstones([a, at]: [string, number], [b, bt]: [string, number]): number {
+    return bt - at || (a < b ? -1 : a > b ? 1 : 0);
+}
+
 /** Drop expired entries, then the oldest ones once the per-kind ceiling is hit. */
 export function pruneTombstoneMap(map: TombstoneMap, now: number): TombstoneMap {
     const live = Object.entries(map).filter(([, at]) => now - at < TOMBSTONE_TTL_MS);
     if (live.length > TOMBSTONE_MAX_PER_KIND) {
-        live.sort((a, b) => b[1] - a[1]);
+        live.sort(compareTombstones);
         live.length = TOMBSTONE_MAX_PER_KIND;
     }
     const out = nullMap<number>();

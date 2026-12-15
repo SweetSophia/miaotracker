@@ -1341,6 +1341,140 @@ describe('complete backup bundle data layer', () => {
         expect(storage.map.size).toBe(0);
     });
 
+    describe('deletion retention at the per-kind limit', () => {
+        const records = key('transfem', 'events');
+        const deletions = key('transfem', 'deletions');
+        const history = (at: number) =>
+            Object.fromEntries(Array.from({ length: TOMBSTONE_MAX_PER_KIND - 1 }, (_, i) => [`shared-${i}`, at]));
+        const markers = (storage: MemoryStorage) => (JSON.parse(storage.getItem(deletions)!) as Tombstones).events;
+
+        it.each([
+            { scenario: 'competing equal-time markers', removed: 'x', restored: false },
+            { scenario: 'a newer record freeing a slot', removed: 'z', restored: true },
+        ])('keeps the replacement deletion on a peer with $scenario', async ({ removed, restored }) => {
+            const source = new MemoryStorage();
+            const peer = new MemoryStorage();
+            const shared = history(restored ? NOW + 1 : NOW);
+            for (const storage of [source, peer]) {
+                const extra = restored ? { revived: NOW + 1 } : storage === source ? { older: NOW - 1000 } : { y: NOW };
+                storage.setItem(records, JSON.stringify([event(removed, { updatedAt: NOW - 1 })]));
+                storage.setItem(deletions, JSON.stringify({ events: { ...shared, ...extra } }));
+            }
+            const incoming = build(new MemoryStorage());
+            if (restored) incoming.modes.transfem.events = [event('revived', { updatedAt: NOW + 2 })];
+            else incoming.modes.transfem.deletions!.events = { x: NOW - 2, y: NOW };
+
+            const store = new WebRecordStore(source, 'offline');
+            const reviewed = await planningContext(store);
+            const preview = previewCompleteBackup(reviewed, incoming, NOW);
+            await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW }).changes);
+            const exported = build(source);
+            expect(exported.modes.transfem.deletions?.events[removed]).toBe(NOW);
+
+            const before = peer.snapshot();
+            const merge = inspectCompleteBackupBundle(exported, context(peer));
+            expect(peer.snapshot()).toBe(before);
+            expect(merge.deletionImpact.find(item => item.mode === 'transfem' && item.kind === 'events')).toMatchObject(
+                {
+                    removedIds: [removed],
+                    accepted: TOMBSTONE_MAX_PER_KIND,
+                    droppedIds: [],
+                },
+            );
+            expect(merge.stats.removed).toBe(1);
+            expect(mergeCompleteBackupBundleToStorage(exported, context(peer)).removed).toBe(1);
+            expect(build(peer).modes.transfem.events?.map(row => row.id)).toEqual(restored ? ['revived'] : []);
+            expect(markers(peer)).toEqual(markers(source));
+            expect(Object.keys(markers(peer))).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+            expect(mergeCompleteBackupBundleToStorage(exported, context(peer)).removed).toBe(0);
+            expect(build(peer).modes.transfem).toEqual(exported.modes.transfem);
+        });
+
+        it('uses the same ID order for tied markers at import, export and sync in either direction', () => {
+            const shared = history(NOW);
+            const first = emptySyncState();
+            const second = emptySyncState();
+            first.modes.transfem.deletions.events = { ...shared, a: NOW - 1 };
+            second.modes.transfem.deletions.events = { Z: NOW - 1 };
+            const expected = { ...shared, Z: NOW - 1 };
+            for (const [left, right] of [
+                [first, second],
+                [second, first],
+            ]) {
+                const merged = mergeSyncStates(left, right).merged;
+                const storage = new MemoryStorage();
+                applySyncedStateToStorage(storage, OWNER, 'transfem', merged, NOW);
+                expect(markers(storage)).toEqual(expected);
+
+                const raw = { ...left.modes.transfem.deletions.events, ...right.modes.transfem.deletions.events };
+                storage.setItem(deletions, JSON.stringify({ events: raw }));
+                const report = buildReport(storage);
+                expect(report.bundle.modes.transfem.deletions?.events).toEqual(expected);
+                expect(report.issues.join(' ')).toContain('dropped 1 tombstone');
+                const bundle = build(new MemoryStorage());
+                bundle.modes.transfem.deletions!.events = raw;
+                const target = new MemoryStorage();
+                const preview = inspectCompleteBackupBundle(bundle, context(target));
+                expect(preview.deletionImpact.find(item => item.kind === 'events')?.droppedIds).toEqual(['a']);
+                mergeCompleteBackupBundleToStorage(bundle, context(target));
+                expect(markers(target)).toEqual(expected);
+            }
+        });
+
+        it('does not reintroduce a marker already outside the local limit when a slot opens', () => {
+            const local = new MemoryStorage();
+            const events = { ...history(NOW), revived: NOW, outside: NOW - 1 };
+            local.setItem(deletions, JSON.stringify({ events }));
+            const bundle = build(new MemoryStorage());
+            bundle.modes.transfem.events = [event('revived', { updatedAt: NOW + 1 }), event('outside')];
+            mergeCompleteBackupBundleToStorage(bundle, context(local));
+            const saved = build(local);
+            expect(saved.modes.transfem.events?.map(row => row.id)).toEqual(['revived', 'outside']);
+            expect(markers(local)).toEqual(history(NOW));
+            const sync = mergeSyncStates(normalizeSyncState(saved), emptySyncState());
+            expect(sync.stats.removed).toBe(0);
+        });
+
+        it('does not release a slot for a record tied with or older than a local deletion', () => {
+            const local = new MemoryStorage();
+            const original = { ...history(NOW), deleted: NOW };
+            local.setItem(deletions, JSON.stringify({ events: original }));
+            local.setItem(records, JSON.stringify([event('keep')]));
+            const bundle = build(new MemoryStorage());
+            bundle.modes.transfem.events = [event('deleted', { updatedAt: NOW })];
+            bundle.modes.transfem.deletions!.events = { keep: NOW - 1 };
+            const preview = inspectCompleteBackupBundle(bundle, context(local));
+            expect(preview.stats.removed).toBe(0);
+            expect(preview.deletionImpact.find(item => item.kind === 'events')?.droppedIds).toEqual(['keep']);
+            mergeCompleteBackupBundleToStorage(bundle, context(local));
+            expect(markers(local)).toEqual(original);
+            expect(JSON.parse(local.getItem(records)!)).toEqual([event('keep')]);
+        });
+
+        it('keeps the full local history if a later record conflict blocks the category', () => {
+            const local = new MemoryStorage();
+            const original = { ...history(NOW), revived: NOW - 1 };
+            local.setItem(deletions, JSON.stringify({ events: original }));
+            local.setItem(records, JSON.stringify([event('keep'), event('collision')]));
+            const bundle = build(new MemoryStorage());
+            bundle.modes.transfem.events = [event('revived', { updatedAt: NOW }), event('collision', { doseMG: 4 })];
+            bundle.modes.transfem.deletions!.events = { keep: NOW + 1 };
+            bundle.modes.transfem.deletions!.labResults = { unrelated: NOW };
+            const preview = inspectCompleteBackupBundle(bundle, context(local));
+            expect(preview.blocked).toContain('transfem.events');
+            expect(preview.stats.removed).toBe(0);
+            expect(preview.deletionImpact.find(item => item.kind === 'events')).toMatchObject({
+                removedIds: [],
+                accepted: 0,
+                droppedIds: ['keep'],
+            });
+            mergeCompleteBackupBundleToStorage(bundle, context(local));
+            expect(markers(local)).toEqual(original);
+            expect(JSON.parse(local.getItem(records)!)).toEqual([event('keep'), event('collision')]);
+            expect(JSON.parse(local.getItem(deletions)!).labResults).toEqual({ unrelated: NOW });
+        });
+    });
+
     it('bounds incoming tombstones by clock skew, TTL and per-kind cap with reports', () => {
         const bundle = build(seed());
         bundle.modes.transfem.deletions = {
