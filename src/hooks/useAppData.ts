@@ -42,6 +42,7 @@ import {
     readModeLabResults,
     readReportRecords,
     CompleteBackupReviewChanged,
+    CompleteBackupClockChanged,
     previewCompleteBackup,
     planCompleteBackup,
     planSyncedState,
@@ -552,15 +553,17 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
             });
             return receipt.active ? receipt.result.applied : null;
         } catch (error) {
-            if (!(error instanceof CompleteBackupReviewChanged)) throw error;
+            if (!(error instanceof CompleteBackupReviewChanged || error instanceof CompleteBackupClockChanged))
+                throw error;
             const current = controller.getState();
-            return current.status === 'ready' && current.scope === identity ? 'changed' : null;
+            if (current.status !== 'ready' || current.scope !== identity) return null;
+            return error instanceof CompleteBackupClockChanged ? 'clock' : 'changed';
         }
     };
     const applyCompleteBackupBundle = (raw: unknown, review: CompleteBackupReview) =>
-        completeBackup(raw, 'merge', review) as Promise<CompleteBackupMergeResult | 'changed' | null>;
+        completeBackup(raw, 'merge', review) as Promise<CompleteBackupMergeResult | 'changed' | 'clock' | null>;
     const replaceCompleteBackupBundle = (raw: unknown, review: CompleteBackupReview) =>
-        completeBackup(raw, 'replace', review) as Promise<CompleteBackupReplaceResult | 'changed' | null>;
+        completeBackup(raw, 'replace', review) as Promise<CompleteBackupReplaceResult | 'changed' | 'clock' | null>;
     const applySyncedState = async (input: SyncState, expectedPayload: unknown): Promise<boolean> => {
         const now = Date.now();
         const prepared = prepareLegacyImport(input, now, uuidv4) as SyncState;

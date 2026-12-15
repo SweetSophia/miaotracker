@@ -644,6 +644,7 @@ export const EN_BASE = {
     'import.bundle_merged': 'Backup merged.',
     'import.bundle_settings_only': 'Only settings were imported; nothing else in the backup could be merged.',
     'import.bundle_nothing': 'Nothing in the backup could be merged.',
+    'import.bundle_clock_changed': 'Nothing was imported. Check the date and time on this device before trying again.',
     'import.bundle_merge_failed': 'The import failed. Nothing on this device was changed.',
     'import.bundle_merge_partial': 'The import did not finish, and part of it may already have been written.',
     'import.bundle_invalid': 'This is not a complete backup file this app can read.',

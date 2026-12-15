@@ -35,7 +35,12 @@ import {
     type Tombstones,
 } from '../src/utils/syncMerge';
 import { normalizePlanItem, regimensFromPlan } from '../src/utils/plan';
-import { CompleteBackupReviewChanged, planCompleteBackup, previewCompleteBackup } from '../src/records';
+import {
+    CompleteBackupClockChanged,
+    CompleteBackupReviewChanged,
+    planCompleteBackup,
+    previewCompleteBackup,
+} from '../src/records';
 import { assertReview, reviewBinding } from '../src/records/commands';
 import { RecordController } from '../src/application/recordController';
 import { namespacesFor, PORTABLE_PREFERENCE_KEYS, recordNamespace, type RecordScope } from '../src/records/scope';
@@ -524,7 +529,50 @@ describe('complete backup bundle data layer', () => {
         const replace = (now: number) => planCompleteBackup(reviewed, incoming, 'replace', now, confirmation);
         const boundary = NOW - ALLOWED_CLOCK_SKEW_MS;
         expect(replace(boundary).changes[0].puts['hrt-weight-at']).toBe(String(NOW));
-        expect(() => replace(boundary - 1)).toThrow(CompleteBackupReviewChanged);
+        expect(() => replace(boundary - 1)).toThrow(CompleteBackupClockChanged);
+    });
+
+    it('keeps restored settings ahead of the reviewed values without changing how cloud sync breaks ties', async () => {
+        const storage = new MemoryStorage();
+        storage.setItem('hrt-weight', '70');
+        storage.setItem('hrt-weight-at', String(NOW + 100));
+        const reviewed = await planningContext(new WebRecordStore(storage, 'offline'));
+        const incoming = { ...build(new MemoryStorage()), weight: 61, weightUpdatedAt: NOW - 3_600_000 };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW });
+        const puts = plan.changes[0].puts;
+        const restored = {
+            ...emptySyncState(),
+            weight: Number(puts['hrt-weight']),
+            weightUpdatedAt: Number(puts['hrt-weight-at']),
+        };
+        const prior = { ...emptySyncState(), weight: 70, weightUpdatedAt: NOW + 100 };
+        expect(mergeSyncStates(restored, prior).merged.weight).toBe(61);
+    });
+
+    it('uses the queue clock to expire local deletions even when calibration needs a later edit stamp', async () => {
+        const storage = new MemoryStorage();
+        storage.setItem('hrt-cal-method', 'ekf');
+        storage.setItem('hrt-model-settings-at', String(NOW - 1_000));
+        const keyName = key('transfem', 'deletions');
+        const events = { prior: NOW - TOMBSTONE_TTL_MS };
+        storage.setItem(keyName, JSON.stringify({ events, labResults: {}, doseTemplates: {} }));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            calibration: { method: 'off', historyMode: 'forward' },
+        };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'merge', NOW - 1, { preview, at: NOW });
+        await store.commit(plan.changes);
+        expect(storage.getItem('hrt-cal-method')).toBe('off');
+        expect(storage.getItem('hrt-model-settings-at')).toBe(String(NOW));
+        expect(JSON.parse(storage.getItem(keyName)!).events).toEqual(events);
     });
 
     it('can still merge unchanged preferences after a rollback beyond the clock tolerance', async () => {

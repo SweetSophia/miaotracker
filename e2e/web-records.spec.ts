@@ -207,6 +207,20 @@ test('a queued replacement stops if a one-millisecond rollback invalidates the b
     expect(await readStorage(page, 'hrt-cal-method')).toBe('ekf');
 });
 
+test('a clock rollback beyond tolerance stops Replace without inviting an unsafe retry', async ({ page, context }) => {
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
+    const release = await queueReplacement(page, '70', now - 3_600_000);
+    await confirmDialog(page, 'Replace everything');
+    await page.clock.setFixedTime(now - 6 * 60_000);
+    await release();
+    await expect(page.locator('[data-prompt="alert"]')).toContainText('Check the date and time');
+    await expect(page.locator('[data-prompt="confirm"]')).toBeHidden();
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
+});
+
 test('sync uploads the merged panel and unitless legacy E2 reading in their correct arrays', async ({
     page,
     context,

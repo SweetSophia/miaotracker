@@ -662,14 +662,20 @@ const AppContent = ({ session }: { session: UiSession }) => {
         const ask = (message: string, action: () => void, options: Parameters<typeof showDialog>[3]) => {
             visit.dismiss = showDialog('confirm', message, () => onThisVisit(action), { ...options, onCancel: cancel });
         };
-        return { ask, onThisVisit };
+        const declined = (reason: 'changed' | 'clock', refresh: () => void) =>
+            onThisVisit(() => {
+                if (reason === 'changed') return refresh();
+                showDialog('alert', t('import.bundle_clock_changed'));
+                cancel();
+            });
+        return { ask, declined };
     };
 
     // General import merges complete bundles. The dedicated Replace action has
     // its own validation, preview and confirmation below.
     const confirmCompleteBackupImport = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const { ask, onThisVisit } = startBackupReview(resolve);
+            const { ask, declined } = startBackupReview(resolve);
             const rejectUnreadable = (unreadable: CompleteBackupPreview) => {
                 console.warn('Complete backup not imported:', unreadable.errors.join(' / '));
                 showDialog('alert', describeUnreadableCompleteBackup(unreadable, t));
@@ -679,8 +685,8 @@ const AppContent = ({ session }: { session: UiSession }) => {
             const run = async (review: CompleteBackupReview) => {
                 try {
                     const result = await completeBackupRef.current.apply(parsed, review);
-                    if (result === 'changed') {
-                        onThisVisit(() => openPreview(completeBackupRef.current.preview(parsed)));
+                    if (result === 'changed' || result === 'clock') {
+                        declined(result, () => openPreview(completeBackupRef.current.preview(parsed)));
                         return;
                     }
                     if (!result) {
@@ -753,7 +759,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
      */
     const confirmCompleteBackupReplace = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const { ask, onThisVisit } = startBackupReview(resolve);
+            const { ask, declined } = startBackupReview(resolve);
             const optionalMissing = new Set(['weight', 'pkParams', 'preferences']);
             const requiredMissing = (preview: CompleteBackupPreview) =>
                 preview.missing.filter(path => !optionalMissing.has(path));
@@ -770,8 +776,8 @@ const AppContent = ({ session }: { session: UiSession }) => {
             const run = async (review: CompleteBackupReview) => {
                 try {
                     const result = await completeBackupRef.current.replace(parsed, review);
-                    if (result === 'changed') {
-                        onThisVisit(open);
+                    if (result === 'changed' || result === 'clock') {
+                        declined(result, open);
                         return;
                     }
                     if (!result) {

@@ -19,6 +19,7 @@ import {
     mergeCompleteBackupBundleToStorage,
     replaceCompleteBackupBundleToStorage,
     type CompleteBackupActive,
+    type CompleteBackupContext,
     type CompleteBackupPreview,
 } from '../utils/backupBundle';
 import { MODE_KEYS, type SyncState } from '../utils/syncMerge';
@@ -70,6 +71,7 @@ function checkClock(now: number) {
 }
 
 export class CompleteBackupReviewChanged extends RecordOperationDeclined {}
+export class CompleteBackupClockChanged extends RecordOperationDeclined {}
 
 function backupTarget(context: RecordContext, storage: StorageLike, now: number) {
     return {
@@ -99,26 +101,21 @@ export function planCompleteBackup(
     if (confirmation) checkClock(confirmation.at);
     if (strategy !== 'merge' && strategy !== 'replace') throw new Error('Invalid restore strategy');
     return planRecordOperation(context, storage => {
-        const target = backupTarget(context, storage, now);
+        const target: CompleteBackupContext = backupTarget(context, storage, now);
         const preview = inspectCompleteBackupBundle(raw, target);
         if (confirmation) {
             // Timestamps can cross the eligibility boundary in the queue
             // without any record revision changing.
             const expected = completeBackupPreviewFingerprint(confirmation.preview);
             if (completeBackupPreviewFingerprint(preview) !== expected) throw new CompleteBackupReviewChanged();
-            // Replace and legacy calibration can create local edit stamps.
-            // On rollback, keep the confirmation time only if it's still valid
-            // and produces exactly the same plan as the current clock.
-            const stampsEdit =
-                strategy === 'replace' ||
-                (!preview.modelSettings && preview.scalars.calibration?.action === 'overwrite');
-            if (stampsEdit && confirmation.at > now) {
-                if (confirmation.at > now + ALLOWED_CLOCK_SKEW_MS) throw new CompleteBackupReviewChanged();
-                target.now = confirmation.at;
-                const atConfirmation = inspectCompleteBackupBundle(raw, target);
-                if (completeBackupPreviewFingerprint(atConfirmation) !== expected)
-                    throw new CompleteBackupReviewChanged();
-            }
+            // Only locally authored edits get a new stamp. Validation, expiry
+            // and incoming merge stamps stay on the ordinary backup path.
+            target.localEditStamp = previous => {
+                const stamp = Math.max(now, confirmation.at, Math.floor(previous ?? 0) + 1);
+                if (!Number.isSafeInteger(stamp) || stamp > now + ALLOWED_CLOCK_SKEW_MS)
+                    throw new CompleteBackupClockChanged();
+                return stamp;
+            };
         }
         const applied =
             strategy === 'replace'

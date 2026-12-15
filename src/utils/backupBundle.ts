@@ -169,6 +169,8 @@ export interface CompleteBackupContext {
     active: CompleteBackupActive;
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
+    /** A confirmed import can reserve a new timestamp for a local scalar edit. */
+    localEditStamp?: (previous: number | undefined) => number;
 }
 
 export interface BundleCounts {
@@ -2268,6 +2270,9 @@ const modelSettingsWrites = (owner: string, settings: ModelSettings, stamp: numb
     { key: nsFor(owner, 'model-settings-at'), value: String(stamp) },
 ];
 
+const localEditStamp = (context: CompleteBackupContext, key: string, now: number): number =>
+    context.localEditStamp?.(readStampString(context.storage.getItem(nsFor(context.owner, key)))) ?? now;
+
 const legacyCalibrationWrites = (
     context: CompleteBackupContext,
     calibration: CompleteBackupCalibration,
@@ -2276,7 +2281,10 @@ const legacyCalibrationWrites = (
     const { owner, storage, active } = context;
     const writes = calibrationWrites(owner, calibration);
     if (hasStoredModelMetadata(storage, owner) && !sameCalibration(calibrationFrom(active), calibration))
-        writes.push({ key: nsFor(owner, 'model-settings-at'), value: String(now) });
+        writes.push({
+            key: nsFor(owner, 'model-settings-at'),
+            value: String(localEditStamp(context, 'model-settings-at', now)),
+        });
     return writes;
 };
 
@@ -2569,7 +2577,10 @@ export function replaceCompleteBackupBundleToStorage(
 
     if (parsed.weight !== undefined) {
         writes.push({ key: nsFor(context.owner, 'weight'), value: String(parsed.weight) });
-        writes.push({ key: nsFor(context.owner, 'weight-at'), value: String(now) });
+        writes.push({
+            key: nsFor(context.owner, 'weight-at'),
+            value: String(localEditStamp(context, 'weight-at', now)),
+        });
         result.weight = parsed.weight;
         result.applied.push('weight');
     }
@@ -2578,18 +2589,27 @@ export function replaceCompleteBackupBundleToStorage(
             key: nsFor(context.owner, 'pk-params'),
             value: parsed.pkParams === null ? null : JSON.stringify(parsed.pkParams),
         });
-        writes.push({ key: nsFor(context.owner, 'pk-params-at'), value: String(now) });
+        writes.push({
+            key: nsFor(context.owner, 'pk-params-at'),
+            value: String(localEditStamp(context, 'pk-params-at', now)),
+        });
         result.pkParams = parsed.pkParams;
         result.applied.push('pkParams');
     }
 
     if (parsed.birthYear !== undefined) {
-        writes.push(...birthYearWrites(context.owner, parsed.birthYear, now));
+        writes.push(...birthYearWrites(context.owner, parsed.birthYear, localEditStamp(context, 'birth-year-at', now)));
         result.birthYear = parsed.birthYear;
         result.applied.push('birthYear');
     }
     if (parsed.modelSettings) {
-        writes.push(...modelSettingsWrites(context.owner, parsed.modelSettings, now));
+        writes.push(
+            ...modelSettingsWrites(
+                context.owner,
+                parsed.modelSettings,
+                localEditStamp(context, 'model-settings-at', now),
+            ),
+        );
         result.modelSettings = parsed.modelSettings;
         result.applied.push('modelSettings');
     } else {
