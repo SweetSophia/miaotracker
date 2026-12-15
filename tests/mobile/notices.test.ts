@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { noticePath, renderNotices, runtimeNotices } from '../../scripts/mobile/notices';
 
 const installed = (file: string) => readFileSync('node_modules/' + file, 'utf8').trim();
+const microsoftHelpers = ['html2canvas@1.4.1', 'jspdf-autotable@5.0.9', 'svg-pathdata@6.0.3'];
 const embedded = [
+    ...microsoftHelpers,
     'mermaid@12.4.1',
     'qrcode.react@4.2.0',
     'jspdf@4.2.1',
@@ -17,7 +19,17 @@ const embedded = [
 // Inspect the whole supplier notice within its own section. A shared MIT paragraph
 // or another package's attribution elsewhere in the APK cannot satisfy this check.
 function checkEmbedded(id: string, section: string) {
-    if (id.startsWith('mermaid@')) {
+    if (microsoftHelpers.includes(id)) {
+        const parts = section.split('\n\nMicrosoft TypeScript helpers\n\n');
+        expect(parts).toHaveLength(2);
+        // All three supplier banners have the same complete text after removing
+        // comment borders, line indentation and CRLF differences.
+        const notice = parts[1].trim();
+        expect(notice).toContain('Copyright (c) Microsoft Corporation.');
+        expect(createHash('sha256').update(notice).digest('hex')).toBe(
+            '0e8d2550baea17eb3072c4f919b36fbf9852bb49dba948549872e713863c0834',
+        );
+    } else if (id.startsWith('mermaid@')) {
         expect(section).toContain(installed('mermaid/THIRD_PARTY_NOTICES'));
     } else if (id.startsWith('qrcode.react@')) {
         const license = readFileSync('mobile/notices/qrcodegen-LICENSE.txt', 'utf8').replaceAll('\r\n', '\n');

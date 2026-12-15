@@ -23,8 +23,32 @@ function reviewedNotice(entry: Entry, version: string, text: string, credits: st
     return text;
 }
 
+function microsoftHelperNotice(entry: Entry, version: string, file: string): string {
+    // html2canvas indents the banner, and jspdf-autotable uses a plain block comment.
+    const banners = read(entry.name + '/' + file)
+        .match(/\/\*[^]*?\*\//g)
+        ?.filter(block => block.includes('Copyright (c) Microsoft Corporation.'));
+    if (banners?.length !== 1) throw new Error('Review Microsoft helper notices for ' + entry.name);
+    const notice = banners[0]
+        .split(/\r?\n/)
+        .slice(1, -1)
+        .map(line => line.trim())
+        .join('\n');
+    return reviewedNotice(entry, version, 'Microsoft TypeScript helpers\n\n' + notice, [
+        'Copyright (c) Microsoft Corporation.',
+        'purpose with or without fee is hereby granted.',
+        'PERFORMANCE OF THIS SOFTWARE.',
+    ]);
+}
+
 function supplement(entry: Entry): string {
     switch (entry.name) {
+        case 'html2canvas':
+            return microsoftHelperNotice(entry, '1.4.1', 'dist/html2canvas.js');
+        case 'jspdf-autotable':
+            return microsoftHelperNotice(entry, '5.0.9', 'dist/jspdf.plugin.autotable.mjs');
+        case 'svg-pathdata':
+            return microsoftHelperNotice(entry, '6.0.3', 'lib/SVGPathData.module.js');
         case 'mermaid':
             return reviewedNotice(entry, '12.4.1', read('mermaid/THIRD_PARTY_NOTICES'), ['Pele', 'kepano']);
         case 'qrcode.react':
