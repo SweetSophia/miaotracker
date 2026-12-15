@@ -20,6 +20,10 @@ The seven marked Java files in the [reminder package](./android/app/src/storageQ
 
 Previously published MIT copies keep their terms. The React interface, shared TypeScript scheduling utilities, platform contracts, tests and third-party libraries retain their existing terms.
 
+## Web builds
+
+The web app, including the version served by Docker, excludes the Android reminder and widget bridges and the APK license viewer. The web build checks its output against the [covered file list](./src/data/coveredFiles.ts). If you add covered code to the web distribution, provide matching source and notices for that distribution.
+
 ## Finding a source file
 
 In Android builds, open **Settings → About → Open-source licenses** and select a source file. The picker shows Java filenames for readability. The full path inside the APK appears below the selected source.

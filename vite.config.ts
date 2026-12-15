@@ -1,10 +1,14 @@
+import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type UserConfigFnObject } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { resolveApiOrigin } from './e2e/apiOrigin.ts';
 import { checkWorkerNotices, licenseManifest, mobileNotices } from './scripts/mobile/notices.ts';
-import { mobileSourceBundle } from './scripts/mobile/sourceBundle.ts';
+import { checkWebSources, mobileSourceBundle } from './scripts/mobile/sourceBundle.ts';
 import { mobileContentPolicy } from './scripts/mobile/contentPolicy.ts';
+
+// Runtime checks alone leave the Android implementations in the web distribution.
+const webAndroidFeatures = resolve('src/platform/web/androidFeatures.ts');
 
 const chineseAppNames = { zh: '喵值', 'zh-TW': '喵值', yue: '喵值' };
 const manifestNames = {
@@ -29,8 +33,16 @@ export const createAppConfig =
                       base: '/',
                       preview: { proxy: {} },
                   }
-                : {}),
-            ...(mobile ? { worker: { plugins: () => [checkWorkerNotices()] } } : {}),
+                : {
+                      resolve: {
+                          alias: {
+                              '../platform/capacitor/doseReminders': webAndroidFeatures,
+                              '../platform/doseWidgets': webAndroidFeatures,
+                              '../components/MobileLicenses': webAndroidFeatures,
+                          },
+                      },
+                  }),
+            worker: { plugins: () => [mobile ? checkWorkerNotices() : checkWebSources()] },
             build: {
                 ...(mobile ? { license: { fileName: licenseManifest } } : {}),
                 // Preserve the Vite 6 syntax targets, including for older Android WebViews.
@@ -58,6 +70,7 @@ export const createAppConfig =
             },
             plugins: [
                 react(),
+                !mobile && checkWebSources(),
                 mobile
                     ? [mobileContentPolicy(), mobileNotices(mode === 'mobile-probe'), mobileSourceBundle()]
                     : VitePWA({
