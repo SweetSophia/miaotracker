@@ -157,9 +157,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
     const pendingScreenExport = useRef<AbortController | null>(null);
     // A queued import can finish after the user leaves and returns to the
     // same page. Only the visit that started it may reopen its review.
-    const screenVisit = useRef(0);
+    const importVisit = useRef<{ dismiss?: () => void }>({});
     const cancelScreenWork = useCallback(() => {
-        screenVisit.current += 1;
+        const previous = importVisit.current;
+        importVisit.current = {};
+        previous.dismiss?.();
         pendingScreenExport.current?.abort();
     }, []);
     const {
@@ -648,11 +650,26 @@ const AppContent = ({ session }: { session: UiSession }) => {
             });
         });
 
+    // A follow-up can appear in the global banner after the original button
+    // disappears. Its lifetime and actions still belong to this Import visit.
+    const startBackupReview = (resolve: (imported: boolean) => void) => {
+        const visit = importVisit.current;
+        const cancel = () => resolve(false);
+        const onThisVisit = (action: () => void) => {
+            if (visit === importVisit.current) action();
+            else cancel();
+        };
+        const ask = (message: string, action: () => void, options: Parameters<typeof showDialog>[3]) => {
+            visit.dismiss = showDialog('confirm', message, () => onThisVisit(action), { ...options, onCancel: cancel });
+        };
+        return { ask, onThisVisit };
+    };
+
     // General import merges complete bundles. The dedicated Replace action has
     // its own validation, preview and confirmation below.
     const confirmCompleteBackupImport = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const visit = screenVisit.current;
+            const { ask, onThisVisit } = startBackupReview(resolve);
             const rejectUnreadable = (unreadable: CompleteBackupPreview) => {
                 console.warn('Complete backup not imported:', unreadable.errors.join(' / '));
                 showDialog('alert', describeUnreadableCompleteBackup(unreadable, t));
@@ -663,8 +680,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 try {
                     const result = await completeBackupRef.current.apply(parsed, review);
                     if (result === 'changed') {
-                        if (visit === screenVisit.current) openPreview(completeBackupRef.current.preview(parsed));
-                        else resolve(false);
+                        onThisVisit(() => openPreview(completeBackupRef.current.preview(parsed)));
                         return;
                     }
                     if (!result) {
@@ -693,8 +709,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         conflicts: current.conflicts.length,
                     });
                 }
-                showDialog(
-                    'confirm',
+                ask(
                     describeCompleteBackupPreview(current, { t, lang, user }),
                     () => {
                         if (current.scalars.calibration?.action !== 'overwrite') {
@@ -712,11 +727,10 @@ const AppContent = ({ session }: { session: UiSession }) => {
                             openPreview(latest);
                             return;
                         }
-                        showDialog('confirm', t('import.bundle_calibration_confirm'), () => run(review), {
+                        ask(t('import.bundle_calibration_confirm'), () => run(review), {
                             danger: true,
                             title: t('import.bundle_calibration_confirm_title'),
                             confirmLabel: t('import.bundle_calibration_confirm_btn'),
-                            onCancel: () => resolve(false),
                         });
                     },
                     {
@@ -725,7 +739,6 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         danger: current.stats.removed > 0,
                         title: t('import.bundle_preview_title'),
                         confirmLabel: t('import.bundle_merge_btn'),
-                        onCancel: () => resolve(false),
                     },
                 );
             };
@@ -740,7 +753,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
      */
     const confirmCompleteBackupReplace = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const visit = screenVisit.current;
+            const { ask, onThisVisit } = startBackupReview(resolve);
             const optionalMissing = new Set(['weight', 'pkParams', 'preferences']);
             const requiredMissing = (preview: CompleteBackupPreview) =>
                 preview.missing.filter(path => !optionalMissing.has(path));
@@ -758,8 +771,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 try {
                     const result = await completeBackupRef.current.replace(parsed, review);
                     if (result === 'changed') {
-                        if (visit === screenVisit.current) open();
-                        else resolve(false);
+                        onThisVisit(open);
                         return;
                     }
                     if (!result) {
@@ -790,11 +802,10 @@ const AppContent = ({ session }: { session: UiSession }) => {
                     reject(current);
                     return;
                 }
-                showDialog('confirm', describeCompleteBackupReplace(current, { t, lang, user }), () => run(review), {
+                ask(describeCompleteBackupReplace(current, { t, lang, user }), () => run(review), {
                     danger: true,
                     title: t('import.replace_complete_title'),
                     confirmLabel: t('import.replace_complete_btn'),
-                    onCancel: () => resolve(false),
                 });
             };
 

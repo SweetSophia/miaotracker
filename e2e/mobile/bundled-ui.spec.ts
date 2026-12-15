@@ -48,6 +48,8 @@ test('reviews newly eligible backup fields at both confirmations and lets the us
     await confirmDialog(page, 'Merge');
     await confirmDialog(page, 'Keep it');
     await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+    await expect(page.getByPlaceholder('Paste JSON content here...')).toHaveValue(JSON.stringify(bundle));
     await page.reload();
     await expect(page.getByRole('button', { name: 'Overview', exact: true })).toBeVisible();
     expect(await readStorage(page, 'hrt-cal-method')).toBe('ekf');
