@@ -169,7 +169,7 @@ export interface CompleteBackupContext {
     active: CompleteBackupActive;
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
-    /** A confirmed import can reserve a new timestamp for a local scalar edit. */
+    /** A confirmed import can reserve a new timestamp for a local edit or deletion. */
     localEditStamp?: (previous: number | undefined) => number;
 }
 
@@ -2463,8 +2463,14 @@ const replacementTombstones = (
                 if (!hasOwn(map, id) || at > map[id]) map[id] = at;
             }
         }
-        for (const id of heldIds(context, mode, category)) map[id] = now;
-        for (const record of block[category] ?? []) delete map[record.id];
+        const removed = new Set(heldIds(context, mode, category));
+        for (const record of block[category] ?? []) {
+            removed.delete(record.id);
+            delete map[record.id];
+        }
+        // A newly authored deletion must not be backdated behind older
+        // markers at the cap. Expire existing markers at the current clock.
+        for (const id of removed) map[id] = context.localEditStamp?.(map[id]) ?? now;
         out[kind] = pruneTombstoneMap(map, now);
     }
     return out;

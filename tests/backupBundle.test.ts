@@ -575,6 +575,24 @@ describe('complete backup bundle data layer', () => {
         expect(JSON.parse(storage.getItem(keyName)!).events).toEqual(events);
     });
 
+    it('keeps a new replacement deletion at the map limit when the clock rolls back', async () => {
+        const storage = new MemoryStorage();
+        const events = Object.fromEntries(
+            Array.from({ length: TOMBSTONE_MAX_PER_KIND }, (_, i) => [`prior-${i}`, NOW - 1]),
+        );
+        storage.setItem(key('transfem', 'events'), JSON.stringify([event('removed')]));
+        storage.setItem(key('transfem', 'deletions'), JSON.stringify({ events, labResults: {}, doseTemplates: {} }));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'replace', NOW - 2, { preview, at: NOW });
+        await store.commit(plan.changes);
+        const saved = JSON.parse(storage.getItem(key('transfem', 'deletions'))!) as Tombstones;
+        expect(saved.events.removed).toBe(NOW);
+        expect(Object.keys(saved.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+    });
+
     it('can still merge unchanged preferences after a rollback beyond the clock tolerance', async () => {
         const reviewed = await planningContext(new WebRecordStore(new MemoryStorage(), 'offline'));
         const incoming = {
