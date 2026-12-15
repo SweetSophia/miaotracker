@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import React, { useEffect, useId, useState } from 'react';
-import { coveredFiles } from '../data/coveredFiles';
+import {
+    apkLicenseRoot,
+    coveredFiles,
+    licenseRoot,
+    sourceDirectory,
+    sourceDocument,
+    sourceLabel,
+} from '../data/coveredFiles';
 import { ChevronRight } from './icons';
 import { rowBleed } from './SettingsListItem';
 
@@ -9,7 +16,7 @@ type Copy = { t: (key: string) => string };
 
 function DocumentText({ file, label, t }: Copy & { file: string; label: string }) {
     const locationId = useId();
-    const isSource = file.startsWith('source/');
+    const isSource = file.startsWith(sourceDirectory);
     const [text, setText] = useState<string>();
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {
@@ -20,7 +27,7 @@ function DocumentText({ file, label, t }: Copy & { file: string; label: string }
         }, 10000);
         async function read() {
             try {
-                const response = await fetch('/licenses/' + file, { signal: cancel.signal, redirect: 'error' });
+                const response = await fetch('/' + licenseRoot + file, { signal: cancel.signal, redirect: 'error' });
                 // A missing bundled asset can fall back to the app shell.
                 if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw new Error();
                 const content = await response.text();
@@ -73,7 +80,7 @@ function DocumentText({ file, label, t }: Copy & { file: string; label: string }
                     dir="ltr"
                     className="select-text text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]"
                 >
-                    {`assets/public/licenses/${file}`}
+                    {apkLicenseRoot + file}
                 </p>
             )}
         </>
@@ -98,11 +105,7 @@ export default function MobileLicenses({ t }: Copy) {
         ['noto-sans-OFL-1.1.txt', 'Noto Sans'],
         ['noto-sans-cjk-OFL-1.1.txt', 'Noto Sans CJK'],
         ['SOURCE.txt', t('mobileCredits.source')],
-        ...coveredFiles.map(path => [
-            'source/' + path + '.txt',
-            // Keep the class name visible in narrow Android pickers.
-            path.endsWith('.java') ? path.slice(path.lastIndexOf('/') + 1) : path,
-        ]),
+        ...coveredFiles.map(path => [sourceDocument(path), sourceLabel(path)]),
     ];
     const [file, label] = documents[selected];
     return (

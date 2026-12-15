@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 
+// Vite emits paths relative to the web root. Capacitor packages that root under assets/public/.
+export const licenseRoot = 'licenses/';
+export const apkLicenseRoot = 'assets/public/' + licenseRoot;
+export const sourceDirectory = 'source/';
+
+export function sourceDocument(file: string) {
+    return sourceDirectory + file + '.txt';
+}
+
+export function sourceLabel(file: string) {
+    // Keep the class name visible in narrow Android pickers.
+    return file.endsWith('.java') ? file.slice(file.lastIndexOf('/') + 1) : file;
+}
+
 const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/';
 const widgetSourceRoot = `${nativeRoot}widgets/`;
 const updateSourceRoot = `${nativeRoot}updates/`;
