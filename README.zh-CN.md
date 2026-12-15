@@ -84,7 +84,7 @@ npm run build:mobile:offline-beta
 
 ## 上游项目与致谢
 
-哪些文件沿用 MIT 许可证，哪些采用 MPL 2.0？如何从安卓安装包里提取对应的源代码？请看[许可说明](./LICENSING.md)（英文）。
+想了解哪些文件沿用 MIT 许可证、哪些采用 MPL 2.0，请看[许可说明](./LICENSING.md)（英文）。在安卓版的「设置 → 关于 → 开源许可」里，可以离线查看第三方许可声明和采用 MPL 的源文件。这个入口是 [安卓 2.4.0 版](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.0) 发布后才加的。如果你还在用 2.4.0，可以直接到发布页下载对应的源码压缩包。
 
 [SweetSophia](https://github.com/SweetSophia) 负责维护喵值，和[项目贡献者](https://github.com/SweetSophia/miaotracker/graphs/contributors)一起开发了本地存储、用药提醒和桌面小组件等 Android 功能。[MIT 许可证](./LICENSE)保留了 Joseph Smirnova Oyama 的版权声明。移植历史、素材来源和第三方许可说明见[项目致谢](./ATTRIBUTION.md)。
 

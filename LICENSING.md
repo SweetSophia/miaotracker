@@ -44,7 +44,9 @@ The web app, including the version served by Docker, excludes the covered Androi
 
 ## Finding a source file
 
-In Android builds, open **Settings → About → Open-source licenses** and select a source file. The picker shows Java filenames for readability. The full path inside the APK appears below the selected source.
+On Android, open **Settings → About → Open-source licenses**. Choose **Libraries** for package and embedded code notices, **Fonts** for font credits, or a source file to read its contents. The picker shows Java filenames for readability. The full path inside the APK appears below the selected source.
+
+Android 2.4.0 predates this viewer and the MPL source bundle. Its [release page](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.0) provides the matching source archive.
 
 ## Sharing a modified build
 

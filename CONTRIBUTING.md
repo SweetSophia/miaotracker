@@ -363,53 +363,32 @@ The typechecker points out any `Record<Lang, …>` you missed, so run
 
 ## Releases 发布版本
 
-Every pull request and push to `main` runs CI: a typecheck, a production build
-and a check that every file carries the same version. Dependabot opens weekly
-update pull requests for npm, Cargo, GitHub Actions and the Docker base image.
+CI checks the web and desktop versions together. Dependabot checks npm, Cargo,
+GitHub Actions and the Docker base image weekly.
 
-每个 PR 与推送到 `main` 的提交都会运行 CI：类型检查、生产构建，以及检查各文件中的
-版本号是否一致。Dependabot 每周为 npm、Cargo、GitHub Actions 与 Docker 基础镜像
-提交更新 PR。
+CI 会核对网页端和桌面端的版本号。Dependabot 每周检查 npm、Cargo、GitHub Actions 和 Docker 基础镜像的更新。
 
-To release, set the version, commit it on `main`, and push a matching tag:
-/ 发布新版本时，先设置版本号并提交到 `main`，再推送对应的标签：
+### MiaoTracker for Android 安卓版
 
-```bash
-python3 scripts/set_version.py 1.5.2
-git commit -am "Release 1.5.2"
-git tag v1.5.2
-git push origin main v1.5.2
-```
+Maintainers set the Android version in [`mobile/version.json`](./mobile/version.json).
+Increase both `versionName` and `versionCode`. Follow the
+[Android release guide](./docs/mobile/15-offline-beta-preview.md#build-and-sign-the-release-apk)
+to build and sign the APK. Repeat the [notice checks](./docs/mobile/15-offline-beta-preview.md#review-dependency-notices)
+on the signed file before attaching it to the GitHub release tagged `android-v<versionName>`.
 
-The tag starts `.github/workflows/release.yml`, which checks that the tag is on
-`main` and matches the version files, drafts a GitHub release with generated
-notes, builds the macOS (universal `.dmg`) and Windows (`.msi`) installers,
-attaches them and publishes the release. The same tag publishes the matching
-Docker image.
+发布喵值安卓版时，维护者需要在 [`mobile/version.json`](./mobile/version.json) 中同时调高
+`versionName` 和 `versionCode`，再按[安卓发布指南](./docs/mobile/15-offline-beta-preview.md#build-and-sign-the-release-apk)
+构建 APK 并签名。用签名后的 APK 再做一次[许可声明检查](./docs/mobile/15-offline-beta-preview.md#review-dependency-notices)，
+确认无误后，将它上传到 GitHub 上标签为 `android-v<versionName>` 的发布页。
 
-标签会触发 `.github/workflows/release.yml`：确认标签位于 `main` 且与版本号一致，
-生成带更新说明的 GitHub Release 草稿，构建 macOS（通用 `.dmg`）与 Windows（`.msi`）
-安装包并上传，然后正式发布。同一标签也会发布对应版本的 Docker 镜像。
+### Upstream desktop and Docker releases 上游桌面版与 Docker 镜像
 
-macOS only opens apps without a warning when they are signed with an Apple
-Developer ID and notarized. Add these repository secrets and releases are
-signed and notarized automatically: `APPLE_CERTIFICATE` (base64 of the
-Developer ID Application `.p12`), `APPLE_CERTIFICATE_PASSWORD`,
-`APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific
-password) and `APPLE_TEAM_ID`. Without them the app is ad-hoc signed, and the
-release notes tell users how to allow it once.
+The [desktop release workflow](./.github/workflows/release.yml) and
+[Docker push workflow](./.github/workflows/docker-publish.yml) come from the web project.
+Pushing a `vX.Y.Z` tag here does not publish desktop installers, Docker images or an Android APK.
 
-macOS 只会直接打开使用 Apple Developer ID 签名并经过公证的应用。添加上述仓库
-Secrets 后，发布版本会自动签名并公证；未添加时应用仅做临时（ad-hoc）签名，
-发布说明中会附上首次打开的方法。
-
-Android releases are versioned separately in `mobile/version.json`. Maintainers
-build, sign, and attach the APK to a GitHub release; the steps are in
-[docs/mobile/15-offline-beta-preview.md](./docs/mobile/15-offline-beta-preview.md).
-
-安卓版本在 `mobile/version.json` 中单独维护。正式版 APK 由维护者构建、签名并附加到
-GitHub 发布页，步骤见
-[docs/mobile/15-offline-beta-preview.md](./docs/mobile/15-offline-beta-preview.md)。
+[桌面版发布流程](./.github/workflows/release.yml)和 [Docker 镜像推送流程](./.github/workflows/docker-publish.yml)
+沿用自上游网页项目。在本仓库推送 `vX.Y.Z` 标签不会自动发布桌面安装包、Docker 镜像或安卓 APK。
 
 ---
 
