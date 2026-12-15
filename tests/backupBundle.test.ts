@@ -488,7 +488,7 @@ describe('complete backup bundle data layer', () => {
         const merge = (preview: typeof confirmed) =>
             controller.dispatch(current => {
                 assertReview(current, binding);
-                return planCompleteBackup(current, incoming, 'merge', NOW, preview);
+                return planCompleteBackup(current, incoming, 'merge', NOW, { preview, at: NOW });
             });
         await expect(merge(confirmed)).rejects.toBeInstanceOf(CompleteBackupReviewChanged);
         expect(target.snapshot()).toBe(before);
@@ -510,10 +510,39 @@ describe('complete backup bundle data layer', () => {
         const incoming = { ...build(seed()), weightUpdatedAt: NOW + ALLOWED_CLOCK_SKEW_MS };
         const preview = previewCompleteBackup(reviewed, incoming, NOW);
         expect(preview.issues).toEqual([]);
-        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW - 1, preview)).toThrow(
+        const confirmation = { preview, at: NOW };
+        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW - 1, confirmation)).toThrow(
             CompleteBackupReviewChanged,
         );
-        expect(planCompleteBackup(reviewed, incoming, 'replace', NOW + 1, preview).result.applied.weight).toBe(70);
+        expect(planCompleteBackup(reviewed, incoming, 'replace', NOW + 1, confirmation).result.applied.weight).toBe(70);
+    });
+
+    it('never backdates a restore or stamps it beyond the current clock tolerance', async () => {
+        const reviewed = await planningContext(new WebRecordStore(new MemoryStorage(), 'offline'));
+        const incoming = build(seed());
+        const confirmation = { preview: previewCompleteBackup(reviewed, incoming, NOW), at: NOW };
+        const replace = (now: number) => planCompleteBackup(reviewed, incoming, 'replace', now, confirmation);
+        const boundary = NOW - ALLOWED_CLOCK_SKEW_MS;
+        expect(replace(boundary).changes[0].puts['hrt-weight-at']).toBe(String(NOW));
+        expect(() => replace(boundary - 1)).toThrow(CompleteBackupReviewChanged);
+    });
+
+    it('can still merge unchanged preferences after a rollback beyond the clock tolerance', async () => {
+        const reviewed = await planningContext(new WebRecordStore(new MemoryStorage(), 'offline'));
+        const incoming = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: COMPLETE_BACKUP_FORMAT_VERSION,
+            createdAt: CREATED_AT,
+            mode: 'transfem',
+            modes: { transfem: {}, transmasc: {} },
+            preferences: { 'app-theme': 'dark' },
+        };
+        const preview = previewCompleteBackup(reviewed, incoming, NOW);
+        const plan = planCompleteBackup(reviewed, incoming, 'merge', NOW - ALLOWED_CLOCK_SKEW_MS - 1, {
+            preview,
+            at: NOW,
+        });
+        expect(plan.result.applied.preferences).toEqual({ 'app-theme': 'dark' });
     });
 
     it('binds changes in the age fields and their precedence to the preview fingerprint', () => {

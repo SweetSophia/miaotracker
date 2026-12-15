@@ -543,14 +543,12 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         return { binding: reviewBinding(context), preview: previewCompleteBackup(context, raw, Date.now()) };
     };
     const completeBackup = async (raw: unknown, strategy: 'merge' | 'replace', review: CompleteBackupReview) => {
-        // Use the time of the final confirmation for both eligibility and edit
-        // stamps. Waiting in the queue must not backdate a replacement.
-        const confirmedAt = Date.now();
+        const confirmation = { preview: review.preview, at: Date.now() };
         const input = structuredClone(raw);
         try {
             const receipt = await dispatch(context => {
                 if (reviewBinding(context) !== review.binding) throw new CompleteBackupReviewChanged();
-                return planCompleteBackup(context, input, strategy, confirmedAt, review.preview);
+                return planCompleteBackup(context, input, strategy, Date.now(), confirmation);
             });
             return receipt.active ? receipt.result.applied : null;
         } catch (error) {

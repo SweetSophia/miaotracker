@@ -134,14 +134,14 @@ const openLabs = async (page: Page) => {
     await expect(page.getByRole('heading', { name: 'Lab results', exact: true })).toBeVisible();
 };
 
-const queueReplacement = async (page: Page, weight = '72') => {
+const queueReplacement = async (page: Page, weight = '72', weightUpdatedAt = Date.now() - 60_000) => {
     await gotoApp(page);
     await openWeight(page);
     const release = await holdRecordLock(page);
     await page.getByRole('spinbutton').fill(weight);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await openLabs(page);
-    await pasteAndReplace(page, JSON.stringify(makeBundle({ weight: 61, weightUpdatedAt: Date.now() - 60_000 })));
+    await pasteAndReplace(page, JSON.stringify(makeBundle({ weight: 61, weightUpdatedAt })));
     return release;
 };
 
@@ -191,6 +191,20 @@ test('a queued replacement keeps its confirmation time if the clock rolls back',
     await expect(page.locator('[data-prompt="alert"]')).toContainText('Complete backup restored.');
     expect(await readStorage(page, 'hrt-weight')).toBe(61);
     expect(await readStorage(page, 'hrt-weight-at')).toBe(now + 100);
+});
+
+test('a queued replacement stops if a one-millisecond rollback invalidates the backup', async ({ page, context }) => {
+    const now = Date.now();
+    await page.clock.setFixedTime(now);
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
+    const release = await queueReplacement(page, '70', now + 5 * 60_000);
+    await confirmDialog(page, 'Replace everything');
+    await page.clock.setFixedTime(now - 1);
+    await release();
+    await expect(page.locator('[data-prompt="alert"]')).toContainText('not a complete backup');
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
+    expect(await readStorage(page, 'hrt-cal-method')).toBe('ekf');
 });
 
 test('sync uploads the merged panel and unitless legacy E2 reading in their correct arrays', async ({

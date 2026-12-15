@@ -13,6 +13,7 @@ import {
     type StorageLike,
 } from '../utils/backupState';
 import {
+    ALLOWED_CLOCK_SKEW_MS,
     completeBackupPreviewFingerprint,
     inspectCompleteBackupBundle,
     mergeCompleteBackupBundleToStorage,
@@ -92,17 +93,32 @@ export function planCompleteBackup(
     raw: unknown,
     strategy: 'merge' | 'replace',
     now: number,
-    confirmed?: CompleteBackupPreview,
+    confirmation?: { preview: CompleteBackupPreview; at: number },
 ) {
     checkClock(now);
+    if (confirmation) checkClock(confirmation.at);
     if (strategy !== 'merge' && strategy !== 'replace') throw new Error('Invalid restore strategy');
     return planRecordOperation(context, storage => {
         const target = backupTarget(context, storage, now);
         const preview = inspectCompleteBackupBundle(raw, target);
-        // A timestamp can enter the allowed window even when every record revision
-        // still matches. Check the same snapshot and clock used for the writes.
-        if (confirmed && completeBackupPreviewFingerprint(preview) !== completeBackupPreviewFingerprint(confirmed)) {
-            throw new CompleteBackupReviewChanged();
+        if (confirmation) {
+            // Timestamps can cross the eligibility boundary in the queue
+            // without any record revision changing.
+            const expected = completeBackupPreviewFingerprint(confirmation.preview);
+            if (completeBackupPreviewFingerprint(preview) !== expected) throw new CompleteBackupReviewChanged();
+            // Replace and legacy calibration can create local edit stamps.
+            // On rollback, keep the confirmation time only if it's still valid
+            // and produces exactly the same plan as the current clock.
+            const stampsEdit =
+                strategy === 'replace' ||
+                (!preview.modelSettings && preview.scalars.calibration?.action === 'overwrite');
+            if (stampsEdit && confirmation.at > now) {
+                if (confirmation.at > now + ALLOWED_CLOCK_SKEW_MS) throw new CompleteBackupReviewChanged();
+                target.now = confirmation.at;
+                const atConfirmation = inspectCompleteBackupBundle(raw, target);
+                if (completeBackupPreviewFingerprint(atConfirmation) !== expected)
+                    throw new CompleteBackupReviewChanged();
+            }
         }
         const applied =
             strategy === 'replace'
