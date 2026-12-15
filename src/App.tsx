@@ -665,7 +665,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         const declined = (reason: 'changed' | 'clock', refresh: () => void) =>
             onThisVisit(() => {
                 if (reason === 'changed') return refresh();
-                showDialog('alert', t('import.bundle_clock_changed'));
+                visit.dismiss = showDialog('alert', t('import.bundle_clock_changed'));
                 cancel();
             });
         return { ask, declined };

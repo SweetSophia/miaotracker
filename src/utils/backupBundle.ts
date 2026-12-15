@@ -170,7 +170,7 @@ export interface CompleteBackupContext {
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
     /** A confirmed import can reserve a new timestamp for a local edit or deletion. */
-    localEditStamp?: (previous: number | undefined) => number;
+    localEditStamp?: (kind: 'scalar' | 'deletion', previous?: number) => number;
 }
 
 export interface BundleCounts {
@@ -2271,7 +2271,7 @@ const modelSettingsWrites = (owner: string, settings: ModelSettings, stamp: numb
 ];
 
 const localEditStamp = (context: CompleteBackupContext, key: string, now: number): number =>
-    context.localEditStamp?.(readStampString(context.storage.getItem(nsFor(context.owner, key)))) ?? now;
+    context.localEditStamp?.('scalar', readStampString(context.storage.getItem(nsFor(context.owner, key)))) ?? now;
 
 const legacyCalibrationWrites = (
     context: CompleteBackupContext,
@@ -2470,7 +2470,10 @@ const replacementTombstones = (
         }
         // A newly authored deletion must not be backdated behind older
         // markers at the cap. Expire existing markers at the current clock.
-        for (const id of removed) map[id] = context.localEditStamp?.(map[id]) ?? now;
+        for (const id of removed) {
+            if (map[id] >= now) continue;
+            map[id] = context.localEditStamp?.('deletion') ?? now;
+        }
         out[kind] = pruneTombstoneMap(map, now);
     }
     return out;

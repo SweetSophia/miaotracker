@@ -3,6 +3,7 @@ import { decryptCloudPayload, encryptCloudPayload } from '../src/domain/crypto';
 import {
     baseStorage,
     confirmDialog,
+    dismissAlert,
     gotoApp,
     makeBundle,
     pasteAndImport,
@@ -178,7 +179,7 @@ test('a renewed replacement prompt closes when switching from Import to Export',
     expect(await readStorage(page, 'hrt-weight')).toBe(72);
 });
 
-test('a queued replacement keeps its confirmation time if the clock rolls back', async ({ page, context }) => {
+test('a queued replacement waits for the clock to pass the reviewed edit before a retry', async ({ page, context }) => {
     const now = Date.now();
     await page.clock.setFixedTime(now);
     await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
@@ -188,6 +189,12 @@ test('a queued replacement keeps its confirmation time if the clock rolls back',
     await confirmDialog(page, 'Replace everything');
     await page.clock.setFixedTime(now - 100);
     await release();
+    await expect(page.locator('[data-prompt="alert"]')).toContainText('Check the date and time');
+    await dismissAlert(page);
+    expect(await readStorage(page, 'hrt-weight')).toBe(70);
+    await page.clock.setFixedTime(now + 100);
+    await page.getByRole('button', { name: 'Replace device', exact: true }).click();
+    await confirmDialog(page, 'Replace everything');
     await expect(page.locator('[data-prompt="alert"]')).toContainText('Complete backup restored.');
     expect(await readStorage(page, 'hrt-weight')).toBe(61);
     expect(await readStorage(page, 'hrt-weight-at')).toBe(now + 100);
@@ -212,11 +219,24 @@ test('a clock rollback beyond tolerance stops Replace without inviting an unsafe
     await page.clock.setFixedTime(now);
     await seedStorage(context, baseStorage({ 'hrt-weight': '70', 'hrt-weight-at': String(now) }));
     const release = await queueReplacement(page, '70', now - 3_600_000);
+    const paste = page.getByPlaceholder('Paste JSON content here...');
+    const backup = await paste.inputValue();
     await confirmDialog(page, 'Replace everything');
     await page.clock.setFixedTime(now - 6 * 60_000);
     await release();
-    await expect(page.locator('[data-prompt="alert"]')).toContainText('Check the date and time');
+    const alert = page.locator('[data-prompt="alert"]');
+    await expect(alert).toContainText('Check the date and time');
+    await dismissAlert(page);
     await expect(page.locator('[data-prompt="confirm"]')).toBeHidden();
+    const replace = page.getByRole('button', { name: 'Replace device', exact: true });
+    await expect(replace).toBeEnabled();
+    await expect(paste).toHaveValue(backup);
+    await replace.click();
+    await confirmDialog(page, 'Replace everything');
+    await expect(alert).toContainText('Check the date and time');
+    await page.getByRole('button', { name: 'Export a copy first' }).click();
+    await expect(page.getByRole('button', { name: /Complete backup/ })).toBeVisible();
+    await expect(alert).toBeHidden();
     expect(await readStorage(page, 'hrt-weight')).toBe(70);
     expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
 });

@@ -110,11 +110,13 @@ export function planCompleteBackup(
             if (completeBackupPreviewFingerprint(preview) !== expected) throw new CompleteBackupReviewChanged();
             // Only locally authored edits get a new stamp. Validation, expiry
             // and incoming merge stamps stay on the ordinary backup path.
-            target.localEditStamp = previous => {
-                const stamp = Math.max(now, confirmation.at, Math.floor(previous ?? 0) + 1);
-                if (!Number.isSafeInteger(stamp) || stamp > now + ALLOWED_CLOCK_SKEW_MS)
-                    throw new CompleteBackupClockChanged();
-                return stamp;
+            target.localEditStamp = (kind, previous) => {
+                if (confirmation.at > now + ALLOWED_CLOCK_SKEW_MS) throw new CompleteBackupClockChanged();
+                if (kind === 'deletion') return Math.max(now, confirmation.at);
+                // Manual edits use the device clock. A future-dated restore
+                // could win over the user's next edit during cloud sync.
+                if (previous !== undefined && previous >= now) throw new CompleteBackupClockChanged();
+                return now;
             };
         }
         const applied =
