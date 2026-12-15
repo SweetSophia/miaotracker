@@ -15,6 +15,7 @@ export function sourceLabel(file: string) {
 }
 
 const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/';
+const documentSourceRoot = `${nativeRoot}files/`;
 const reminderSourceRoot = `${nativeRoot}reminders/`;
 const storageBridgeRoot = `${nativeRoot}storage/`;
 const storageLibraryRoot = 'android/native-storage/src/main/java/org/askarys/hrttracker/storage/';
@@ -30,9 +31,12 @@ export const coveredFiles = [
     'src/platform/capacitor/bridge.ts',
     'src/platform/capacitor/doseReminders.ts',
     'src/platform/capacitor/doseWidgets.ts',
+    'src/platform/capacitor/files.ts',
     'src/platform/capacitor/index.ts',
     'src/platform/capacitor/recordStore.ts',
     'src/platform/capacitor/secretStore.ts',
+    `${documentSourceRoot}DocumentIo.java`,
+    `${documentSourceRoot}HrtNativeDocumentsPlugin.java`,
     `${reminderSourceRoot}DoseReminderReceiver.java`,
     `${reminderSourceRoot}DoseReminders.java`,
     `${reminderSourceRoot}HrtDoseRemindersPlugin.java`,
