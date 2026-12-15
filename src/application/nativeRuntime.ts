@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { createAndroidUpdates } from '../platform/capacitor/androidUpdates';
 import { createNativeFiles } from '../platform/capacitor/files';
 import type { FilePickPort, FileSavePort } from '../platform/contracts/files';

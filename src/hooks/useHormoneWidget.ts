@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor } from '@capacitor/core';
 import { useEffect } from 'react';
 import { useRecordController } from '../contexts/RecordsContext';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import type { DoseWidgetAction, WidgetMutation, WidgetResult } from '../utils/doseWidgets';
 import { DoseWidgetAcknowledgementError } from './doseWidgetPublisher';
 import { widgetTakenAt } from './doseWidgetTime';

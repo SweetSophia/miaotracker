@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { App } from '@capacitor/app';
 import type { BackPort } from '../contracts/lifecycle';
 

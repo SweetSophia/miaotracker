@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor } from '@capacitor/core';
 import { androidLauncherShortcutPort, LAUNCHER_SHORTCUT_PLUGIN } from './capacitor/launcherShortcuts';
 import type { LaunchAction, LauncherShortcutPort } from './contracts/launchActions';

@@ -25,6 +25,21 @@ test('startup does not write default record arrays or model settings', async ({ 
     expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem('hrt-plan'))).toBeNull();
 });
+test('Quick Log keeps a weight draft open on web without native dialogs', async ({ page, context }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { value: undefined });
+    });
+    await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
+    await gotoApp(page);
+    await openWeight(page);
+    const field = page.getByRole('spinbutton', { name: 'Weight', exact: true });
+    await field.fill('72');
+    await page.getByRole('button', { name: 'Quick log dose', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Finish the current step' })).toBeVisible();
+    await expect(field).toHaveValue('72');
+    expect(await page.evaluate(() => localStorage.getItem('hrt-weight'))).toBe('70');
+});
+
 test('failed save keeps the confirmed value and the open edit form', async ({ page, context }, testInfo) => {
     await seedStorage(context, baseStorage({ 'hrt-weight': '70' }));
     await gotoApp(page);

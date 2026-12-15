@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import type { AndroidLanguagePort } from '../contracts/androidLanguage';
 

@@ -3,7 +3,7 @@ export function getAndroidDoseReminders() {
     return null;
 }
 
-// These Android hooks import the native storage bridge even before checking capabilities.
+// Match each Android hook’s return value when its feature is unavailable.
 export function useAndroidDoseReminders() {
     return null;
 }
@@ -12,8 +12,33 @@ export function useHormoneWidget() {
     return undefined;
 }
 
-export function getDoseWidgetPort() {
+export function useAndroidUpdates() {
+    return undefined;
+}
+
+export function useDoseWidgets() {
     return null;
+}
+
+export function getBackPort() {
+    return null;
+}
+
+// Keep useLauncherShortcut's active-editor guard in the web Quick Log fallback.
+export function getLauncherShortcutPort() {
+    return null;
+}
+
+export function connectLaunchActions() {
+    return () => undefined;
+}
+
+export function createAndroidLanguage() {
+    return undefined;
+}
+
+export async function connectAndroidLanguage() {
+    return undefined;
 }
 
 export default function MobileLicenses() {

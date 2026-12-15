@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 import { Capacitor } from '@capacitor/core';
 import { androidDoseWidgetPort } from './capacitor/doseWidgets';
 import { DOSE_WIDGET_PLUGIN, type DoseWidgetPort } from './contracts/doseWidgets';

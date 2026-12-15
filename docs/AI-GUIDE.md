@@ -424,11 +424,14 @@ Treat these as hard constraints, not suggestions:
 ### Web and Android source boundaries
 
 Only the Android build packages the sources listed in `src/data/coveredFiles.ts`.
-Web builds use Vite aliases for Android reminder and hormone widget hooks,
-reminder and widget ports, and the Android license viewer. A runtime platform
-check alone can leave those modules in web output. Keep the web substitutions
-in `src/platform/web/androidFeatures.ts`
-aligned with their callers. Run `npm run build` to check the web chunks and
+Web builds use Vite aliases for the Android language, Back, launcher,
+reminder, update and widget integrations and the Android license viewer.
+Keep `useLauncherShortcut` shared. Its editor guard protects drafts when
+Quick Log falls back to inline entry on browsers without native dialogs.
+Substitute the launcher port instead. A runtime platform check alone can
+leave Android modules in web output. Keep the web substitutions in
+`src/platform/web/androidFeatures.ts` aligned with their callers.
+Run `npm run build` to check the web chunks and
 workers, then test the mobile build separately.
 
 ### Local commands
