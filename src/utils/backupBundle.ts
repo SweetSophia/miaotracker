@@ -2487,13 +2487,13 @@ const replacementTombstones = (
             removed.delete(record.id);
             delete map[record.id];
         }
-        // A newly authored deletion must not be backdated behind older
-        // markers at the cap. Expire existing markers at the current clock.
+        // Keep these IDs at the cap even if the clock rolled back. Giving
+        // them a future timestamp instead could erase a later edit on merge.
         for (const id of removed) {
             if (map[id] >= now) continue;
             map[id] = context.localEditStamp?.('deletion') ?? now;
         }
-        out[kind] = pruneTombstoneMap(map, now);
+        out[kind] = pruneTombstoneMap(map, now, removed);
     }
     return out;
 };

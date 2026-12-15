@@ -113,15 +113,19 @@ export function planCompleteBackup(
             // and incoming merge stamps stay on the ordinary backup path.
             target.localEditStamp = (kind, previous) => {
                 if (confirmation.at > now + ALLOWED_CLOCK_SKEW_MS) throw new CompleteBackupClockChanged();
-                if (kind === 'deletion') return Math.max(now, confirmation.at);
+                if (kind === 'deletion') return now;
                 // Manual edits use the device clock. A future-dated restore
                 // could win over the user's next edit during cloud sync.
                 if (previous === undefined || previous < now) return now;
                 // Keeping an explicitly stored value (including a clear) does
                 // not require a new timestamp to win a sync conflict.
                 const field = preview.scalars[kind];
-                if (field?.current !== undefined && canonical(field.current) === canonical(field.incoming))
-                    return previous;
+                if (field?.current !== undefined) {
+                    // The loader and exporter migrate former PK defaults. Compare
+                    // that same value while keeping absent fields distinct from clears.
+                    const current = kind === 'pkParams' ? (target.active.pkParams ?? field.current) : field.current;
+                    if (canonical(current) === canonical(field.incoming)) return previous;
+                }
                 throw new CompleteBackupClockChanged();
             };
         }

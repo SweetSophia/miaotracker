@@ -208,7 +208,11 @@ test('a queued replacement stops if a one-millisecond rollback invalidates the b
     await confirmDialog(page, 'Replace everything');
     await page.clock.setFixedTime(now - 1);
     await release();
-    await expect(page.locator('[data-prompt="alert"]')).toContainText('not a complete backup');
+    const alert = page.locator('[data-prompt="alert"]');
+    await expect(alert).toContainText('not a complete backup');
+    await page.getByRole('button', { name: 'Export a copy first' }).click();
+    await expect(page.getByRole('button', { name: /Complete backup/ })).toBeVisible();
+    await expect(alert).toBeHidden();
     expect(await readStorage(page, 'hrt-weight')).toBe(70);
     expect(await readStorage(page, 'hrt-weight-at')).toBe(now);
     expect(await readStorage(page, 'hrt-cal-method')).toBe('ekf');

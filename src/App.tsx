@@ -662,24 +662,26 @@ const AppContent = ({ session }: { session: UiSession }) => {
         const ask = (message: string, action: () => void, options: Parameters<typeof showDialog>[3]) => {
             visit.dismiss = showDialog('confirm', message, () => onThisVisit(action), { ...options, onCancel: cancel });
         };
+        const warn = (message: string) => {
+            visit.dismiss = showDialog('alert', message);
+            cancel();
+        };
         const declined = (reason: 'changed' | 'clock', refresh: () => void) =>
             onThisVisit(() => {
                 if (reason === 'changed') return refresh();
-                visit.dismiss = showDialog('alert', t('import.bundle_clock_changed'));
-                cancel();
+                warn(t('import.bundle_clock_changed'));
             });
-        return { ask, declined };
+        return { ask, warn, declined };
     };
 
     // General import merges complete bundles. The dedicated Replace action has
     // its own validation, preview and confirmation below.
     const confirmCompleteBackupImport = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const { ask, declined } = startBackupReview(resolve);
+            const { ask, warn, declined } = startBackupReview(resolve);
             const rejectUnreadable = (unreadable: CompleteBackupPreview) => {
                 console.warn('Complete backup not imported:', unreadable.errors.join(' / '));
-                showDialog('alert', describeUnreadableCompleteBackup(unreadable, t));
-                resolve(false);
+                warn(describeUnreadableCompleteBackup(unreadable, t));
             };
 
             const run = async (review: CompleteBackupReview) => {
@@ -759,7 +761,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
      */
     const confirmCompleteBackupReplace = (parsed: unknown): Promise<boolean> =>
         new Promise(resolve => {
-            const { ask, declined } = startBackupReview(resolve);
+            const { ask, warn, declined } = startBackupReview(resolve);
             const optionalMissing = new Set(['weight', 'pkParams', 'preferences']);
             const requiredMissing = (preview: CompleteBackupPreview) =>
                 preview.missing.filter(path => !optionalMissing.has(path));
@@ -769,8 +771,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                     issues: preview.issues.length,
                     missing: requiredMissing(preview).length,
                 });
-                showDialog('alert', t('import.bundle_invalid'));
-                resolve(false);
+                warn(t('import.bundle_invalid'));
             };
 
             const run = async (review: CompleteBackupReview) => {

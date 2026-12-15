@@ -611,6 +611,28 @@ describe('complete backup bundle data layer', () => {
         expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('restored');
     });
 
+    it('recognises a legacy default as unchanged without accepting a new value at the same stamp', async () => {
+        const storage = new MemoryStorage();
+        const stamp = String(NOW + 86_400_000);
+        storage.setItem('hrt-pk-params', JSON.stringify({ ...DEFAULT_PK_PARAMS, t_ff_TC: 0.025 }));
+        storage.setItem('hrt-pk-params-at', stamp);
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = { ...build(new MemoryStorage()), pkParams: { ...DEFAULT_PK_PARAMS } };
+        incoming.modes.transfem.events = [event('restored')];
+        const replace = () => {
+            const preview = previewCompleteBackup(reviewed, incoming, NOW);
+            return planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at: NOW });
+        };
+        incoming.pkParams.e2_kClear = 0.42;
+        expect(replace).toThrow(CompleteBackupClockChanged);
+        incoming.pkParams.e2_kClear = DEFAULT_PK_PARAMS.e2_kClear;
+        await store.commit(replace().changes);
+        expect(storage.getItem('hrt-pk-params-at')).toBe(stamp);
+        expect(JSON.parse(storage.getItem('hrt-pk-params')!)).toEqual(DEFAULT_PK_PARAMS);
+        expect(JSON.parse(storage.getItem(key('transfem', 'events'))!)[0].id).toBe('restored');
+    });
+
     it('uses the queue clock for deletion expiry and legacy calibration after rollback', async () => {
         const storage = new MemoryStorage();
         storage.setItem('hrt-cal-method', 'ekf');
@@ -651,21 +673,40 @@ describe('complete backup bundle data layer', () => {
         expect(saved.events.removed).toBe(stamp);
     });
 
-    it('keeps a new replacement deletion at the map limit when the clock rolls back', async () => {
+    it('a later edit survives merging a replacement made after a clock rollback', async () => {
+        const storage = new MemoryStorage();
+        const records = key('transfem', 'events');
+        storage.setItem(records, JSON.stringify([event('removed')]));
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const at = NOW + 4 * 60_000;
+        const preview = previewCompleteBackup(reviewed, incoming, at);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at }).changes);
+        const other = new MemoryStorage();
+        const edited = event('removed', { updatedAt: NOW + 60_000 });
+        other.setItem(records, JSON.stringify([edited]));
+        mergeCompleteBackupBundleToStorage(build(storage), { ...context(other), now: edited.updatedAt });
+        expect(JSON.parse(other.getItem(records)!)).toMatchObject([edited]);
+    });
+
+    it('keeps new and reused replacement deletions at the map limit when the clock rolls back', async () => {
         const storage = new MemoryStorage();
         const events = Object.fromEntries(
             Array.from({ length: TOMBSTONE_MAX_PER_KIND }, (_, i) => [`prior-${i}`, NOW - 1]),
         );
-        storage.setItem(key('transfem', 'events'), JSON.stringify([event('removed')]));
+        storage.setItem(key('transfem', 'events'), JSON.stringify([event('removed'), event('reused')]));
         storage.setItem(key('transfem', 'deletions'), JSON.stringify({ events, labResults: {}, doseTemplates: {} }));
         const store = new WebRecordStore(storage, 'offline');
         const reviewed = await planningContext(store);
         const incoming = build(new MemoryStorage());
+        incoming.modes.transfem.deletions = { events: { reused: NOW - 1 }, labResults: {}, doseTemplates: {} };
         const preview = previewCompleteBackup(reviewed, incoming, NOW);
         const plan = planCompleteBackup(reviewed, incoming, 'replace', NOW - 2, { preview, at: NOW });
         await store.commit(plan.changes);
         const saved = JSON.parse(storage.getItem(key('transfem', 'deletions'))!) as Tombstones;
-        expect(saved.events.removed).toBe(NOW);
+        expect(saved.events.reused).toBe(NOW - 1);
+        expect(saved.events.removed).toBe(NOW - 2);
         expect(Object.keys(saved.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
     });
 
