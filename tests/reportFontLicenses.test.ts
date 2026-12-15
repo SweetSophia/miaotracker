@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import manifest from '../src/reports/fonts/manifest.json';
 
@@ -20,5 +20,17 @@ describe('distributed PDF font licences', () => {
         expect(notice).toBe(template.replace('{{COMMIT}}', manifest.upstream.commit));
         expect(notice).not.toContain('{{COMMIT}}');
         expect(notice).toContain('noto-sans-cjk-OFL-1.1.txt');
+    });
+
+    it('credits the unmodified KaTeX font families separately from the Noto subsets', () => {
+        const notice = read('../public/licenses/THIRD-PARTY-NOTICES.txt').split('KaTeX fonts')[1];
+        expect(notice).toContain('2009-2010, Design Science, Inc.');
+        expect(notice).toContain('2014-2018 Khan Academy');
+        expect(notice).toContain('SIL Open Font License, Version 1.1');
+        expect(notice).toContain('noto-sans-OFL-1.1.txt');
+        const files = readdirSync('node_modules/katex/dist/fonts').filter(file => file.endsWith('.ttf'));
+        const families = new Set(files.map(file => file.split('-')[0]));
+        expect(families.size).toBeGreaterThan(0);
+        for (const family of families) expect(notice).toContain(family);
     });
 });

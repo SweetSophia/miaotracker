@@ -12,8 +12,71 @@ interface Entry {
 
 const read = (file: string) => readFileSync('node_modules/' + file, 'utf8').trim();
 
+// These packages embed other projects outside their root license. A version
+// change needs a separate review even after updating reviewed-packages.txt.
+function reviewedNotice(entry: Entry, version: string, text: string, credits: string[]): string {
+    if (entry.version !== version || !credits.every(credit => text.includes(credit)))
+        throw new Error('Review embedded notices for ' + entry.name + '@' + entry.version);
+    return text;
+}
+
 function supplement(entry: Entry): string {
     switch (entry.name) {
+        case 'mermaid':
+            return reviewedNotice(entry, '12.4.1', read('mermaid/THIRD_PARTY_NOTICES'), ['Pele', 'kepano']);
+        case 'qrcode.react':
+            // npm omits src/third-party/qrcodegen/LICENSE from the v4.2.0 tag.
+            return reviewedNotice(entry, '4.2.0', readFileSync('mobile/notices/qrcodegen-LICENSE.txt', 'utf8').trim(), [
+                'Project Nayuki',
+                'Permission is hereby granted',
+            ]);
+        case 'jspdf': {
+            const blocks = read('jspdf/dist/jspdf.es.min.js')
+                .match(/\/\*\*[^]*?\*\//g)
+                ?.filter(block => block.includes('@license'));
+            if (blocks?.length !== 22) throw new Error('Review embedded jspdf license blocks');
+            return reviewedNotice(entry, '4.2.1', [...new Set(blocks)].join('\n\n'), [
+                'Dean McNamee',
+                'Adobe Systems Incorporated',
+            ]);
+        }
+        case 'cytoscape': {
+            const blocks = read('cytoscape/dist/cytoscape.esm.mjs').match(/\/\*![^]*?\*\//g);
+            return reviewedNotice(entry, '3.34.4', blocks?.join('\n\n') ?? '', [
+                'Ralf S. Engelschall',
+                'jQuery events',
+                'Gaetan Renaudeau',
+                'Koen Bok',
+            ]);
+        }
+        case 'normalize-wheel': {
+            const event = read('normalize-wheel/src/isEventSupported.js');
+            const agent = read('normalize-wheel/src/UserAgent_DEPRECATED.js');
+            const notices = [
+                'Additional normalize-wheel credits (BSD-3-Clause)',
+                agent.match(/Copyright [^\r\n]+/)?.[0],
+                event.match(/Copyright [^\r\n]+/)?.[0],
+                event.match(/Modernizr [^\r\n]+/)?.[0],
+                // The Modernizr header names MIT. Supply the complete grant
+                // without attributing this code to MiaoTracker or Oyama.
+                read('@babel/runtime/LICENSE').match(/Permission is hereby granted[^]*/)?.[0],
+            ];
+            return reviewedNotice(entry, '1.0.1', notices.join('\n\n'), [
+                '2004-present Facebook',
+                '2013-2015, Facebook',
+                'Modernizr 3.0.0pre (Custom Build) | MIT',
+                'Permission is hereby granted',
+            ]);
+        }
+        case 'dompurify': {
+            const credit = read('dompurify/dist/purify.es.mjs').match(/\/\*! regenerator-runtime[^]*?\*\//)?.[0];
+            const helpers = read('@babel/helpers/LICENSE');
+            return reviewedNotice(entry, '3.5.1', [credit, helpers].join('\n\n'), [
+                'regenerator-runtime -- Copyright',
+                'Facebook, Inc.',
+                'Permission is hereby granted',
+            ]);
+        }
         case 'es-toolkit': {
             const notice = read('es-toolkit/NOTICE');
             if (!notice.includes('OpenJS Foundation')) throw new Error('Missing es-toolkit attribution');
@@ -58,13 +121,49 @@ export function renderNotices(entries: Entry[], reviewed: ReadonlySet<string>): 
     return blocks.join('\n\n') + '\n';
 }
 
+// Vite's license manifest skips virtual modules. Check the actual emitted
+// helpers so a new runtime or helper prompts review instead of disappearing.
+export function runtimeNotices(moduleIds: string[]): Entry[] {
+    const pending = new Set(moduleIds.filter(id => id.startsWith('\0')).map(id => id.slice(1)));
+    const entries: Entry[] = [];
+    const take = (ids: string[]) => {
+        const before = pending.size;
+        for (const id of ids) pending.delete(id);
+        return pending.size < before;
+    };
+    if (take(['vite/modulepreload-polyfill.js', 'vite/preload-helper.js'])) {
+        const [core, bundled] = read('vite/LICENSE.md').split('# Licenses of bundled dependencies');
+        if (!bundled || !core.includes('VoidZero Inc.')) throw new Error('Review Vite runtime license');
+        entries.push({ name: 'vite', version: JSON.parse(read('vite/package.json')).version, text: core.trim() });
+    }
+    if (take(['rolldown/runtime.js'])) {
+        const [rollup, esbuild] = read('rolldown/THIRD-PARTY-LICENSE').split(/\r?\n---\r?\n/);
+        if (!rollup.includes('rollup/rollup') || !esbuild?.includes('Evan Wallace'))
+            throw new Error('Review Rolldown runtime licenses');
+        entries.push({
+            name: 'rolldown',
+            version: JSON.parse(read('rolldown/package.json')).version,
+            text: [read('rolldown/LICENSE'), rollup.trim(), esbuild.trim()].join('\n\n'),
+        });
+    }
+    const oxc = '0.160.0';
+    const helpers = ['typeof', 'toPrimitive', 'toPropertyKey', 'defineProperty'];
+    if (take(helpers.map(helper => `@oxc-project+runtime@${oxc}/helpers/esm/${helper}.js`))) {
+        // These four Oxc helpers come from Babel. The installed license is
+        // byte-identical to the LICENSE in @oxc-project/runtime@0.160.0.
+        entries.push({ name: '@oxc-project/runtime', version: oxc, text: read('@babel/runtime/LICENSE') });
+    }
+    if (pending.size) throw new Error('Review mobile runtime notices for ' + [...pending].join(', '));
+    return entries;
+}
+
 // Vite collects the main bundle only. Revisit collection if a worker starts importing dependencies.
 export const checkWorkerNotices = (): Plugin => ({
     name: 'hrt:worker-notices',
     generateBundle(_, bundle) {
         for (const chunk of Object.values(bundle)) {
             if (chunk.type !== 'chunk') continue;
-            const dependency = chunk.moduleIds.find(id => /[/\\]node_modules[/\\]/.test(id));
+            const dependency = chunk.moduleIds.find(id => id.startsWith('\0') || /[/\\]node_modules[/\\]/.test(id));
             if (dependency) throw new Error('Review mobile worker dependency notices for ' + dependency);
         }
     },
@@ -80,6 +179,8 @@ export const mobileNotices = (probe: boolean): Plugin => ({
             if (asset?.type !== 'asset' || typeof asset.source !== 'string')
                 throw new Error('Missing Vite mobile license manifest');
             const entries: Entry[] = JSON.parse(asset.source);
+            const moduleIds = Object.values(bundle).flatMap(chunk => (chunk.type === 'chunk' ? chunk.moduleIds : []));
+            entries.push(...runtimeNotices(moduleIds));
             // The native Capacitor library has no JavaScript module in Vite's output.
             entries.push({
                 name: '@capacitor/android',
