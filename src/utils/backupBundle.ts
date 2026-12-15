@@ -169,8 +169,9 @@ export interface CompleteBackupContext {
     active: CompleteBackupActive;
     /** Injection point for tests; defaults to Date.now(). */
     now?: number;
-    /** A confirmed import can reserve a new timestamp for a local edit or deletion. */
-    localEditStamp?: (kind: keyof typeof editStampKeys | 'deletion', previous?: number) => number;
+    /** A confirmed import checks local edits against the device clock before writing. */
+    localEditStamp?: (kind: keyof typeof editStampKeys, previous?: number) => number;
+    checkDeletions?: (removed: ReadonlyMap<string, number>, retained: TombstoneMap, authored: boolean) => void;
 }
 
 export interface BundleCounts {
@@ -2444,8 +2445,8 @@ export function mergeCompleteBackupBundleToStorage(
     return result;
 }
 
-/** Ids this device holds for a category, in React state or in storage. */
-const heldIds = (context: CompleteBackupContext, mode: ModeKey, category: ArrayCategory): string[] => {
+/** The newest revision of each record held in React state or storage. */
+const heldRevisions = (context: CompleteBackupContext, mode: ModeKey, category: ArrayCategory) => {
     const stored = loadJSONFromStorage<unknown>(
         context.storage,
         modeKeyFor(context.owner, mode, CATEGORY_SUFFIX[category]),
@@ -2455,7 +2456,12 @@ const heldIds = (context: CompleteBackupContext, mode: ModeKey, category: ArrayC
         ...(Array.isArray(stored) ? stored : []),
         ...(mode === context.mode ? context.active[category] : []),
     ];
-    return records.flatMap(record => (isObject(record) && isRecordId(record.id) ? [record.id] : []));
+    const revisions = new Map<string, number>();
+    for (const record of records) {
+        if (!isObject(record) || !isRecordId(record.id)) continue;
+        revisions.set(record.id, Math.max(revisions.get(record.id) ?? 0, recordStamp(record) ?? 0));
+    }
+    return revisions;
 };
 
 /**
@@ -2482,18 +2488,21 @@ const replacementTombstones = (
                 if (!hasOwn(map, id) || at > map[id]) map[id] = at;
             }
         }
-        const removed = new Set(heldIds(context, mode, category));
+        const removed = heldRevisions(context, mode, category);
         for (const record of block[category] ?? []) {
             removed.delete(record.id);
             delete map[record.id];
         }
-        // Keep these IDs at the cap even if the clock rolled back. Giving
-        // them a future timestamp instead could erase a later edit on merge.
-        for (const id of removed) {
+        let authored = false;
+        for (const id of removed.keys()) {
             if (map[id] >= now) continue;
-            map[id] = context.localEditStamp?.('deletion') ?? now;
+            map[id] = now;
+            authored = true;
         }
-        out[kind] = pruneTombstoneMap(map, now, removed);
+        // Use the ordinary sync retention rule. Giving these IDs priority
+        // only on this device would lose them on the next merge.
+        out[kind] = pruneTombstoneMap(map, now);
+        context.checkDeletions?.(removed, out[kind], authored);
     }
     return out;
 };

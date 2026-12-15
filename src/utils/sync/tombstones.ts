@@ -30,12 +30,11 @@ export function sanitizeTombstones(raw: unknown): Tombstones {
     };
 }
 
-/** Drop expired entries. At the cap, keep this replacement's deletions first, then the newest history. */
-export function pruneTombstoneMap(map: TombstoneMap, now: number, removed?: ReadonlySet<string>): TombstoneMap {
+/** Drop expired entries, then the oldest ones once the per-kind ceiling is hit. */
+export function pruneTombstoneMap(map: TombstoneMap, now: number): TombstoneMap {
     const live = Object.entries(map).filter(([, at]) => now - at < TOMBSTONE_TTL_MS);
     if (live.length > TOMBSTONE_MAX_PER_KIND) {
-        const priority = (id: string) => (removed?.has(id) ? 1 : 0);
-        live.sort((a, b) => priority(b[0]) - priority(a[0]) || b[1] - a[1]);
+        live.sort((a, b) => b[1] - a[1]);
         live.length = TOMBSTONE_MAX_PER_KIND;
     }
     const out = nullMap<number>();

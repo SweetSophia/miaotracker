@@ -24,7 +24,13 @@ import {
     type CompleteBackupContext,
 } from '../src/utils/backupBundle';
 import { processImportedDataToStorage, mergeImportedDataToStorage } from '../src/utils/backupImport';
-import { buildExportPayloadFromStorage, MAX_IMPORT_ENTRIES, modeKeyFor, nsFor } from '../src/utils/backupState';
+import {
+    applySyncedStateToStorage,
+    buildExportPayloadFromStorage,
+    MAX_IMPORT_ENTRIES,
+    modeKeyFor,
+    nsFor,
+} from '../src/utils/backupState';
 import {
     TOMBSTONE_MAX_PER_KIND,
     TOMBSTONE_TTL_MS,
@@ -673,6 +679,30 @@ describe('complete backup bundle data layer', () => {
         expect(saved.events.removed).toBe(stamp);
     });
 
+    it('stops Replace if a clock rollback puts a removed record ahead of its deletion', async () => {
+        const storage = new MemoryStorage();
+        const records = key('transfem', 'events');
+        const updatedAt = NOW + 2 * 60_000;
+        storage.setItem(records, JSON.stringify([event('removed', { updatedAt })]));
+        const oldCopy = build(storage);
+        const store = new WebRecordStore(storage, 'offline');
+        const reviewed = await planningContext(store);
+        const incoming = build(new MemoryStorage());
+        const at = NOW + 4 * 60_000;
+        const preview = previewCompleteBackup(reviewed, incoming, at);
+        const before = storage.snapshot();
+        expect(() => planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at })).toThrow(
+            CompleteBackupClockChanged,
+        );
+        expect(storage.snapshot()).toBe(before);
+        // An existing marker that covers the record is enough, even after rollback.
+        incoming.modes.transfem.deletions!.events.removed = updatedAt;
+        const next = previewCompleteBackup(reviewed, incoming, NOW);
+        await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview: next, at: NOW }).changes);
+        mergeCompleteBackupBundleToStorage(oldCopy, context(storage));
+        expect(JSON.parse(storage.getItem(records)!)).toEqual([]);
+    });
+
     it('a later edit survives merging a replacement made after a clock rollback', async () => {
         const storage = new MemoryStorage();
         const records = key('transfem', 'events');
@@ -683,14 +713,20 @@ describe('complete backup bundle data layer', () => {
         const at = NOW + 4 * 60_000;
         const preview = previewCompleteBackup(reviewed, incoming, at);
         await store.commit(planCompleteBackup(reviewed, incoming, 'replace', NOW, { preview, at }).changes);
+        const exported = build(storage);
+        expect(exported.modes.transfem.deletions?.events.removed).toBe(NOW);
+        const older = new MemoryStorage();
+        older.setItem(records, JSON.stringify([event('removed')]));
+        mergeCompleteBackupBundleToStorage(exported, context(older));
+        expect(JSON.parse(older.getItem(records)!)).toEqual([]);
         const other = new MemoryStorage();
         const edited = event('removed', { updatedAt: NOW + 60_000 });
         other.setItem(records, JSON.stringify([edited]));
-        mergeCompleteBackupBundleToStorage(build(storage), { ...context(other), now: edited.updatedAt });
+        mergeCompleteBackupBundleToStorage(exported, { ...context(other), now: edited.updatedAt });
         expect(JSON.parse(other.getItem(records)!)).toMatchObject([edited]);
     });
 
-    it('keeps new and reused replacement deletions at the map limit when the clock rolls back', async () => {
+    it('waits until replacement deletions can survive merging back into the same full history', async () => {
         const storage = new MemoryStorage();
         const events = Object.fromEntries(
             Array.from({ length: TOMBSTONE_MAX_PER_KIND }, (_, i) => [`prior-${i}`, NOW - 1]),
@@ -702,12 +738,25 @@ describe('complete backup bundle data layer', () => {
         const incoming = build(new MemoryStorage());
         incoming.modes.transfem.deletions = { events: { reused: NOW - 1 }, labResults: {}, doseTemplates: {} };
         const preview = previewCompleteBackup(reviewed, incoming, NOW);
-        const plan = planCompleteBackup(reviewed, incoming, 'replace', NOW - 2, { preview, at: NOW });
-        await store.commit(plan.changes);
+        const other = new MemoryStorage();
+        copyInto(other, storage);
+        const replace = (now: number) => planCompleteBackup(reviewed, incoming, 'replace', now, { preview, at: NOW });
+        expect(() => replace(NOW - 2)).toThrow(CompleteBackupClockChanged);
+        expect(storage.snapshot()).toBe(other.snapshot());
+        await store.commit(replace(NOW).changes);
         const saved = JSON.parse(storage.getItem(key('transfem', 'deletions'))!) as Tombstones;
-        expect(saved.events.reused).toBe(NOW - 1);
-        expect(saved.events.removed).toBe(NOW - 2);
+        expect(saved.events.reused).toBe(NOW);
+        expect(saved.events.removed).toBe(NOW);
         expect(Object.keys(saved.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+        const exported = build(storage);
+        const synced = mergeSyncStates(normalizeSyncState(exported), normalizeSyncState(build(other))).merged;
+        const persisted = new MemoryStorage();
+        applySyncedStateToStorage(persisted, OWNER, 'transfem', synced, NOW);
+        const markers = JSON.parse(persisted.getItem(key('transfem', 'deletions'))!) as Tombstones;
+        expect(markers.events).toMatchObject({ removed: NOW, reused: NOW });
+        expect(Object.keys(markers.events)).toHaveLength(TOMBSTONE_MAX_PER_KIND);
+        mergeCompleteBackupBundleToStorage(exported, context(other));
+        expect(JSON.parse(other.getItem(key('transfem', 'events'))!)).toEqual([]);
     });
 
     it('can still merge unchanged preferences after a rollback beyond the clock tolerance', async () => {

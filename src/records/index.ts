@@ -23,7 +23,7 @@ import {
     type CompleteBackupPreview,
 } from '../utils/backupBundle';
 import { canonical } from '../utils/backupRecords';
-import { MODE_KEYS, type SyncState } from '../utils/syncMerge';
+import { MODE_KEYS, TOMBSTONE_MAX_PER_KIND, type SyncState } from '../utils/syncMerge';
 import { normalizeStoredLab } from '../utils/labPanelBackup';
 import { planRecordOperation, RecordOperationDeclined, type RecordContext } from './snapshot';
 export { planRecordOperation } from './snapshot';
@@ -111,9 +111,23 @@ export function planCompleteBackup(
             if (completeBackupPreviewFingerprint(preview) !== expected) throw new CompleteBackupReviewChanged();
             // Only locally authored edits get a new stamp. Validation, expiry
             // and incoming merge stamps stay on the ordinary backup path.
+            const latest = now + ALLOWED_CLOCK_SKEW_MS;
+            target.checkDeletions = (removed, retained, authored) => {
+                if (authored && confirmation.at > latest) throw new CompleteBackupClockChanged();
+                let covered = 0;
+                for (const [id, revision] of removed) {
+                    // A marker older than the record cannot hide its pre-restore copy.
+                    const stamp = retained[id];
+                    if (stamp === undefined) continue;
+                    if (stamp < revision || stamp > latest) throw new CompleteBackupClockChanged();
+                    covered++;
+                }
+                // Keep the existing mass-delete limit. A clock rollback must
+                // not give slots to older history at the expense of this restore.
+                if (covered < Math.min(removed.size, TOMBSTONE_MAX_PER_KIND)) throw new CompleteBackupClockChanged();
+            };
             target.localEditStamp = (kind, previous) => {
-                if (confirmation.at > now + ALLOWED_CLOCK_SKEW_MS) throw new CompleteBackupClockChanged();
-                if (kind === 'deletion') return now;
+                if (confirmation.at > latest) throw new CompleteBackupClockChanged();
                 // Manual edits use the device clock. A future-dated restore
                 // could win over the user's next edit during cloud sync.
                 if (previous === undefined || previous < now) return now;
