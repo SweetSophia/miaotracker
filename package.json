@@ -40,7 +40,7 @@
     "test:mobile:upstream-policy": "HRT_UPSTREAM_POLICY=1 vitest run tests/mobile/upstreamPolicy.test.ts"
   },
   "dependencies": {
-    "@capacitor/android": "8.6.2",
+    "@capacitor/android": "9.2.0",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.2",
     "@noble/ciphers": "^2.4.0",
