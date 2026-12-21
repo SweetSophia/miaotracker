@@ -175,7 +175,7 @@ export function runtimeNotices(moduleIds: string[]): Entry[] {
         // the entire supplier file again if any of its 14 sections changes.
         const notices = read('rolldown/THIRD-PARTY-LICENSE');
         const digest = createHash('sha256').update(notices.replaceAll('\r\n', '\n')).digest('hex');
-        if (version !== '1.3.4' || digest !== 'c939604246b441e396d41829846446390e5d4ef031cf17139b4953d6151e23c2')
+        if (version !== '1.4.0' || digest !== 'c939604246b441e396d41829846446390e5d4ef031cf17139b4953d6151e23c2')
             throw new Error('Review Rolldown runtime licenses for rolldown@' + version);
         const [rollup, esbuild] = notices.split(/\r?\n---\r?\n/);
         entries.push({
@@ -184,11 +184,11 @@ export function runtimeNotices(moduleIds: string[]): Entry[] {
             text: [read('rolldown/LICENSE'), rollup.trim(), esbuild.trim()].join('\n\n'),
         });
     }
-    const oxc = '0.160.0';
+    const oxc = '0.161.0';
     const helpers = ['typeof', 'toPrimitive', 'toPropertyKey', 'defineProperty'];
     if (take(helpers.map(helper => `@oxc-project+runtime@${oxc}/helpers/esm/${helper}.js`))) {
         // These four Oxc helpers come from Babel. The installed license is
-        // byte-identical to the LICENSE in @oxc-project/runtime@0.160.0.
+        // byte-identical to the LICENSE in @oxc-project/runtime@0.161.0.
         entries.push({ name: '@oxc-project/runtime', version: oxc, text: read('@babel/runtime/LICENSE') });
     }
     if (pending.size) throw new Error('Review mobile runtime notices for ' + [...pending].join(', '));

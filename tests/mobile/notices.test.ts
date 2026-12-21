@@ -114,7 +114,7 @@ describe('mobile dependency notices', () => {
     });
 
     it('reviews new virtual runtime dependencies even when Vite omits them from its manifest', () => {
-        expect(() => runtimeNotices(['\0@oxc-project+runtime@0.161.0/helpers/esm/typeof.js'])).toThrow(/review/i);
+        expect(() => runtimeNotices(['\0@oxc-project+runtime@0.162.0/helpers/esm/typeof.js'])).toThrow(/review/i);
         expect(() => runtimeNotices(['\0vite/new-runtime.js'])).toThrow(/review/i);
     });
 
@@ -125,7 +125,7 @@ describe('mobile dependency notices', () => {
             '\0vite/preload-helper.js',
             '\0rolldown/runtime.js',
             ...['typeof', 'toPrimitive', 'toPropertyKey', 'defineProperty'].map(
-                helper => `\0@oxc-project+runtime@0.160.0/helpers/esm/${helper}.js`,
+                helper => `\0@oxc-project+runtime@0.161.0/helpers/esm/${helper}.js`,
             ),
         ]);
         expect(entries.map(entry => entry.name)).toEqual(['vite', 'rolldown', '@oxc-project/runtime']);
@@ -135,7 +135,7 @@ describe('mobile dependency notices', () => {
     });
 
     it('uses the MIT text verified against the Oxc package for its Babel-derived helpers', () => {
-        const [oxc] = runtimeNotices(['\0@oxc-project+runtime@0.160.0/helpers/esm/typeof.js']);
+        const [oxc] = runtimeNotices(['\0@oxc-project+runtime@0.161.0/helpers/esm/typeof.js']);
         // SHA-256 of package/LICENSE in the npm tarball, without the final newline.
         expect(createHash('sha256').update(oxc.text!).digest('hex')).toBe(
             '8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2',
@@ -156,10 +156,10 @@ describe.runIf(apk)('packaged Android notices', () => {
             return block;
         };
         for (const id of embedded) checkEmbedded(id, section(id));
-        expect(section('vite@8.4.1')).toContain(
+        expect(section('vite@8.4.2')).toContain(
             installed('vite/LICENSE.md').split('# Licenses of bundled dependencies')[0].trim(),
         );
-        const rolldown = section('rolldown@1.3.4');
+        const rolldown = section('rolldown@1.4.0');
         expect(rolldown).toContain(installed('rolldown/LICENSE'));
         const notices = installed('rolldown/THIRD-PARTY-LICENSE').split(/\r?\n---\r?\n/);
         for (const credit of ['rollup/rollup', 'Copyright (c) 2020 Evan Wallace']) {
@@ -167,7 +167,7 @@ describe.runIf(apk)('packaged Android notices', () => {
             expect(matches).toHaveLength(1);
             expect(rolldown).toContain(matches[0].trim());
         }
-        expect(section('@oxc-project/runtime@0.160.0')).toContain(installed('@babel/runtime/LICENSE'));
+        expect(section('@oxc-project/runtime@0.161.0')).toContain(installed('@babel/runtime/LICENSE'));
     });
     it('packages the reviewed versions, complete license texts and supplemental notices', () => {
         const bytes = unpack('assets/public/' + noticePath);
