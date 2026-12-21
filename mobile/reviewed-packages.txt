@@ -44,7 +44,7 @@ elkjs@0.12.1
 es-toolkit@1.53.2
 fast-png@6.4.0
 fflate@0.8.3
-framer-motion@14.14.0
+framer-motion@15.0.2
 html2canvas@1.4.1
 iobuffer@5.4.0
 jspdf-autotable@5.0.9
@@ -57,8 +57,8 @@ layout-base@2.0.1
 lodash-es@4.18.1
 marked@16.4.2
 mermaid@12.4.1
-motion-dom@14.14.0
-motion-utils@14.7.0
+motion-dom@15.0.2
+motion-utils@15.0.0
 normalize-wheel@1.0.1
 pako@2.1.0
 performance-now@2.1.0
