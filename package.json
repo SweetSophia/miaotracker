@@ -60,7 +60,7 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@babel/helpers": "7.29.10",
+    "@babel/helpers": "8.1.8",
     "@capacitor-community/sqlite": "8.1.1",
     "@capacitor/cli": "8.6.2",
     "@cloudflare/workers-types": "^5.20261214.1",
