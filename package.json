@@ -41,7 +41,7 @@
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
-    "@capacitor/app": "8.1.2",
+    "@capacitor/app": "9.0.2",
     "@capacitor/core": "8.6.2",
     "@noble/ciphers": "^2.5.0",
     "@noble/hashes": "^2.5.0",
