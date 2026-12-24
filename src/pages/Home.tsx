@@ -16,7 +16,7 @@ import { ModelBoundary } from '../components/ModelBoundary';
 import type { AppModelStatus } from '../hooks/appModelTypes';
 
 import DoseHeatmap from '../components/DoseHeatmap';
-import DailyCheckInCard from '../components/DailyCheckInCard';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import DoseAdvisoryNotice from '../components/DoseAdvisory';
 import RollingNumber from '../components/RollingNumber';
 import LevelRail from '../components/LevelRail';
@@ -51,6 +51,8 @@ import { planItemLabel, supplyLabel, dueLabel, fill, fillNodes } from '../utils/
 import PageHeader, { headerAction, headerActionAccent, loggingHeaderAction } from '../components/PageHeader';
 
 const EMPTY_MODEL_SNAPSHOT = Object.freeze({});
+
+const DailyCheckInCard = lazyWithRetry(() => import('../components/DailyCheckInCard'), 'DailyCheckInCard');
 
 interface HomeProps {
     t: (key: string) => string;
@@ -906,15 +908,17 @@ const Home: React.FC<HomeProps> = ({
             >
                 {onSaveCheckIn && onDeleteCheckIn && onAddCustomCheckInTag && onRemoveCustomCheckInTag && (
                     <div className="mb-4">
-                        <DailyCheckInCard
-                            checkIns={checkIns}
-                            customTags={customCheckInTags}
-                            nowMs={nowH * 3_600_000}
-                            onSave={onSaveCheckIn}
-                            onDelete={onDeleteCheckIn}
-                            onAddCustomTag={onAddCustomCheckInTag}
-                            onRemoveCustomTag={onRemoveCustomCheckInTag}
-                        />
+                        <React.Suspense fallback={<div className="glass-lens h-[68px]" aria-hidden="true" />}>
+                            <DailyCheckInCard
+                                checkIns={checkIns}
+                                customTags={customCheckInTags}
+                                nowMs={nowH * 3_600_000}
+                                onSave={onSaveCheckIn}
+                                onDelete={onDeleteCheckIn}
+                                onAddCustomTag={onAddCustomCheckInTag}
+                                onRemoveCustomTag={onRemoveCustomCheckInTag}
+                            />
+                        </React.Suspense>
                     </div>
                 )}
                 {!hasTimeline ? (

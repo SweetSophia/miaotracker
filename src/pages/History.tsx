@@ -326,9 +326,10 @@ const History: React.FC<HistoryProps> = ({
         for (const day of pastDays) {
             byDay.set(day.key, { ...day });
         }
-        const includeCheckIns = !selectMode && (activeRouteFilter === 'all' || activeRouteFilter === 'check-ins');
-        if (includeCheckIns) {
+        const includeAllCheckIns = !selectMode && (activeRouteFilter === 'all' || activeRouteFilter === 'check-ins');
+        if (!selectMode) {
             for (const entry of checkIns) {
+                if (!includeAllCheckIns && entry.id !== editingCheckInId) continue;
                 const existing = byDay.get(entry.date);
                 if (existing) existing.checkIn = entry;
                 else {
@@ -697,8 +698,9 @@ const History: React.FC<HistoryProps> = ({
                                             customTags={customCheckInTags}
                                             onSave={onSaveCheckIn}
                                             onDelete={async id => {
-                                                editingCheckInRowRef.current = null;
-                                                return onDeleteCheckIn(id);
+                                                const ok = await onDeleteCheckIn(id);
+                                                if (ok) editingCheckInRowRef.current = null;
+                                                return ok;
                                             }}
                                             onAddCustomTag={onAddCustomCheckInTag}
                                             onRemoveCustomTag={onRemoveCustomCheckInTag}
@@ -963,7 +965,7 @@ const History: React.FC<HistoryProps> = ({
                             onClick={() => setRouteFilter('check-ins')}
                             className="filter-pill"
                         >
-                            {t('checkIn.history_filter')}
+                            {t('checkIn.chart_label')}
                         </button>
                     )}
                     {availableRoutes.map(route => (

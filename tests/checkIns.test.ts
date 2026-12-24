@@ -26,6 +26,7 @@ import { clearAccountHealthData, nsFor, type StorageLike } from '../src/utils/ba
 import {
     COMPLETE_BACKUP_FORMAT,
     buildCompleteBackupBundleFromStorage,
+    buildCompleteBackupBundleReportFromStorage,
     inspectCompleteBackupBundle,
     mergeCompleteBackupBundleToStorage,
     replaceCompleteBackupBundleToStorage,
@@ -629,6 +630,111 @@ describe('complete backup round-trip and backward compatibility', () => {
     it('rejects impossible civil dates in civilDateToLocalNoon', () => {
         expect(Number.isNaN(civilDateToLocalNoon('2026-02-31').getTime())).toBe(true);
         expect(Number.isNaN(civilDateToLocalNoon('2026-12-24').getTime())).toBe(false);
+    });
+
+    it('terminates when disambiguating duplicate 128-character ids in sanitizer and cross-store backup merge', () => {
+        const longId = 'x'.repeat(128);
+        const sanitized = sanitizeCheckInStore({
+            entries: [
+                { id: longId, date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
+                { id: longId, date: '2026-12-23', timeH: 499_424, mood: 3, tags: [] },
+                { id: `${longId.slice(0, 117)}:2026-12-23`, date: '2026-12-22', timeH: 499_400, mood: 2, tags: [] },
+            ],
+            customTags: [],
+        });
+        expect(sanitized.entries).toHaveLength(3);
+        expect(new Set(sanitized.entries.map(e => e.id)).size).toBe(3);
+        for (const entry of sanitized.entries) {
+            expect(entry.id.length).toBeLessThanOrEqual(128);
+        }
+
+        // Reachability through two individually valid stores sharing a 128-char id on different dates.
+        const now = Date.UTC(2026, 11, 24, 12, 0, 0);
+        const localStorage = memoryStorage();
+        const incomingStorage = memoryStorage();
+        writeCheckInsToStorage(localStorage, 'local', {
+            entries: [
+                {
+                    id: longId,
+                    date: '2026-12-24',
+                    timeH: now / 3_600_000,
+                    mood: 4,
+                    tags: [],
+                    updatedAt: now - 20_000,
+                },
+            ],
+            customTags: [],
+        });
+        writeCheckInsToStorage(incomingStorage, 'local', {
+            entries: [
+                {
+                    id: longId,
+                    date: '2026-12-23',
+                    timeH: now / 3_600_000 - 24,
+                    mood: 5,
+                    tags: [],
+                    updatedAt: now - 10_000,
+                },
+            ],
+            customTags: [],
+        });
+
+        const bundle = buildCompleteBackupBundleFromStorage(
+            incomingStorage,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+        const merged = mergeCompleteBackupBundleToStorage(bundle, {
+            storage: localStorage,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(merged.checkIns?.entries).toHaveLength(2);
+        expect(new Set(merged.checkIns?.entries.map(e => e.id)).size).toBe(2);
+        for (const entry of merged.checkIns!.entries) {
+            expect(entry.id.length).toBeLessThanOrEqual(128);
+        }
+        // Round-trip read from storage must not hang and must preserve 2 unique ids.
+        const reloaded = readCheckInsFromStorage(localStorage, 'local');
+        expect(reloaded.entries).toHaveLength(2);
+        expect(new Set(reloaded.entries.map(e => e.id)).size).toBe(2);
+    });
+
+    it('keeps updatedAt monotonic when wall clock steps backwards during upsertDailyCheckIn', () => {
+        const initial = upsertDailyCheckIn(
+            { entries: [], customTags: [] },
+            { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 3, tags: [] },
+            5_000,
+        );
+        const edited = upsertDailyCheckIn(
+            initial,
+            { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 5, tags: ['calm'] },
+            4_000,
+        );
+        expect(edited.entries[0].mood).toBe(5);
+        expect(edited.entries[0].updatedAt).toBe(5_000);
+    });
+
+    it('reports unreadable or dropped check-in data in complete backup export report', () => {
+        const now = Date.UTC(2026, 11, 24, 12, 0, 0);
+        const corruptStorage = memoryStorage({
+            [nsFor('local', CHECK_IN_STORAGE_SUFFIX)]: '{not-json',
+        });
+        const report = buildCompleteBackupBundleReportFromStorage(
+            corruptStorage,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+        expect(report.invalidRecords).toBeGreaterThanOrEqual(1);
+        expect(report.issues.some(issue => issue.includes('checkIns'))).toBe(true);
     });
 });
 

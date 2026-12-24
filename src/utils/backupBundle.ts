@@ -85,7 +85,9 @@ import {
     CHECK_IN_STORAGE_SUFFIX,
     isCheckInStoreEmpty,
     mergeCheckInStores,
+    readCheckInsForExport,
     readCheckInsFromStorage,
+    sanitizeCheckInStore,
     validateCheckInStoreForBackup,
     type DailyCheckInStore,
 } from './checkIns';
@@ -1155,7 +1157,10 @@ export function buildCompleteBackupBundleReportFromStorage(
         now,
         issues,
     );
-    const checkIns = readCheckInsFromStorage(storage, owner);
+    const checkInsExport = readCheckInsForExport(storage, owner);
+    const checkIns = checkInsExport.store;
+    invalidRecords += checkInsExport.invalidRecords;
+    issues.push(...checkInsExport.issues);
 
     return {
         bundle: {
@@ -2429,11 +2434,12 @@ export function mergeCompleteBackupBundleToStorage(
     if (reconciled.checkInsPlan) {
         const merged = reconciled.checkInsPlan;
         if (merged.addedEntries > 0 || merged.updatedEntries > 0 || merged.addedCustomTags > 0) {
+            const cleanStore = sanitizeCheckInStore(merged.store);
             writes.push({
                 key: nsFor(context.owner, CHECK_IN_STORAGE_SUFFIX),
-                value: isCheckInStoreEmpty(merged.store) ? null : JSON.stringify(merged.store),
+                value: isCheckInStoreEmpty(cleanStore) ? null : JSON.stringify(cleanStore),
             });
-            result.checkIns = merged.store;
+            result.checkIns = cleanStore;
             result.applied.push('checkIns');
         }
     }

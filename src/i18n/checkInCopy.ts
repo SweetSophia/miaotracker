@@ -25,7 +25,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': 'Low libido',
         'checkIn.chart_label': 'Check-ins',
         'checkIn.tooltip_prefix': 'Check-in: {mood}',
-        'checkIn.history_filter': 'Check-ins',
         'import.bundle_cat_checkIns': 'daily check-ins',
     },
     zh: {
@@ -52,7 +51,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': '性欲偏低',
         'checkIn.chart_label': '状态记录',
         'checkIn.tooltip_prefix': '状态：{mood}',
-        'checkIn.history_filter': '状态记录',
         'import.bundle_cat_checkIns': '每日状态记录',
     },
     'zh-TW': {
@@ -79,7 +77,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': '性慾偏低',
         'checkIn.chart_label': '狀態記錄',
         'checkIn.tooltip_prefix': '狀態：{mood}',
-        'checkIn.history_filter': '狀態記錄',
         'import.bundle_cat_checkIns': '每日狀態記錄',
     },
     yue: {
@@ -106,7 +103,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': '性慾偏低',
         'checkIn.chart_label': '狀態記錄',
         'checkIn.tooltip_prefix': '狀態：{mood}',
-        'checkIn.history_filter': '狀態記錄',
         'import.bundle_cat_checkIns': '每日狀態記錄',
     },
     de: {
@@ -133,7 +129,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': 'Verminderte Libido',
         'checkIn.chart_label': 'Tages-Check-ins',
         'checkIn.tooltip_prefix': 'Check-in: {mood}',
-        'checkIn.history_filter': 'Tages-Check-ins',
         'import.bundle_cat_checkIns': 'tägliche Check-ins',
     },
     ja: {
@@ -160,7 +155,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': '性欲が低い',
         'checkIn.chart_label': '体調・気分',
         'checkIn.tooltip_prefix': '調子：{mood}',
-        'checkIn.history_filter': '体調・気分',
         'import.bundle_cat_checkIns': '毎日の体調・気分記録',
     },
     ko: {
@@ -187,7 +181,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': '성욕 낮음',
         'checkIn.chart_label': '컨디션 기록',
         'checkIn.tooltip_prefix': '상태: {mood}',
-        'checkIn.history_filter': '컨디션',
         'import.bundle_cat_checkIns': '오늘의 컨디션 기록',
     },
     tr: {
@@ -214,7 +207,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': 'Düşük libido',
         'checkIn.chart_label': 'Durum kayıtları',
         'checkIn.tooltip_prefix': 'Durum: {mood}',
-        'checkIn.history_filter': 'Durumlar',
         'import.bundle_cat_checkIns': 'günlük durum kayıtları',
     },
     ru: {
@@ -241,7 +233,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': 'Низкое либидо',
         'checkIn.chart_label': 'Самочувствие',
         'checkIn.tooltip_prefix': 'Состояние: {mood}',
-        'checkIn.history_filter': 'Самочувствие',
         'import.bundle_cat_checkIns': 'ежедневные записи самочувствия',
     },
     uk: {
@@ -268,7 +259,6 @@ export const CHECK_IN_COPY = {
         'checkIn.tag.low_libido': 'Низьке лібідо',
         'checkIn.chart_label': 'Самопочуття',
         'checkIn.tooltip_prefix': 'Стан: {mood}',
-        'checkIn.history_filter': 'Самопочуття',
         'import.bundle_cat_checkIns': 'щоденні записи самопочуття',
     },
 } as const satisfies Record<Lang, Record<string, string>>;

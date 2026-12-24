@@ -194,6 +194,19 @@ function sortEntriesNewestFirst(entries: DailyCheckIn[]): DailyCheckIn[] {
     });
 }
 
+function disambiguateCheckInId(id: string, date: string, seenIds: ReadonlySet<string>): string {
+    if (!seenIds.has(id)) return id;
+    const dateTail = `:${date}`;
+    const withDate = `${id.slice(0, Math.max(0, 128 - dateTail.length))}${dateTail}`;
+    if (!seenIds.has(withDate)) return withDate;
+    let suffix = 1;
+    while (true) {
+        const tail = `:${date}:${suffix++}`;
+        const candidate = `${id.slice(0, Math.max(0, 128 - tail.length))}${tail}`;
+        if (!seenIds.has(candidate)) return candidate;
+    }
+}
+
 export function sanitizeCheckInStore(raw: unknown): DailyCheckInStore {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         return { entries: [], customTags: [] };
@@ -215,17 +228,9 @@ export function sanitizeCheckInStore(raw: unknown): DailyCheckInStore {
     const sorted = sortEntriesNewestFirst([...byDate.values()]);
     const seenIds = new Set<string>();
     const entries = sorted.map(entry => {
-        if (!seenIds.has(entry.id)) {
-            seenIds.add(entry.id);
-            return entry;
-        }
-        let disambiguated = `${entry.id}:${entry.date}`.slice(0, 128);
-        let suffix = 1;
-        while (seenIds.has(disambiguated)) {
-            disambiguated = `${entry.id}:${entry.date}:${suffix++}`.slice(0, 128);
-        }
-        seenIds.add(disambiguated);
-        return { ...entry, id: disambiguated };
+        const uniqueId = disambiguateCheckInId(entry.id, entry.date, seenIds);
+        seenIds.add(uniqueId);
+        return uniqueId === entry.id ? entry : { ...entry, id: uniqueId };
     });
     return {
         entries,
@@ -269,78 +274,65 @@ export function validateCheckInStoreForBackup(
 
     for (let i = 0; i < rawEntries.length; i++) {
         const rawItem = rawEntries[i];
+        const prefix = `checkIns.entries[${i}]`;
         if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
-            errors.push(`checkIns.entries[${i}] is invalid`);
+            errors.push(`${prefix} is invalid`);
             continue;
         }
         const item = rawItem as Record<string, unknown>;
-        const entryErrors: string[] = [];
+        const startErrors = errors.length;
+        const fail = (detail: string) => errors.push(`${prefix}${detail}`);
 
-        if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128) {
-            entryErrors.push(`checkIns.entries[${i}].id is invalid`);
-        } else if (seenIds.has(item.id)) {
-            entryErrors.push(`checkIns.entries[${i}] duplicates id ${item.id}`);
-        }
-        if (!isValidCivilDate(item.date)) {
-            entryErrors.push(`checkIns.entries[${i}].date is invalid`);
-        } else if (seenDates.has(item.date)) {
-            entryErrors.push(`checkIns.entries[${i}] duplicates date ${item.date}`);
-        }
+        if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128) fail('.id is invalid');
+        else if (seenIds.has(item.id)) fail(` duplicates id ${item.id}`);
+
+        if (!isValidCivilDate(item.date)) fail('.date is invalid');
+        else if (seenDates.has(item.date)) fail(` duplicates date ${item.date}`);
+
         if (
             typeof item.timeH !== 'number' ||
             !Number.isFinite(item.timeH) ||
             item.timeH < EVENT_TIME_H_MIN ||
             item.timeH > EVENT_TIME_H_MAX
-        ) {
-            entryErrors.push(`checkIns.entries[${i}].timeH is invalid`);
-        }
-        if (!isMoodLevel(item.mood)) {
-            entryErrors.push(`checkIns.entries[${i}].mood is invalid`);
-        }
-        if (!Array.isArray(item.tags)) {
-            entryErrors.push(`checkIns.entries[${i}].tags must be an array`);
-        } else {
+        )
+            fail('.timeH is invalid');
+
+        if (!isMoodLevel(item.mood)) fail('.mood is invalid');
+
+        if (!Array.isArray(item.tags)) fail('.tags must be an array');
+        else {
             for (let tIdx = 0; tIdx < item.tags.length; tIdx++) {
-                if (!isBuiltInCheckInTag(item.tags[tIdx])) {
-                    entryErrors.push(`checkIns.entries[${i}].tags[${tIdx}] is invalid`);
-                }
-            }
-        }
-        if (item.customTags !== undefined) {
-            if (!Array.isArray(item.customTags)) {
-                entryErrors.push(`checkIns.entries[${i}].customTags must be an array`);
-            } else if (item.customTags.length > MAX_CUSTOM_TAGS) {
-                entryErrors.push(`checkIns.entries[${i}].customTags exceeds ${MAX_CUSTOM_TAGS}`);
-            } else {
-                for (let cIdx = 0; cIdx < item.customTags.length; cIdx++) {
-                    if (!normalizeCustomTag(item.customTags[cIdx])) {
-                        entryErrors.push(`checkIns.entries[${i}].customTags[${cIdx}] is invalid`);
-                    }
-                }
-            }
-        }
-        if (item.note !== undefined) {
-            if (typeof item.note !== 'string') {
-                entryErrors.push(`checkIns.entries[${i}].note must be a string`);
-            } else if (CONTROL_CHARS_RE.test(item.note) || item.note.trim().length > MAX_NOTE_LENGTH) {
-                entryErrors.push(`checkIns.entries[${i}].note is invalid`);
-            }
-        }
-        if (item.updatedAt !== undefined && item.updatedAt !== null) {
-            if (typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt) || item.updatedAt <= 0) {
-                entryErrors.push(`checkIns.entries[${i}].updatedAt must be a positive finite number`);
-            } else if (now !== undefined && item.updatedAt > now + maxClockSkewMs) {
-                entryErrors.push(`checkIns.entries[${i}].updatedAt is in the future beyond the allowed clock skew`);
+                if (!isBuiltInCheckInTag(item.tags[tIdx])) fail(`.tags[${tIdx}] is invalid`);
             }
         }
 
-        if (entryErrors.length > 0) {
-            errors.push(...entryErrors);
-            continue;
+        if (item.customTags !== undefined) {
+            if (!Array.isArray(item.customTags)) fail('.customTags must be an array');
+            else if (item.customTags.length > MAX_CUSTOM_TAGS) fail(`.customTags exceeds ${MAX_CUSTOM_TAGS}`);
+            else {
+                for (let cIdx = 0; cIdx < item.customTags.length; cIdx++) {
+                    if (!normalizeCustomTag(item.customTags[cIdx])) fail(`.customTags[${cIdx}] is invalid`);
+                }
+            }
         }
+
+        if (item.note !== undefined) {
+            if (typeof item.note !== 'string') fail('.note must be a string');
+            else if (CONTROL_CHARS_RE.test(item.note) || item.note.trim().length > MAX_NOTE_LENGTH)
+                fail('.note is invalid');
+        }
+
+        if (item.updatedAt !== undefined && item.updatedAt !== null) {
+            if (typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt) || item.updatedAt <= 0)
+                fail('.updatedAt must be a positive finite number');
+            else if (now !== undefined && item.updatedAt > now + maxClockSkewMs)
+                fail('.updatedAt is in the future beyond the allowed clock skew');
+        }
+
+        if (errors.length > startErrors) continue;
         const entry = sanitizeCheckIn(item);
         if (!entry) {
-            errors.push(`checkIns.entries[${i}] is invalid`);
+            fail(' is invalid');
             continue;
         }
         seenIds.add(entry.id);
@@ -396,6 +388,57 @@ export function readCheckInsFromStorage(storage: StorageLike, owner: string): Da
     }
 }
 
+export interface CheckInExportReadResult {
+    store: DailyCheckInStore;
+    invalidRecords: number;
+    issues: string[];
+}
+
+/**
+ * Read stored check-ins for complete-backup export while reporting unreadable
+ * JSON or dropped invalid entries instead of silently omitting them.
+ */
+export function readCheckInsForExport(storage: StorageLike, owner: string): CheckInExportReadResult {
+    const raw = storage.getItem(nsFor(owner, CHECK_IN_STORAGE_SUFFIX));
+    if (!raw) return { store: { entries: [], customTags: [] }, invalidRecords: 0, issues: [] };
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return {
+            store: { entries: [], customTags: [] },
+            invalidRecords: 1,
+            issues: ['checkIns: stored value is not readable JSON'],
+        };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return {
+            store: { entries: [], customTags: [] },
+            invalidRecords: 1,
+            issues: ['checkIns: stored value is not an object'],
+        };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const issues: string[] = [];
+    let invalidRecords = 0;
+    const store = sanitizeCheckInStore(parsed);
+    if (obj.entries !== undefined && !Array.isArray(obj.entries)) {
+        invalidRecords++;
+        issues.push('checkIns.entries: stored value is not an array');
+    } else if (Array.isArray(obj.entries)) {
+        const dropped = obj.entries.length - store.entries.length;
+        if (dropped > 0) {
+            invalidRecords += dropped;
+            issues.push(`checkIns.entries: skipped ${dropped} invalid or duplicate record(s)`);
+        }
+    }
+    if (obj.customTags !== undefined && !Array.isArray(obj.customTags)) {
+        invalidRecords++;
+        issues.push('checkIns.customTags: stored value is not an array');
+    }
+    return { store, invalidRecords, issues };
+}
+
 export function writeCheckInsToStorage(storage: StorageLike, owner: string, store: DailyCheckInStore): void {
     const clean = sanitizeCheckInStore(store);
     const key = nsFor(owner, CHECK_IN_STORAGE_SUFFIX);
@@ -412,7 +455,7 @@ export function upsertDailyCheckIn(
     const sanitized = sanitizeCheckIn({
         ...entry,
         id: existing?.id ?? entry.id,
-        updatedAt: now,
+        updatedAt: Math.max(now, existing?.updatedAt ?? 0),
     });
     if (!sanitized) throw new Error('Invalid daily check-in');
     const rest = store.entries.filter(item => item.date !== sanitized.date);
@@ -515,10 +558,10 @@ export function mergeCheckInStores(current: DailyCheckInStore, incoming: DailyCh
     const addedCustomTags = Math.max(0, mergedTags.length - current.customTags.length);
 
     return {
-        store: {
+        store: sanitizeCheckInStore({
             entries: sortEntriesNewestFirst([...byDate.values()]),
             customTags: mergedTags,
-        },
+        }),
         addedEntries,
         updatedEntries,
         skippedEntries,
