@@ -25,7 +25,7 @@ import {
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { useElementSize } from '../hooks/useElementSize';
 import { Icon } from './icons';
-import { MOOD_META, localCivilDate, type DailyCheckIn } from '../utils/checkIns';
+import { MOOD_META, type DailyCheckIn } from '../utils/checkIns';
 import Segmented from './Segmented';
 
 const HOUR = 3600000;
@@ -949,13 +949,13 @@ const ResultChart = ({
     const hoverCheckIn = (() => {
         if (!showHover || !showCheckIns || checkInPoints.length === 0) return null;
         const hx = X(hoverPt!.t);
-        const hoverDay = localCivilDate(hoverPt!.t);
+        const hoverDayN = dayOf(hoverPt!.t, timeZone).n;
         let best: (typeof checkInPoints)[number] | null = null;
         let bestDist = Infinity;
         for (const item of checkInPoints) {
             const d = Math.abs(X(item.t) - hx);
-            const sameDay = !timeZone && item.entry.date === hoverDay;
-            const withinHit = sameDay ? d <= 18 * ui : d <= 10 * ui;
+            const sameDay = dayOf(item.t, timeZone).n === hoverDayN;
+            const withinHit = sameDay ? d <= 18 * ui : d <= 10 * ui && Math.abs(item.t - hoverPt!.t) <= 18 * HOUR;
             if (withinHit && d < bestDist) {
                 best = item;
                 bestDist = d;

@@ -1157,9 +1157,14 @@ export function buildCompleteBackupBundleReportFromStorage(
         now,
         issues,
     );
-    const checkInsExport = readCheckInsForExport(storage, owner);
+    const checkInsExport = readCheckInsForExport(storage, owner, {
+        now,
+        maxClockSkewMs: ALLOWED_CLOCK_SKEW_MS,
+    });
     const checkIns = checkInsExport.store;
+    droppedRecords += checkInsExport.droppedRecords;
     invalidRecords += checkInsExport.invalidRecords;
+    for (const id of checkInsExport.duplicateIds) duplicateIds.add(id);
     issues.push(...checkInsExport.issues);
 
     return {

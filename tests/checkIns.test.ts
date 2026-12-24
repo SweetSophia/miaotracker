@@ -705,7 +705,7 @@ describe('complete backup round-trip and backward compatibility', () => {
         expect(new Set(reloaded.entries.map(e => e.id)).size).toBe(2);
     });
 
-    it('keeps updatedAt monotonic when wall clock steps backwards during upsertDailyCheckIn', () => {
+    it('keeps updatedAt strictly monotonic when wall clock stands still or steps backwards during upsertDailyCheckIn', () => {
         const initial = upsertDailyCheckIn(
             { entries: [], customTags: [] },
             { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 3, tags: [] },
@@ -717,15 +717,15 @@ describe('complete backup round-trip and backward compatibility', () => {
             4_000,
         );
         expect(edited.entries[0].mood).toBe(5);
-        expect(edited.entries[0].updatedAt).toBe(5_000);
+        expect(edited.entries[0].updatedAt).toBe(5_001);
     });
 
-    it('reports unreadable or dropped check-in data in complete backup export report', () => {
+    it('reports unreadable, future-stamped, duplicate-date, and invalid custom-tag check-in data cleanly on export', () => {
         const now = Date.UTC(2026, 11, 24, 12, 0, 0);
         const corruptStorage = memoryStorage({
             [nsFor('local', CHECK_IN_STORAGE_SUFFIX)]: '{not-json',
         });
-        const report = buildCompleteBackupBundleReportFromStorage(
+        const corruptReport = buildCompleteBackupBundleReportFromStorage(
             corruptStorage,
             'local',
             'transfem',
@@ -733,8 +733,63 @@ describe('complete backup round-trip and backward compatibility', () => {
             new Date(now).toISOString(),
             now,
         );
-        expect(report.invalidRecords).toBeGreaterThanOrEqual(1);
-        expect(report.issues.some(issue => issue.includes('checkIns'))).toBe(true);
+        expect(corruptReport.invalidRecords).toBeGreaterThanOrEqual(1);
+        expect(corruptReport.droppedRecords).toBeGreaterThanOrEqual(corruptReport.invalidRecords);
+        expect(corruptReport.issues.some(issue => issue.includes('checkIns'))).toBe(true);
+
+        const mixedStorage = memoryStorage({
+            [nsFor('local', CHECK_IN_STORAGE_SUFFIX)]: JSON.stringify({
+                entries: [
+                    {
+                        id: 'valid-older',
+                        date: '2026-12-24',
+                        timeH: now / 3_600_000,
+                        mood: 3,
+                        tags: [],
+                        updatedAt: now - 20_000,
+                    },
+                    {
+                        id: 'valid-newer',
+                        date: '2026-12-24',
+                        timeH: now / 3_600_000,
+                        mood: 5,
+                        tags: ['calm'],
+                        updatedAt: now - 10_000,
+                    },
+                    {
+                        id: 'future-entry',
+                        date: '2026-12-23',
+                        timeH: now / 3_600_000 - 24,
+                        mood: 4,
+                        tags: [],
+                        updatedAt: now + 600_000,
+                    },
+                ],
+                customTags: ['Walk', 'walk', 'bad\ntag'],
+            }),
+        });
+        const mixedReport = buildCompleteBackupBundleReportFromStorage(
+            mixedStorage,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+        // 1 future entry + 1 invalid tag => invalidRecords = 2; plus 1 collapsed date + 1 dup tag => droppedRecords = 4.
+        expect(mixedReport.invalidRecords).toBe(2);
+        expect(mixedReport.droppedRecords).toBe(4);
+        expect(mixedReport.bundle.checkIns?.entries.map(e => e.id)).toEqual(['valid-newer']);
+        expect(mixedReport.bundle.checkIns?.customTags).toEqual(['Walk']);
+        // Exported bundle must pass its own importer with zero check-in errors.
+        const preview = inspectCompleteBackupBundle(mixedReport.bundle, {
+            storage: memoryStorage(),
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(preview.blocked).not.toContain('checkIns');
     });
 });
 

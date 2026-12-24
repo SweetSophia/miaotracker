@@ -390,53 +390,150 @@ export function readCheckInsFromStorage(storage: StorageLike, owner: string): Da
 
 export interface CheckInExportReadResult {
     store: DailyCheckInStore;
+    droppedRecords: number;
     invalidRecords: number;
+    duplicateIds: string[];
     issues: string[];
 }
 
 /**
- * Read stored check-ins for complete-backup export while reporting unreadable
- * JSON or dropped invalid entries instead of silently omitting them.
+ * Read stored check-ins for complete-backup export using the same clock-skew
+ * bound as the importer, separating invalid entries from collapsed duplicates
+ * and over-cap drops while preserving `droppedRecords >= invalidRecords`.
  */
-export function readCheckInsForExport(storage: StorageLike, owner: string): CheckInExportReadResult {
+export function readCheckInsForExport(
+    storage: StorageLike,
+    owner: string,
+    options?: ValidateCheckInBackupOptions,
+): CheckInExportReadResult {
     const raw = storage.getItem(nsFor(owner, CHECK_IN_STORAGE_SUFFIX));
-    if (!raw) return { store: { entries: [], customTags: [] }, invalidRecords: 0, issues: [] };
+    if (!raw) {
+        return {
+            store: { entries: [], customTags: [] },
+            droppedRecords: 0,
+            invalidRecords: 0,
+            duplicateIds: [],
+            issues: [],
+        };
+    }
     let parsed: unknown;
     try {
         parsed = JSON.parse(raw);
     } catch {
         return {
             store: { entries: [], customTags: [] },
+            droppedRecords: 1,
             invalidRecords: 1,
+            duplicateIds: [],
             issues: ['checkIns: stored value is not readable JSON'],
         };
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return {
             store: { entries: [], customTags: [] },
+            droppedRecords: 1,
             invalidRecords: 1,
+            duplicateIds: [],
             issues: ['checkIns: stored value is not an object'],
         };
     }
     const obj = parsed as Record<string, unknown>;
     const issues: string[] = [];
+    const duplicateIds: string[] = [];
+    let droppedRecords = 0;
     let invalidRecords = 0;
-    const store = sanitizeCheckInStore(parsed);
+    const now = options?.now;
+    const maxClockSkewMs = options?.maxClockSkewMs ?? 0;
+
+    const byDate = new Map<string, DailyCheckIn>();
+    let invalidEntries = 0;
+    let collapsedDates = 0;
+    let overCapEntries = 0;
     if (obj.entries !== undefined && !Array.isArray(obj.entries)) {
         invalidRecords++;
+        droppedRecords++;
         issues.push('checkIns.entries: stored value is not an array');
     } else if (Array.isArray(obj.entries)) {
-        const dropped = obj.entries.length - store.entries.length;
-        if (dropped > 0) {
-            invalidRecords += dropped;
-            issues.push(`checkIns.entries: skipped ${dropped} invalid or duplicate record(s)`);
+        for (const candidate of obj.entries) {
+            const entry = sanitizeCheckIn(candidate);
+            const futureStamp =
+                entry?.updatedAt !== undefined && now !== undefined && entry.updatedAt > now + maxClockSkewMs;
+            if (!entry || futureStamp) {
+                invalidEntries++;
+                continue;
+            }
+            const prev = byDate.get(entry.date);
+            if (prev) {
+                collapsedDates++;
+                if ((entry.updatedAt ?? 0) >= (prev.updatedAt ?? 0)) byDate.set(entry.date, entry);
+            } else if (byDate.size >= MAX_CHECK_IN_ENTRIES) {
+                overCapEntries++;
+            } else {
+                byDate.set(entry.date, entry);
+            }
+        }
+        if (invalidEntries > 0) {
+            invalidRecords += invalidEntries;
+            droppedRecords += invalidEntries;
+            issues.push(`checkIns.entries: skipped ${invalidEntries} invalid or future-stamped record(s)`);
+        }
+        if (collapsedDates > 0) {
+            droppedRecords += collapsedDates;
+            issues.push(`checkIns.entries: collapsed ${collapsedDates} duplicate-date record(s)`);
+        }
+        if (overCapEntries > 0) {
+            droppedRecords += overCapEntries;
+            issues.push(`checkIns.entries: dropped ${overCapEntries} record(s) beyond limit`);
         }
     }
+
+    const sorted = sortEntriesNewestFirst([...byDate.values()]);
+    const seenIds = new Set<string>();
+    const entries = sorted.map(entry => {
+        if (seenIds.has(entry.id)) {
+            duplicateIds.push(entry.id);
+            issues.push(`checkIns.entries: disambiguated duplicate id ${entry.id}`);
+        }
+        const uniqueId = disambiguateCheckInId(entry.id, entry.date, seenIds);
+        seenIds.add(uniqueId);
+        return uniqueId === entry.id ? entry : { ...entry, id: uniqueId };
+    });
+
+    const customTags: string[] = [];
     if (obj.customTags !== undefined && !Array.isArray(obj.customTags)) {
         invalidRecords++;
+        droppedRecords++;
         issues.push('checkIns.customTags: stored value is not an array');
+    } else if (Array.isArray(obj.customTags)) {
+        const seenTags = new Set<string>();
+        let invalidTags = 0;
+        let droppedTags = 0;
+        for (const rawTag of obj.customTags) {
+            const tag = normalizeCustomTag(rawTag);
+            if (!tag) {
+                invalidTags++;
+                continue;
+            }
+            const key = tag.toLowerCase();
+            if (seenTags.has(key) || customTags.length >= MAX_CUSTOM_TAGS) {
+                droppedTags++;
+                continue;
+            }
+            seenTags.add(key);
+            customTags.push(tag);
+        }
+        if (invalidTags > 0) {
+            invalidRecords += invalidTags;
+            droppedRecords += invalidTags;
+            issues.push(`checkIns.customTags: skipped ${invalidTags} invalid tag(s)`);
+        }
+        if (droppedTags > 0) {
+            droppedRecords += droppedTags;
+            issues.push(`checkIns.customTags: dropped ${droppedTags} duplicate or over-cap tag(s)`);
+        }
     }
-    return { store, invalidRecords, issues };
+
+    return { store: { entries, customTags }, droppedRecords, invalidRecords, duplicateIds, issues };
 }
 
 export function writeCheckInsToStorage(storage: StorageLike, owner: string, store: DailyCheckInStore): void {
@@ -455,7 +552,7 @@ export function upsertDailyCheckIn(
     const sanitized = sanitizeCheckIn({
         ...entry,
         id: existing?.id ?? entry.id,
-        updatedAt: Math.max(now, existing?.updatedAt ?? 0),
+        updatedAt: existing?.updatedAt !== undefined ? Math.max(now, existing.updatedAt + 1) : now,
     });
     if (!sanitized) throw new Error('Invalid daily check-in');
     const rest = store.entries.filter(item => item.date !== sanitized.date);
