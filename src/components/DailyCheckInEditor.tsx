@@ -13,6 +13,7 @@ import {
     MOOD_LEVELS,
     MOOD_META,
     civilDateToLocalNoon,
+    localCivilDate,
     type AddCustomTagResult,
     type BuiltInCheckInTag,
     type DailyCheckIn,
@@ -72,7 +73,16 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
     const customInputRef = useRef<HTMLInputElement | null>(null);
     const headingRef = useRef<HTMLHeadingElement | null>(null);
 
-    useNativeBackOwner(onCancel, !saving);
+    const closeCustomInput = () => {
+        setAddingCustom(false);
+        setCustomDraft('');
+        setCustomError(null);
+    };
+
+    useNativeBackOwner(() => {
+        if (addingCustom) closeCustomInput();
+        else onCancel();
+    }, !saving);
     useEscape(onCancel, !saving && !addingCustom);
 
     useEffect(() => {
@@ -109,11 +119,18 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
 
     const toggleCustomTag = (label: string) => {
         const key = label.toLowerCase();
-        setSelectedCustomTags(prev =>
-            prev.some(item => item.toLowerCase() === key)
-                ? prev.filter(item => item.toLowerCase() !== key)
-                : [...prev, label],
-        );
+        const isSelected = selectedCustomTags.some(item => item.toLowerCase() === key);
+        if (isSelected) {
+            setSelectedCustomTags(prev => prev.filter(item => item.toLowerCase() !== key));
+            setCustomError(null);
+            return;
+        }
+        if (selectedCustomTags.length >= MAX_CUSTOM_TAGS) {
+            setCustomError(copy.customErrLimit.replace('{max}', String(MAX_CUSTOM_TAGS)));
+            return;
+        }
+        setCustomError(null);
+        setSelectedCustomTags(prev => [...prev, label]);
     };
 
     const handleAddCustom = async () => {
@@ -138,9 +155,12 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 return;
             }
             const lower = outcome.tag.toLowerCase();
-            setSelectedCustomTags(prev =>
-                prev.some(item => item.toLowerCase() === lower) ? prev : [...prev, outcome.tag],
-            );
+            const alreadySelected = selectedCustomTags.some(item => item.toLowerCase() === lower);
+            if (!alreadySelected && selectedCustomTags.length >= MAX_CUSTOM_TAGS) {
+                setCustomError(copy.customErrLimit.replace('{max}', String(MAX_CUSTOM_TAGS)));
+            } else if (!alreadySelected) {
+                setSelectedCustomTags(prev => [...prev, outcome.tag]);
+            }
             setCustomDraft('');
             setAddingCustom(false);
         } finally {
@@ -154,7 +174,17 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         setSaving(true);
         setSaveError(null);
         try {
-            const timeH = existing ? existing.timeH : Date.now() / 3_600_000;
+            const nowMs = Date.now();
+            // If the editor was opened before midnight and submitted after, keep
+            // the anchor inside `date` so chart and History stay on the same day.
+            let timeH = existing ? existing.timeH : nowMs / 3_600_000;
+            if (!existing && localCivilDate(nowMs) !== date) {
+                const anchor = civilDateToLocalNoon(date);
+                if (!Number.isNaN(anchor.getTime())) {
+                    anchor.setHours(23, 59, 0, 0);
+                    timeH = anchor.getTime() / 3_600_000;
+                }
+            }
             const ok = await onSave({
                 id: existing?.id,
                 date,
@@ -342,9 +372,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                                         void handleAddCustom();
                                     } else if (e.key === 'Escape') {
                                         e.preventDefault();
-                                        setAddingCustom(false);
-                                        setCustomDraft('');
-                                        setCustomError(null);
+                                        closeCustomInput();
                                     }
                                 }}
                                 className="input-base min-h-10 flex-1 py-1.5 text-sm"
@@ -360,22 +388,18 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                             <button
                                 type="button"
                                 aria-label={t('btn.cancel')}
-                                onClick={() => {
-                                    setAddingCustom(false);
-                                    setCustomDraft('');
-                                    setCustomError(null);
-                                }}
+                                onClick={closeCustomInput}
                                 className="btn-ghost h-9 w-9 shrink-0 p-0"
                             >
                                 <Close size={15} />
                             </button>
                         </div>
-                        {customError && (
-                            <p id={customErrorId} role="alert" className="field-hint is-error">
-                                {customError}
-                            </p>
-                        )}
                     </div>
+                )}
+                {customError && (
+                    <p id={customErrorId} role="alert" className="field-hint is-error mt-1.5">
+                        {customError}
+                    </p>
                 )}
             </div>
 

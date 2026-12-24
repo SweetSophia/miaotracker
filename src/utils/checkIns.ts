@@ -393,7 +393,6 @@ export interface CheckInExportReadResult {
     store: DailyCheckInStore;
     droppedRecords: number;
     invalidRecords: number;
-    duplicateIds: string[];
     issues: string[];
 }
 
@@ -413,7 +412,6 @@ export function readCheckInsForExport(
             store: { entries: [], customTags: [] },
             droppedRecords: 0,
             invalidRecords: 0,
-            duplicateIds: [],
             issues: [],
         };
     }
@@ -425,7 +423,6 @@ export function readCheckInsForExport(
             store: { entries: [], customTags: [] },
             droppedRecords: 1,
             invalidRecords: 1,
-            duplicateIds: [],
             issues: ['checkIns: stored value is not readable JSON'],
         };
     }
@@ -434,13 +431,11 @@ export function readCheckInsForExport(
             store: { entries: [], customTags: [] },
             droppedRecords: 1,
             invalidRecords: 1,
-            duplicateIds: [],
             issues: ['checkIns: stored value is not an object'],
         };
     }
     const obj = parsed as Record<string, unknown>;
     const issues: string[] = [];
-    const duplicateIds: string[] = [];
     let droppedRecords = 0;
     let invalidRecords = 0;
     const now = options?.now;
@@ -491,11 +486,10 @@ export function readCheckInsForExport(
     const sorted = sortEntriesNewestFirst([...byDate.values()]);
     const seenIds = new Set<string>();
     const entries = sorted.map(entry => {
-        if (seenIds.has(entry.id)) {
-            duplicateIds.push(entry.id);
-            issues.push(`checkIns.entries: disambiguated duplicate id ${entry.id}`);
-        }
         const uniqueId = disambiguateCheckInId(entry.id, entry.date, seenIds);
+        if (uniqueId !== entry.id) {
+            issues.push(`checkIns.entries: disambiguated duplicate id ${entry.id} as ${uniqueId}`);
+        }
         seenIds.add(uniqueId);
         return uniqueId === entry.id ? entry : { ...entry, id: uniqueId };
     });
@@ -534,7 +528,7 @@ export function readCheckInsForExport(
         }
     }
 
-    return { store: { entries, customTags }, droppedRecords, invalidRecords, duplicateIds, issues };
+    return { store: { entries, customTags }, droppedRecords, invalidRecords, issues };
 }
 
 export function writeCheckInsToStorage(storage: StorageLike, owner: string, store: DailyCheckInStore): void {
@@ -551,10 +545,10 @@ export function upsertDailyCheckIn(
 ): DailyCheckInStore {
     const existing = store.entries.find(item => item.date === entry.date);
     const prevStamp = existing?.updatedAt;
-    // Keep revisions strictly monotonic on rapid or slightly-skewed edits,
-    // while letting a badly future-stamped entry self-heal back to `now`.
+    // Keep revisions strictly monotonic on rapid or slightly-skewed edits
+    // while never pushing `updatedAt` past the 5-minute skew ceiling.
     const updatedAt =
-        prevStamp !== undefined && prevStamp <= now + MAX_LOCAL_CLOCK_SKEW_MS ? Math.max(now, prevStamp + 1) : now;
+        prevStamp !== undefined && prevStamp < now + MAX_LOCAL_CLOCK_SKEW_MS ? Math.max(now, prevStamp + 1) : now;
     const sanitized = sanitizeCheckIn({
         ...entry,
         id: existing?.id ?? entry.id,

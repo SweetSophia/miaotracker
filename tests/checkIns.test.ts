@@ -753,17 +753,27 @@ describe('complete backup round-trip and backward compatibility', () => {
         expect(backwards.entries[0].mood).toBe(5);
         expect(backwards.entries[0].updatedAt).toBeGreaterThan(sameMs.entries[0].updatedAt!);
 
-        // A badly future-stamped entry (> 5 min ahead of now) self-heals back to `now` on edit.
-        const badFuture: DailyCheckInStore = {
-            entries: [{ id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 2, tags: [], updatedAt: 1_000_000 }],
+        // A badly future-stamped entry (>= 5 min ahead of now) self-heals back to `now` on edit
+        // so the +1 bump can never exceed the 5-minute clock-skew ceiling.
+        const exactBoundary: DailyCheckInStore = {
+            entries: [
+                {
+                    id: 'ci-1',
+                    date: '2026-12-24',
+                    timeH: 499_448,
+                    mood: 2,
+                    tags: [],
+                    updatedAt: 100_000 + 5 * 60 * 1000,
+                },
+            ],
             customTags: [],
         };
-        const healed = upsertDailyCheckIn(
-            badFuture,
+        const healedBoundary = upsertDailyCheckIn(
+            exactBoundary,
             { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
             100_000,
         );
-        expect(healed.entries[0].updatedAt).toBe(100_000);
+        expect(healedBoundary.entries[0].updatedAt).toBe(100_000);
     });
 
     it('reports unreadable, future-stamped, duplicate-date, and invalid custom-tag check-in data cleanly on export', () => {
