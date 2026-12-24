@@ -42,6 +42,7 @@ export const MAX_CUSTOM_TAGS = 20;
 export const MAX_CUSTOM_TAG_LENGTH = 32;
 export const MAX_NOTE_LENGTH = 300;
 export const MAX_CHECK_IN_ENTRIES = 10_000;
+const MAX_LOCAL_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 export const CHECK_IN_STORAGE_SUFFIX = 'check-ins';
 
@@ -549,10 +550,15 @@ export function upsertDailyCheckIn(
     now: number = Date.now(),
 ): DailyCheckInStore {
     const existing = store.entries.find(item => item.date === entry.date);
+    const prevStamp = existing?.updatedAt;
+    // Keep revisions strictly monotonic on rapid or slightly-skewed edits,
+    // while letting a badly future-stamped entry self-heal back to `now`.
+    const updatedAt =
+        prevStamp !== undefined && prevStamp <= now + MAX_LOCAL_CLOCK_SKEW_MS ? Math.max(now, prevStamp + 1) : now;
     const sanitized = sanitizeCheckIn({
         ...entry,
         id: existing?.id ?? entry.id,
-        updatedAt: existing?.updatedAt !== undefined ? Math.max(now, existing.updatedAt + 1) : now,
+        updatedAt,
     });
     if (!sanitized) throw new Error('Invalid daily check-in');
     const rest = store.entries.filter(item => item.date !== sanitized.date);
@@ -626,7 +632,9 @@ export interface CheckInMergeResult {
  *   cannot later overwrite a newer identical copy).
  * - Custom tag lists are unioned up to MAX_CUSTOM_TAGS.
  */
-export function mergeCheckInStores(current: DailyCheckInStore, incoming: DailyCheckInStore): CheckInMergeResult {
+export function mergeCheckInStores(currentRaw: DailyCheckInStore, incomingRaw: DailyCheckInStore): CheckInMergeResult {
+    const current = sanitizeCheckInStore(currentRaw);
+    const incoming = sanitizeCheckInStore(incomingRaw);
     const byDate = new Map<string, DailyCheckIn>();
     for (const entry of current.entries) byDate.set(entry.date, entry);
 

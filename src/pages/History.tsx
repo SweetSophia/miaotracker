@@ -228,7 +228,7 @@ const History: React.FC<HistoryProps> = ({
         const fallback = survivingRow ?? activePill;
         if (fallback) focusAndReveal(fallback);
         else document.getElementById('main-content')?.focus({ preventScroll: true });
-    }, [editingId]);
+    }, [editingId, editingCheckInId]);
 
     useEffect(() => {
         if (!saved) return;
@@ -381,8 +381,14 @@ const History: React.FC<HistoryProps> = ({
     };
 
     const closeCheckInEdit = (restoreFocus = true) => {
+        const willFilterOut = activeRouteFilter !== 'all' && activeRouteFilter !== 'check-ins';
         const row = editingCheckInRowRef.current;
         editingCheckInRowRef.current = null;
+        if (restoreFocus && willFilterOut) {
+            restoreFilteredFocusRef.current = true;
+            setEditingCheckInId(null);
+            return;
+        }
         setEditingCheckInId(null);
         if (restoreFocus && row) focusAndReveal(row);
     };
@@ -510,9 +516,14 @@ const History: React.FC<HistoryProps> = ({
                         if (isSaved) savedRowRef.current = el;
                         if (isEditing) editingRowRef.current = el;
                     }}
-                    onClick={() =>
-                        selectMode ? toggleSelected(ev.id) : isEditing ? closeEdit(ev) : setEditingId(ev.id)
-                    }
+                    onClick={() => {
+                        if (selectMode) toggleSelected(ev.id);
+                        else if (isEditing) closeEdit(ev);
+                        else {
+                            setEditingCheckInId(null);
+                            setEditingId(ev.id);
+                        }
+                    }}
                     {...(selectMode
                         ? { role: 'checkbox', 'aria-checked': isSelected }
                         : { 'aria-expanded': isEditing })}

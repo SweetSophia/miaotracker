@@ -292,7 +292,7 @@ describe('record store allowlist, commands, and sign-out cleanup', () => {
 describe('complete backup round-trip and backward compatibility', () => {
     const now = Date.UTC(2026, 11, 24, 12, 0, 0);
 
-    it('omits checkIns when empty and round-trips through export, merge, and replace when populated', () => {
+    it('exports explicit empty checkIns so replace clears check-ins, and round-trips when populated', () => {
         const emptyStorage = memoryStorage();
         const emptyBundle = buildCompleteBackupBundleFromStorage(
             emptyStorage,
@@ -302,7 +302,34 @@ describe('complete backup round-trip and backward compatibility', () => {
             new Date(now).toISOString(),
             now,
         );
-        expect(emptyBundle.checkIns).toBeUndefined();
+        expect(emptyBundle.checkIns).toEqual({ entries: [], customTags: [] });
+
+        // Restoring an empty-check-in backup via Replace clears check-ins on the target device.
+        const populatedTarget = memoryStorage();
+        writeCheckInsToStorage(populatedTarget, 'local', {
+            entries: [
+                {
+                    id: 'old-ci',
+                    date: '2026-12-22',
+                    timeH: 499_400,
+                    mood: 3,
+                    tags: ['calm'],
+                    updatedAt: now - 50_000,
+                },
+            ],
+            customTags: ['Old tag'],
+        });
+        const clearedReplace = replaceCompleteBackupBundleToStorage(emptyBundle, {
+            storage: populatedTarget,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(clearedReplace.applied).toContain('checkIns');
+        expect(clearedReplace.checkIns).toEqual({ entries: [], customTags: [] });
+        expect(readCheckInsFromStorage(populatedTarget, 'local')).toEqual({ entries: [], customTags: [] });
+        expect(populatedTarget.getItem(nsFor('local', CHECK_IN_STORAGE_SUFFIX))).toBeNull();
 
         const sourceStorage = memoryStorage();
         const sourceStore: DailyCheckInStore = {
@@ -705,19 +732,38 @@ describe('complete backup round-trip and backward compatibility', () => {
         expect(new Set(reloaded.entries.map(e => e.id)).size).toBe(2);
     });
 
-    it('keeps updatedAt strictly monotonic when wall clock stands still or steps backwards during upsertDailyCheckIn', () => {
+    it('keeps updatedAt strictly monotonic when wall clock stands still or steps backwards, and self-heals bad future stamps', () => {
         const initial = upsertDailyCheckIn(
             { entries: [], customTags: [] },
             { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 3, tags: [] },
             5_000,
         );
-        const edited = upsertDailyCheckIn(
+        const sameMs = upsertDailyCheckIn(
             initial,
+            { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
+            5_000,
+        );
+        expect(sameMs.entries[0].updatedAt).toBeGreaterThan(initial.entries[0].updatedAt!);
+
+        const backwards = upsertDailyCheckIn(
+            sameMs,
             { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 5, tags: ['calm'] },
             4_000,
         );
-        expect(edited.entries[0].mood).toBe(5);
-        expect(edited.entries[0].updatedAt).toBe(5_001);
+        expect(backwards.entries[0].mood).toBe(5);
+        expect(backwards.entries[0].updatedAt).toBeGreaterThan(sameMs.entries[0].updatedAt!);
+
+        // A badly future-stamped entry (> 5 min ahead of now) self-heals back to `now` on edit.
+        const badFuture: DailyCheckInStore = {
+            entries: [{ id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 2, tags: [], updatedAt: 1_000_000 }],
+            customTags: [],
+        };
+        const healed = upsertDailyCheckIn(
+            badFuture,
+            { id: 'ci-1', date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
+            100_000,
+        );
+        expect(healed.entries[0].updatedAt).toBe(100_000);
     });
 
     it('reports unreadable, future-stamped, duplicate-date, and invalid custom-tag check-in data cleanly on export', () => {

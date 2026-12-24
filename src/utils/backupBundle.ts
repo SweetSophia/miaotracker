@@ -1164,7 +1164,6 @@ export function buildCompleteBackupBundleReportFromStorage(
     const checkIns = checkInsExport.store;
     droppedRecords += checkInsExport.droppedRecords;
     invalidRecords += checkInsExport.invalidRecords;
-    for (const id of checkInsExport.duplicateIds) duplicateIds.add(id);
     issues.push(...checkInsExport.issues);
 
     return {
@@ -1183,7 +1182,7 @@ export function buildCompleteBackupBundleReportFromStorage(
             ...(birthYear !== undefined && birthYearUpdatedAt !== undefined ? { birthYearUpdatedAt } : {}),
             ...(modelSettings ? { modelSettings } : {}),
             ...(modelSettings && modelSettingsUpdatedAt !== undefined ? { modelSettingsUpdatedAt } : {}),
-            ...(!isCheckInStoreEmpty(checkIns) ? { checkIns } : {}),
+            checkIns,
             calibration: calibrationFrom(modelSettings ?? active),
             preferences: readPortablePreferences(storage),
         },
