@@ -11,13 +11,17 @@ The signed APK passed v2 and v3 signature verification (`v1=false`, `v2=true`, `
 
 ## Signed offline upgrade
 
-An Android 17 emulator (API 37, 16 KiB page size) had Wi-Fi and mobile data disabled. The signed 2.4.1 APK (`versionCode 25`, `appId 10234`) was installed cleanly and used to log a synthetic 2.00 mg sublingual estradiol valerate dose. After an in-place upgrade with `adb install -r` to the signed 2.5.0 APK (`versionCode 26`) and a force-stop, the numeric Android `appId` (`10234`) and `firstInstallTime` were unchanged. The 2.4.1 dose and its live hormone timeline curve remained intact on Overview.
+An Android 17 emulator (API 37, 16 KiB page size) had Wi-Fi and mobile data disabled. The signed 2.4.1 APK (`versionCode 25`, `appId 10234`, verified SHA-256 `a31f4f58d2ac4ae90f0e79b9986375e5668305c37f19306ead82ca987e0f6005`) was installed cleanly and used to log a synthetic 2.00 mg sublingual estradiol valerate dose. After an in-place upgrade with `adb install -r` to the signed 2.5.0 APK (`versionCode 26`) and a force-stop, the numeric Android `appId` (`10234`) and `firstInstallTime` were unchanged. The 2.4.1 dose and its live hormone timeline curve remained intact on Overview.
+
+## Complete backups
+
+On the same offline Android 17 emulator (Wi-Fi and mobile data disabled), the signed 2.5.0 APK was used to save a synthetic 2.00 mg sublingual estradiol valerate dose, a 550 pmol/L estradiol lab result, and a daily check-in (`Good`, `Calm`, `High libido`, `Good energy`, note `Steady`). A complete backup was exported through Android's document picker (`ACTION_CREATE_DOCUMENT`), app data was cleared with `pm clear org.askarys.hrttracker`, and the exported JSON file was restored through Android's document picker (`ACTION_OPEN_DOCUMENT`, `Merge`). After a force-stop and relaunch, the dose, live hormone curve, 550 pmol/L lab result, daily check-in card, check-in note in History, and restored display language were all intact.
 
 ## Daily check-ins and backups
 
 - On the upgraded signed 2.5.0 build, logged a daily check-in (`Good`, `Calm`, `High libido`) from Overview, force-stopped and relaunched the app, and verified that both the upgraded 2.4.1 dose and the new check-in persisted in SQLCipher with the `Check-ins` chart toggle visible.
 - Chromium Playwright mobile tests (`e2e/mobile/daily-checkin.spec.ts` and `e2e/mobile/history-route-filter.spec.ts`) verified Overview check-in creation, persistence across reload, toggleable hormone chart markers, History filtering, inline editing and deletion, Escape and focus restoration, and custom tag retention on past entries.
-- Unit and contract tests (`tests/checkIns.test.ts`, `tests/backupBundle.test.ts`, `tests/backupWarnings.test.ts`, `tests/native-storage-contract-fixture.test.ts`, and `tests/translations.test.ts`) verified complete backup export, merge, replace (including clearing check-ins on empty-store replace and preserving legacy backups without `checkIns`), clock-skew bounds, 128-character duplicate-ID handling, and 10-language parity.
+- Unit and contract tests (`tests/checkIns.test.ts`, `tests/backupBundle.test.ts`, `tests/backupWarnings.test.ts`, `tests/native-storage-contract-fixture.test.ts`, and `tests/translations.test.ts`) verified complete backup export, merge, replace (including clearing check-ins on empty-store replace, and leaving existing local check-ins untouched when restoring a pre-2.5.0 backup that has no check-in category), clock-skew bounds, 128-character duplicate-ID handling, and 10-language parity.
 
 ## Offline notices and source
 
