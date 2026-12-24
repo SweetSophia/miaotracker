@@ -39,6 +39,7 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 ### Records and exports
 
 - **On-device records.** Log doses and lab results in feminizing and masculinizing modes. Records are encrypted at rest in a local SQLCipher database with a key protected by Android Keystore.
+- **Daily mood check-ins.** Log one quick mood and symptom check-in per day from Overview with a five-step cat face scale, built-in and custom quick tags, and an optional short note. Check-ins appear as toggleable markers on the hormone chart, group alongside doses in History, and are included in complete backups while staying out of widgets, reminders, and default PDF reports.
 - **Lab panels.** In **Labs → Add lab result**, record estradiol, testosterone, progesterone, prolactin, FSH, LH and SHBG from one draw. Edit or delete readings individually, filter by marker and choose what goes into a PDF. [Web imports preserve E2 and T only](./docs/mobile/lab-panels.md#backups-and-web-compatibility).
 - **Decimal entry.** Enter a dose or lab result as `1,5` or `1.5`. Both save the same value. Ambiguous entries such as `1,234` in English show a format hint.
 - **Complete backups.** Use Android's file picker to save records from both modes, plans, supplies, calibration, and portable settings as readable JSON or a password-protected backup. Choose to merge or replace when restoring. Losing the password makes the protected backup unrecoverable. You can also import compatible backups from the web tracker and earlier Android previews.
@@ -67,7 +68,7 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 
 ## Download for Android
 
-[Download the signed Android APK (MiaoTracker 2.4.1)](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.4.1/hrt-tracker-2.4.1.apk) · [Release notes](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.1)
+[Download the signed Android APK (MiaoTracker 2.5.0)](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.5.0/hrt-tracker-2.5.0.apk) · [Release notes](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.5.0)
 
 The app runs on Android 7.0 or newer. The shortcut requires Android 7.1 or newer and a compatible launcher. To update an earlier signed release or the private **HRT Tracker** beta, open the APK and choose **Update** to keep your records. If your installed version predates 2.3.0, open the downloaded APK manually this time. MiaoTracker’s package name (`org.askarys.hrttracker`) and signing key have passed Android developer verification. An iPhone version is planned.
 
