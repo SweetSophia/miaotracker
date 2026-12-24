@@ -50,3 +50,7 @@ test_data_*.json
 playwright-report/
 test-results/
 blob-report/
+
+# Local agent context
+AGENTS.md
+.agents/

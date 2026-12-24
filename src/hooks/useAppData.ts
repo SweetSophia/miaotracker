@@ -20,6 +20,7 @@ import { sortDoseHistory } from '../utils/doseHistory';
 import { detectRegimens, Supply } from '../utils/regimen';
 import { PlanItem, regimensFromPlan } from '../utils/plan';
 import { DoseTemplate, ModelSettings, QuickDose } from '../utils/backupState';
+import { addCustomTagToStore, type AddCustomTagResult, type DailyCheckIn } from '../utils/checkIns';
 import {
     buildCompleteBackupBundleReportFromStorage,
     type CompleteBackupMergeResult,
@@ -117,6 +118,7 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         supplies,
         pkParams,
         plan,
+        checkIns: checkInStore,
     } = active;
     const modelBirthYear = ageBeta ? birthYear : null;
     // Web Forecast and deferred demo consumers still use the UI engine's local overrides.
@@ -145,6 +147,17 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         edit({ kind: 'scalar', key: 'cal-history-mode', value });
     const setPkParams = (value: PKCustomParams) => edit({ kind: 'scalar', key: 'pk-params', value });
     const clearPkParams = () => edit({ kind: 'scalar', key: 'pk-params', value: null });
+    const saveDailyCheckIn = async (entry: Omit<DailyCheckIn, 'id' | 'updatedAt'> & { id?: string }) =>
+        edit({ kind: 'check-ins', action: 'upsert', entry: { ...entry, id: entry.id ?? uuidv4() } });
+    const deleteDailyCheckIn = async (idOrDate: string) => edit({ kind: 'check-ins', action: 'delete', idOrDate });
+    const addCustomCheckInTag = async (label: string): Promise<AddCustomTagResult> => {
+        const outcome = addCustomTagToStore(checkInStore, label);
+        if ('reason' in outcome) return outcome;
+        const saved = await edit({ kind: 'check-ins', action: 'add-custom-tag', label: outcome.tag });
+        return { ...outcome, saved };
+    };
+    const removeCustomCheckInTag = async (label: string) =>
+        edit({ kind: 'check-ins', action: 'remove-custom-tag', label });
     useEffect(() => {
         const timer = setInterval(refreshCurrentTime, 60000);
         return () => clearInterval(timer);
@@ -647,6 +660,12 @@ export const useAppData = (showDialog: ShowDialog, { withPrediction = false }: {
         supplies,
         saveSupply,
         deleteSupply,
+        checkIns: checkInStore.entries,
+        customCheckInTags: checkInStore.customTags,
+        saveDailyCheckIn,
+        deleteDailyCheckIn,
+        addCustomCheckInTag,
+        removeCustomCheckInTag,
         prepareImportedData,
         mergeImportedData,
         buildExportPayload,

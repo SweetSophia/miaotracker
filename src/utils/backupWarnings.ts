@@ -201,17 +201,18 @@ export function describeCompleteBackupReplace(
     preview: CompleteBackupPreview,
     { t, lang, user }: { t: Translate; lang: Lang; user: BackupTargetUser | null | undefined },
 ): string {
-    const records = Object.values(preview.counts).reduce(
-        (sum, counts) =>
-            sum +
-            counts.events +
-            counts.labResults +
-            counts.doseTemplates +
-            counts.quickDoses +
-            counts.supplies +
-            counts.plan,
-        0,
-    );
+    const records =
+        Object.values(preview.counts).reduce(
+            (sum, counts) =>
+                sum +
+                counts.events +
+                counts.labResults +
+                counts.doseTemplates +
+                counts.quickDoses +
+                counts.supplies +
+                counts.plan,
+            0,
+        ) + (preview.checkIns?.entries.length ?? 0);
     return joinSentences([
         countText('import.replace_complete_from', records, t).replace(
             '{date}',

@@ -17,6 +17,15 @@ import { createWidgetUndoReceipt } from '../utils/doseWidgets';
 import { normalizeSupply, type Supply } from '../utils/regimen';
 import { adjustedPlanEvent, canEditPlanDose, planEvent, type PlanDoseAdjustment, type PlanItem } from '../utils/plan';
 import { planAgenda } from '../utils/planOccurrences';
+import {
+    addCustomTagToStore,
+    deleteDailyCheckIn,
+    readCheckInsFromStorage,
+    removeCustomTagFromStore,
+    upsertDailyCheckIn,
+    writeCheckInsToStorage,
+    type DailyCheckIn,
+} from '../utils/checkIns';
 import type { RecordKind } from '../utils/syncMerge';
 
 const suffixes = {
@@ -33,6 +42,10 @@ export type RecordEdit =
     | { kind: ListKind; action: 'add' | 'update' | 'upsert'; records: readonly Item[] }
     | { kind: ListKind; action: 'delete'; ids: readonly string[] }
     | { kind: ListKind; action: 'clear' }
+    | { kind: 'check-ins'; action: 'upsert'; entry: Omit<DailyCheckIn, 'updatedAt'> }
+    | { kind: 'check-ins'; action: 'delete'; idOrDate: string }
+    | { kind: 'check-ins'; action: 'add-custom-tag'; label: string }
+    | { kind: 'check-ins'; action: 'remove-custom-tag'; label: string }
     | {
           kind: 'scalar';
           key: 'weight' | 'birth-year' | 'pk-params' | 'cal-method' | 'cal-history-mode' | 'age-beta';
@@ -48,6 +61,7 @@ export function readRecordState(context: RecordContext) {
             supplies: active.supplies.map(normalizeSupply).filter((s): s is Supply => s !== null),
             birthYear: isPlausibleBirthYear(year) ? year : null,
             ageBeta: storage.getItem(nsFor(context.scope.owner, 'age-beta')) === 'true',
+            checkIns: readCheckInsFromStorage(storage, context.scope.owner),
         };
     }).result;
 }
@@ -62,6 +76,19 @@ export function planEdit(context: RecordContext, edit: RecordEdit, now: number) 
     return planRecordOperation(context, storage => {
         const { owner, mode } = context.scope;
         if (edit.kind === 'scalar') return scalar(storage, owner, edit.key, edit.value, now);
+        if (edit.kind === 'check-ins') {
+            const current = readCheckInsFromStorage(storage, owner);
+            let next = current;
+            if (edit.action === 'upsert') next = upsertDailyCheckIn(current, edit.entry, now);
+            else if (edit.action === 'delete') next = deleteDailyCheckIn(current, edit.idOrDate);
+            else if (edit.action === 'add-custom-tag') {
+                const outcome = addCustomTagToStore(current, edit.label);
+                if (outcome.ok) next = outcome.store;
+            } else if (edit.action === 'remove-custom-tag') {
+                next = removeCustomTagFromStore(current, edit.label);
+            }
+            return writeCheckInsToStorage(storage, owner, next);
+        }
         const active = readRecordState(context);
         const previous: readonly Item[] = active[edit.kind];
         const syncKind = (['events', 'labResults', 'doseTemplates'] as string[]).includes(edit.kind);

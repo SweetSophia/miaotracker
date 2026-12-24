@@ -93,3 +93,10 @@ export const Wind = glyph('wind', 'Wind');
 export const Dice = glyph('dice', 'Dice');
 export const Rewind = glyph('rewind', 'Rewind');
 export const FastForward = glyph('fast-forward', 'FastForward');
+
+// Daily check-in cat moods
+export const CatRough = glyph('cat-rough', 'CatRough');
+export const CatLow = glyph('cat-low', 'CatLow');
+export const CatOkay = glyph('cat-okay', 'CatOkay');
+export const CatGood = glyph('cat-good', 'CatGood');
+export const CatGreat = glyph('cat-great', 'CatGreat');
