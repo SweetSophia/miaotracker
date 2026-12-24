@@ -1,6 +1,6 @@
 # MiaoTracker / 喵值 2.5.0 for Android
 
-**APK SHA-256** `TBD after release signing`
+**APK SHA-256** `7fff3e754bdb7f48eb91b912a48b9ef575134a319e17f5e8e1c592b453937a60`
 
 ## English
 
