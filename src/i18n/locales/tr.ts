@@ -1,6 +1,7 @@
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
+import { CHECK_IN_COPY } from '../checkInCopy';
 import { MOBILE_CREDITS } from '../mobileCredits';
 import { REGIMEN_FORMS } from '../regimenForms';
 import { REPORT_COPY } from '../reportCopy';
@@ -16,6 +17,7 @@ export const TR = {
     ...REPORT_COPY.tr,
     ...HELP_COPY.tr,
     ...DOSE_WIDGET_COPY.tr,
+    ...CHECK_IN_COPY.tr,
     'storage.startup_title': 'Yerel kayıtlar açılamadı',
     'storage.startup_retry': 'Yeniden yükle',
     'storage.startup_detail':

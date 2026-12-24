@@ -1,6 +1,7 @@
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
+import { CHECK_IN_COPY } from '../checkInCopy';
 import { MOBILE_CREDITS } from '../mobileCredits';
 import { REGIMEN_FORMS } from '../regimenForms';
 import { REPORT_COPY } from '../reportCopy';
@@ -12,6 +13,7 @@ export const KO = {
     ...REPORT_COPY.ko,
     ...HELP_COPY.ko,
     ...DOSE_WIDGET_COPY.ko,
+    ...CHECK_IN_COPY.ko,
     'storage.startup_title': '기기에 저장된 기록을 열 수 없습니다',
     'storage.startup_retry': '새로고침',
     'storage.startup_detail':

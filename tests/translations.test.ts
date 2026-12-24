@@ -7,6 +7,7 @@ import { PK_SANDBOX_MODELS } from '../src/domain/pkSandbox';
 import { Route } from '../src/domain/types';
 import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
 import { DOSE_WIDGET_COPY } from '../src/i18n/doseWidgetCopy';
+import { CHECK_IN_COPY } from '../src/i18n/checkInCopy';
 import { HELP_COPY } from '../src/i18n/helpCopy';
 import { LANG_CODES, type Lang } from '../src/i18n/languages';
 import { DE } from '../src/i18n/locales/de';
@@ -281,6 +282,7 @@ describe('complete language packs', () => {
             ...REPORT_COPY.de,
             ...HELP_COPY.de,
             ...DOSE_WIDGET_COPY.de,
+            ...CHECK_IN_COPY.de,
         },
         ru: TRANSLATIONS.ru,
         uk: TRANSLATIONS.uk,

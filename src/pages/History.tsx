@@ -3,14 +3,16 @@ import { useMounted } from '../hooks/useMounted';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AddCancelLabel } from '../components/StableLabel';
 import PageHeader, { PAGE_COLUMN, loggingHeaderAction, loggingHeaderActionAccent } from '../components/PageHeader';
-import { Trash, Select, Repeat, ChevronDown } from '../components/icons';
+import { Trash, Select, Repeat, ChevronDown, Icon } from '../components/icons';
+import { DailyCheckInEditor } from '../components/DailyCheckInEditor';
+import { MOOD_META, civilDateToLocalNoon, type AddCustomTagResult, type DailyCheckIn } from '../utils/checkIns';
 import Tick from '../components/Tick';
 import Switch from '../components/Switch';
 import Doodle from '../components/Doodle';
 import { v4 as uuidv4 } from 'uuid';
 import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isEstradiolEster, isTestosteroneEster } from '../../logic';
 import { patchRemovalPairs } from '../domain/shared/patch';
-import { LOCALE_MAP, formatTime, formatWearDays } from '../utils/helpers';
+import { LOCALE_MAP, createDayLabelFormatter, formatTime, formatWearDays } from '../utils/helpers';
 import { formatRecordDecimal, formatRecordSummary, parseRecordDecimal } from '../utils/recordDecimal';
 import { drugLabel, fill } from '../utils/regimenText';
 import { useDialog } from '../contexts/DialogContext';
@@ -135,6 +137,12 @@ interface HistoryProps {
      *  the Overview's chart) sent someone here to change it. */
     openEditId?: string | null;
     onOpenEditHandled?: () => void;
+    checkIns?: readonly DailyCheckIn[];
+    customCheckInTags?: readonly string[];
+    onSaveCheckIn?: (entry: Omit<DailyCheckIn, 'id' | 'updatedAt'> & { id?: string }) => Promise<boolean>;
+    onDeleteCheckIn?: (idOrDate: string) => Promise<boolean>;
+    onAddCustomCheckInTag?: (label: string) => Promise<AddCustomTagResult>;
+    onRemoveCustomCheckInTag?: (label: string) => Promise<boolean>;
 }
 
 const History: React.FC<HistoryProps> = ({
@@ -156,6 +164,12 @@ const History: React.FC<HistoryProps> = ({
     onAddPastDoses,
     openEditId,
     onOpenEditHandled,
+    checkIns = [],
+    customCheckInTags = [],
+    onSaveCheckIn,
+    onDeleteCheckIn,
+    onAddCustomCheckInTag,
+    onRemoveCustomCheckInTag,
 }) => {
     const { showDialog } = useDialog();
     const { lang } = useTranslation();
@@ -175,7 +189,8 @@ const History: React.FC<HistoryProps> = ({
     // Batch delete: selection mode over the list.
     const [selectMode, setSelectMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-    const [routeFilter, setRouteFilter] = useState<Route | 'all'>('all');
+    const [routeFilter, setRouteFilter] = useState<Route | 'all' | 'check-ins'>('all');
+    const [editingCheckInId, setEditingCheckInId] = useState<string | null>(null);
     useNativeBackOwner(() => {
         setSelectMode(false);
         setSelectedIds(new Set());
@@ -274,7 +289,14 @@ const History: React.FC<HistoryProps> = ({
         return Array.from(seen);
     }, [allEvents, nowH]);
     const activeRouteFilter =
-        routeFilter !== 'all' && availableRoutes.includes(routeFilter) && !selectMode ? routeFilter : 'all';
+        routeFilter === 'check-ins' && checkIns.length > 0 && !selectMode
+            ? 'check-ins'
+            : routeFilter !== 'all' &&
+                routeFilter !== 'check-ins' &&
+                availableRoutes.includes(routeFilter) &&
+                !selectMode
+              ? routeFilter
+              : 'all';
 
     // Each day split at now, so the planned part of today goes with the rest
     // of the planned doses and the part already taken stays in the list.
@@ -289,11 +311,37 @@ const History: React.FC<HistoryProps> = ({
             const filtered =
                 activeRouteFilter === 'all'
                     ? past
-                    : past.filter(e => e.route === activeRouteFilter || (!selectMode && e.id === editingId));
+                    : activeRouteFilter === 'check-ins'
+                      ? past.filter(e => !selectMode && e.id === editingId)
+                      : past.filter(e => e.route === activeRouteFilter || (!selectMode && e.id === editingId));
             if (filtered.length) pastDays.push({ ...day, events: filtered });
         }
     }
     const plannedCount = plannedDays.reduce((n, day) => n + day.events.length, 0);
+
+    const historyDays = (() => {
+        const formatLabel = createDayLabelFormatter(lang);
+        const byDay = new Map<string, { key: string; label: string; events: DoseEvent[]; checkIn?: DailyCheckIn }>();
+        for (const day of pastDays) {
+            byDay.set(day.key, { ...day });
+        }
+        const includeCheckIns = !selectMode && (activeRouteFilter === 'all' || activeRouteFilter === 'check-ins');
+        if (includeCheckIns) {
+            for (const entry of checkIns) {
+                const existing = byDay.get(entry.date);
+                if (existing) existing.checkIn = entry;
+                else {
+                    byDay.set(entry.date, {
+                        key: entry.date,
+                        label: formatLabel(civilDateToLocalNoon(entry.date)),
+                        events: [],
+                        checkIn: entry,
+                    });
+                }
+            }
+        }
+        return [...byDay.values()].sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+    })();
 
     const removedPatches = patchRemovalPairs(events ?? allEvents);
 
@@ -375,6 +423,7 @@ const History: React.FC<HistoryProps> = ({
         setSelectMode(true);
         setSelectedIds(new Set());
         setEditingId(null);
+        setEditingCheckInId(null);
         if (isQuickAddOpen) closeQuickAdd();
     };
 
@@ -578,12 +627,84 @@ const History: React.FC<HistoryProps> = ({
         );
     };
 
+    const renderCheckInRow = (entry: DailyCheckIn) => {
+        const isEditing = editingCheckInId === entry.id && !selectMode;
+        const meta = MOOD_META[entry.mood];
+        const tagSummary = [...entry.tags.map(tag => t(`checkIn.tag.${tag}`)), ...(entry.customTags ?? [])].join(', ');
+        const canEdit = !!(onSaveCheckIn && onDeleteCheckIn && onAddCustomCheckInTag && onRemoveCustomCheckInTag);
+        return (
+            <div
+                key={`checkin-${entry.id}`}
+                data-checkin-id={entry.id}
+                className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0"
+            >
+                <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                        setEditingId(null);
+                        setEditingCheckInId(prev => (prev === entry.id ? null : entry.id));
+                    }}
+                    aria-expanded={isEditing}
+                    className={`w-[calc(100%+1rem)] py-3.5 flex items-center gap-3 text-start cursor-pointer -mx-2 px-2 rounded-md hover:bg-[var(--surface-hover)] ${isEditing ? 'bg-[var(--surface-hover)]' : ''}`}
+                >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--accent-subtle)] text-[var(--accent-ink)]">
+                        <Icon name={meta.glyph} size={20} />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                            <span className="font-medium text-[var(--text)] text-sm">{t(meta.labelKey)}</span>
+                            <span className="ms-auto shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
+                                {formatTime(new Date(entry.timeH * 3600000))}
+                            </span>
+                        </div>
+                        {(tagSummary || entry.note) && (
+                            <p className="mt-1 text-xs text-[var(--text-muted)] [overflow-wrap:anywhere]">
+                                {tagSummary && entry.note ? `${tagSummary} — ${entry.note}` : tagSummary || entry.note}
+                            </p>
+                        )}
+                    </div>
+                    {canEdit && (
+                        <ChevronDown size={16} className={`chev ${muted} shrink-0 ${isEditing ? 'rotate-180' : ''}`} />
+                    )}
+                </button>
+                {canEdit && (
+                    <div className="disclosure" data-open={isEditing} {...inertWhen(!isEditing)}>
+                        <div className="disclosure-inner">
+                            <NativeBackScope active={isEditing}>
+                                {isEditing && (
+                                    <div className="pb-4 pt-2">
+                                        <DailyCheckInEditor
+                                            key={`${entry.date}-${entry.updatedAt ?? entry.id}`}
+                                            date={entry.date}
+                                            existing={entry}
+                                            customTags={customCheckInTags}
+                                            onSave={onSaveCheckIn}
+                                            onDelete={onDeleteCheckIn}
+                                            onAddCustomTag={onAddCustomCheckInTag}
+                                            onRemoveCustomTag={onRemoveCustomCheckInTag}
+                                            onCancel={() => setEditingCheckInId(null)}
+                                            hideHeading
+                                        />
+                                    </div>
+                                )}
+                            </NativeBackScope>
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     // `pinned` keeps the day's label under the header while its rows scroll
     // by. Not inside the planned section: that folds, and a fold clips.
     // A pinned label paints over the rows, so it stops 4px short of them and
     // the rows take the 4px up: the focus ring stands 4px off a row, and the
     // label's own padding hid the top of it on each day's first row.
-    const renderDay = ({ key, label, events: dayEvents }: DoseDayGroup, pinned: boolean) => {
+    const renderDay = (
+        { key, label, events: dayEvents, checkIn }: DoseDayGroup & { checkIn?: DailyCheckIn },
+        pinned: boolean,
+    ) => {
         const text = <span className="text-xs font-semibold text-[var(--text-muted)]">{label}</span>;
         return (
             <div key={key} className="history-day mb-4 last:mb-0">
@@ -592,7 +713,10 @@ const History: React.FC<HistoryProps> = ({
                 ) : (
                     <div className="pt-2 pb-1">{text}</div>
                 )}
-                <div className="glass-lens -mx-3 mt-1 px-3 sm:mx-0 sm:px-4">{dayEvents.map(renderRow)}</div>
+                <div className="glass-lens -mx-3 mt-1 px-3 sm:mx-0 sm:px-4">
+                    {checkIn && renderCheckInRow(checkIn)}
+                    {dayEvents.map(renderRow)}
+                </div>
             </div>
         );
     };
@@ -756,7 +880,7 @@ const History: React.FC<HistoryProps> = ({
 
             {/* The same empty state the Overview has, ending in the one thing
                 to do here. Not while the form is open: it is already doing it. */}
-            {groupedEvents.length === 0 && !isQuickAddOpen && (
+            {groupedEvents.length === 0 && checkIns.length === 0 && !isQuickAddOpen && (
                 <div className={`${PAGE_COLUMN} py-6`}>
                     <div className="glass-lens glass-lens-hero flex flex-col items-center text-center py-14 px-6">
                         <LogDoodle className="w-24 h-auto mb-6" />
@@ -800,7 +924,7 @@ const History: React.FC<HistoryProps> = ({
                 </div>
             )}
 
-            {availableRoutes.length > 1 && !selectMode && (
+            {availableRoutes.length + (checkIns.length > 0 ? 1 : 0) > 1 && !selectMode && (
                 <div
                     ref={filterBarRef}
                     className={`${PAGE_COLUMN} mb-3 flex items-center gap-2 overflow-x-auto scrollbar-hide py-1`}
@@ -813,6 +937,16 @@ const History: React.FC<HistoryProps> = ({
                     >
                         {t('history.filter_all')}
                     </button>
+                    {checkIns.length > 0 && (
+                        <button
+                            type="button"
+                            aria-pressed={activeRouteFilter === 'check-ins'}
+                            onClick={() => setRouteFilter('check-ins')}
+                            className="filter-pill"
+                        >
+                            {t('checkIn.history_filter')}
+                        </button>
+                    )}
                     {availableRoutes.map(route => (
                         <button
                             key={route}
@@ -827,9 +961,9 @@ const History: React.FC<HistoryProps> = ({
                 </div>
             )}
 
-            {pastDays.length > 0 && (
+            {historyDays.length > 0 && (
                 <div ref={pastRowsRef} className={PAGE_COLUMN}>
-                    {pastDays.map(day => renderDay(day, true))}
+                    {historyDays.map(day => renderDay(day, true))}
                 </div>
             )}
         </div>

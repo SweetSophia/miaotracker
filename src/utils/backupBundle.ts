@@ -81,6 +81,14 @@ import {
     type Tombstones,
 } from './syncMerge';
 import { applyReplaceJournal, type ReplaceJournalEntry } from './replaceJournal';
+import {
+    CHECK_IN_STORAGE_SUFFIX,
+    isCheckInStoreEmpty,
+    mergeCheckInStores,
+    readCheckInsFromStorage,
+    validateCheckInStoreForBackup,
+    type DailyCheckInStore,
+} from './checkIns';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
@@ -146,6 +154,8 @@ export interface CompleteBackupBundle extends CompleteBackupModelFields {
     /** Missing = the bundle says nothing; null = explicitly cleared. */
     pkParams?: PKCustomParams | null;
     pkParamsUpdatedAt?: number;
+    /** Optional daily mood & symptom check-ins and saved custom quick tags. */
+    checkIns?: DailyCheckInStore;
     calibration: CompleteBackupCalibration;
     preferences: PortablePreferences;
 }
@@ -262,6 +272,7 @@ export interface CompleteBackupPreview extends CompleteBackupModelFields {
     weightUpdatedAt?: number;
     pkParams?: PKCustomParams | null;
     pkParamsUpdatedAt?: number;
+    checkIns?: DailyCheckInStore;
     /** Per-kind deletion effect, including ids, shown before confirmation. */
     deletionImpact: CompleteBackupDeletionImpact[];
     /** How scalar LWW fields will resolve, including equal-time conflicts. */
@@ -284,6 +295,7 @@ export interface CompleteBackupMergeResult {
     pkParams?: PKCustomParams | null;
     birthYear?: number | null;
     modelSettings?: ModelSettings;
+    checkIns?: DailyCheckInStore;
     calibration?: CompleteBackupCalibration;
     /** Allowlisted values only. The caller applies them to React state. */
     preferences: PortablePreferences;
@@ -303,6 +315,7 @@ export function classifyCompleteBackupOutcome(result: CompleteBackupMergeResult)
         result.pkParams !== undefined ||
         result.birthYear !== undefined ||
         result.modelSettings !== undefined ||
+        result.checkIns !== undefined ||
         result.calibration !== undefined
     ) {
         return 'applied';
@@ -1142,6 +1155,7 @@ export function buildCompleteBackupBundleReportFromStorage(
         now,
         issues,
     );
+    const checkIns = readCheckInsFromStorage(storage, owner);
 
     return {
         bundle: {
@@ -1159,6 +1173,7 @@ export function buildCompleteBackupBundleReportFromStorage(
             ...(birthYear !== undefined && birthYearUpdatedAt !== undefined ? { birthYearUpdatedAt } : {}),
             ...(modelSettings ? { modelSettings } : {}),
             ...(modelSettings && modelSettingsUpdatedAt !== undefined ? { modelSettingsUpdatedAt } : {}),
+            ...(!isCheckInStoreEmpty(checkIns) ? { checkIns } : {}),
             calibration: calibrationFrom(modelSettings ?? active),
             preferences: readPortablePreferences(storage),
         },
@@ -1199,6 +1214,7 @@ interface ParsedBundle extends CompleteBackupModelFields {
     weightUpdatedAt?: number;
     pkParams?: PKCustomParams | null;
     pkParamsUpdatedAt?: number;
+    checkIns?: DailyCheckInStore;
 }
 
 const parseBundle = (raw: unknown, now: number): ParsedBundle => {
@@ -1398,6 +1414,13 @@ const parseBundle = (raw: unknown, now: number): ParsedBundle => {
     // its effective value comes from the tuple when the file supplies one.
     if (calibration && modelSettings) calibration = calibrationFrom(modelSettings);
 
+    let checkIns: DailyCheckInStore | undefined;
+    if (raw.checkIns !== undefined) {
+        const validated = validateCheckInStoreForBackup(raw.checkIns);
+        if (validated.store) checkIns = validated.store;
+        else categoryErrors.checkIns = validated.errors;
+    }
+
     return {
         errors,
         createdAt: raw.createdAt as string,
@@ -1424,6 +1447,7 @@ const parseBundle = (raw: unknown, now: number): ParsedBundle => {
         birthYearUpdatedAt: birthYearStamp.value,
         modelSettings,
         modelSettingsUpdatedAt: modelSettingsStamp.value,
+        checkIns,
     };
 };
 
@@ -2185,6 +2209,7 @@ export function inspectCompleteBackupBundle(raw: unknown, context: CompleteBacku
         birthYearUpdatedAt: parsed.birthYearUpdatedAt,
         modelSettings: parsed.modelSettings,
         modelSettingsUpdatedAt: parsed.modelSettingsUpdatedAt,
+        ...(parsed.checkIns !== undefined ? { checkIns: parsed.checkIns } : {}),
         deletionImpact: reconciled.deletionImpact,
         scalars: reconciled.scalarPlan.preview,
     };
@@ -2221,6 +2246,7 @@ export function completeBackupPreviewFingerprint(preview: CompleteBackupPreview)
         birthYearUpdatedAt: preview.birthYearUpdatedAt,
         modelSettings: preview.modelSettings,
         modelSettingsUpdatedAt: preview.modelSettingsUpdatedAt,
+        ...(preview.checkIns !== undefined ? { checkIns: preview.checkIns } : {}),
         deletionImpact: preview.deletionImpact,
         scalars: preview.scalars,
     });
@@ -2385,6 +2411,19 @@ export function mergeCompleteBackupBundleToStorage(
     } else if (scalars.calibration?.action === 'blocked' || scalars.calibration?.action === 'skipped') {
         result.skipped.push('calibration');
     }
+    if (parsed.checkIns && !reconciled.blocked.has('checkIns')) {
+        const merged = mergeCheckInStores(readCheckInsFromStorage(context.storage, context.owner), parsed.checkIns);
+        if (merged.addedEntries > 0 || merged.updatedEntries > 0 || merged.addedCustomTags > 0) {
+            writes.push({
+                key: nsFor(context.owner, CHECK_IN_STORAGE_SUFFIX),
+                value: isCheckInStoreEmpty(merged.store) ? null : JSON.stringify(merged.store),
+            });
+            result.checkIns = merged.store;
+            result.added += merged.addedEntries;
+            result.updated += merged.updatedEntries;
+            result.applied.push('checkIns');
+        }
+    }
 
     if (writes.length === 0) return result;
 
@@ -2482,6 +2521,7 @@ export interface CompleteBackupReplaceResult {
     pkParams?: PKCustomParams | null;
     birthYear?: number | null;
     modelSettings?: ModelSettings;
+    checkIns?: DailyCheckInStore;
     calibration: CompleteBackupCalibration;
     preferences: PortablePreferences;
 }
@@ -2614,6 +2654,14 @@ export function replaceCompleteBackupBundleToStorage(
         result.applied.push('modelSettings');
     } else {
         writes.push(...legacyCalibrationWrites(context, result.calibration, now));
+    }
+    if (parsed.checkIns !== undefined) {
+        writes.push({
+            key: nsFor(context.owner, CHECK_IN_STORAGE_SUFFIX),
+            value: isCheckInStoreEmpty(parsed.checkIns) ? null : JSON.stringify(parsed.checkIns),
+        });
+        result.checkIns = parsed.checkIns;
+        result.applied.push('checkIns');
     }
     result.applied.push('calibration');
 

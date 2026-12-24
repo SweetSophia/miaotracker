@@ -52,7 +52,7 @@ public final class RecordProtocol {
         String prefix = owner.equals("local") ? "hrt-" : "hrt-u" + owner + "-";
         Set<String> keys = new HashSet<>();
         for (String suffix : Arrays.asList("weight", "weight-at", "birth-year", "birth-year-at", "pk-params", "pk-params-at",
-                "cal-method", "cal-history-mode", "age-beta", "model-settings-at", "cpa-plan")) keys.add(prefix + suffix);
+                "cal-method", "cal-history-mode", "age-beta", "model-settings-at", "cpa-plan", "check-ins")) keys.add(prefix + suffix);
         for (String mode : Arrays.asList("", "masc-")) {
             for (String suffix : Arrays.asList("events", "lab-results", "dose-templates", "deletions", "quick-doses", "supplies", "plan", "plan-at")) {
                 keys.add(prefix + mode + suffix);

@@ -219,6 +219,7 @@ export const SHARED_SUFFIXES = [
     'age-beta',
     'model-settings-at',
     'cpa-plan',
+    'check-ins',
 ] as const;
 
 /**

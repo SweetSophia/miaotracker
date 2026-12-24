@@ -6,6 +6,7 @@ import type { Lang } from './languages';
 import { APPEARANCE_COPY } from './appearanceCopy';
 import { HELP_COPY } from './helpCopy';
 import { DOSE_WIDGET_COPY } from './doseWidgetCopy';
+import { CHECK_IN_COPY } from './checkInCopy';
 import { MOBILE_CREDITS } from './mobileCredits';
 import { REGIMEN_FORMS } from './regimenForms';
 import { REPORT_COPY } from './reportCopy';
@@ -36,6 +37,7 @@ export const TRANSLATIONS = {
         ...REPORT_COPY.zh,
         ...HELP_COPY.zh,
         ...DOSE_WIDGET_COPY.zh,
+        ...CHECK_IN_COPY.zh,
     },
     'zh-TW': {
         ...ZH_TW,
@@ -45,6 +47,7 @@ export const TRANSLATIONS = {
         ...REPORT_COPY['zh-TW'],
         ...HELP_COPY['zh-TW'],
         ...DOSE_WIDGET_COPY['zh-TW'],
+        ...CHECK_IN_COPY['zh-TW'],
     },
     yue: YUE,
     en: EN,
@@ -56,6 +59,7 @@ export const TRANSLATIONS = {
         ...REPORT_COPY.de,
         ...HELP_COPY.de,
         ...DOSE_WIDGET_COPY.de,
+        ...CHECK_IN_COPY.de,
     },
     ja: JA,
     ko: KO,
@@ -68,6 +72,7 @@ export const TRANSLATIONS = {
         ...REPORT_COPY.ru,
         ...HELP_COPY.ru,
         ...DOSE_WIDGET_COPY.ru,
+        ...CHECK_IN_COPY.ru,
     },
     uk: {
         ...UK,
@@ -77,5 +82,6 @@ export const TRANSLATIONS = {
         ...REPORT_COPY.uk,
         ...HELP_COPY.uk,
         ...DOSE_WIDGET_COPY.uk,
+        ...CHECK_IN_COPY.uk,
     },
 } as const satisfies Record<Lang, Record<string, string>>;

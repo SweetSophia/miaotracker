@@ -257,6 +257,12 @@ const AppContent = ({ session }: { session: UiSession }) => {
         supplies,
         saveSupply,
         deleteSupply,
+        checkIns,
+        customCheckInTags,
+        saveDailyCheckIn,
+        deleteDailyCheckIn,
+        addCustomCheckInTag,
+        removeCustomCheckInTag,
     } = useAppData(showDialog, { withPrediction });
     const nowH = currentTime.getTime() / 3600000;
     const reportSimulation = reportModel?.simulation ?? (modelStatus === 'ready' ? simulation : null);
@@ -1302,6 +1308,12 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 supplyLeadDays={supplyLeadDays}
                                 onNavigateToCommunityVote={() => openCommunityVote('home')}
                                 onCommunityVoteSignIn={() => signInForCommunityVote('home')}
+                                checkIns={checkIns}
+                                customCheckInTags={customCheckInTags}
+                                onSaveCheckIn={saveDailyCheckIn}
+                                onDeleteCheckIn={deleteDailyCheckIn}
+                                onAddCustomCheckInTag={addCustomCheckInTag}
+                                onRemoveCustomCheckInTag={removeCustomCheckInTag}
                             />
                         )}
 
@@ -1368,6 +1380,12 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onAddPastDoses={trigger => openPastDoses(trigger, 'history')}
                                 openEditId={editFromOverview}
                                 onOpenEditHandled={() => setEditFromOverview(null)}
+                                checkIns={checkIns}
+                                customCheckInTags={customCheckInTags}
+                                onSaveCheckIn={saveDailyCheckIn}
+                                onDeleteCheckIn={deleteDailyCheckIn}
+                                onAddCustomCheckInTag={addCustomCheckInTag}
+                                onRemoveCustomCheckInTag={removeCustomCheckInTag}
                             />
                         )}
 

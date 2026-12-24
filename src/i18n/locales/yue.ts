@@ -1,6 +1,7 @@
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
+import { CHECK_IN_COPY } from '../checkInCopy';
 import { MOBILE_CREDITS } from '../mobileCredits';
 import { REGIMEN_FORMS } from '../regimenForms';
 import { REPORT_COPY } from '../reportCopy';
@@ -14,6 +15,7 @@ export const YUE = {
     ...REPORT_COPY.yue,
     ...HELP_COPY.yue,
     ...DOSE_WIDGET_COPY.yue,
+    ...CHECK_IN_COPY.yue,
     'export.pdf.title': 'HRT 記錄報告',
     'export.pdf.generated_on': '報告日期：',
     'export.pdf.history': '用藥記錄',

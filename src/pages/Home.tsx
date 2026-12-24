@@ -16,6 +16,7 @@ import { ModelBoundary } from '../components/ModelBoundary';
 import type { AppModelStatus } from '../hooks/appModelTypes';
 
 import DoseHeatmap from '../components/DoseHeatmap';
+import DailyCheckInCard from '../components/DailyCheckInCard';
 import DoseAdvisoryNotice from '../components/DoseAdvisory';
 import RollingNumber from '../components/RollingNumber';
 import LevelRail from '../components/LevelRail';
@@ -45,6 +46,7 @@ import {
     type PlanItem,
 } from '../utils/plan';
 import { localPlanDay, planAgenda, planScheduleOn, type PlanOccurrence } from '../utils/planOccurrences';
+import type { AddCustomTagResult, DailyCheckIn } from '../utils/checkIns';
 import { planItemLabel, supplyLabel, dueLabel, fill, fillNodes } from '../utils/regimenText';
 import PageHeader, { headerAction, headerActionAccent, loggingHeaderAction } from '../components/PageHeader';
 
@@ -96,6 +98,12 @@ interface HomeProps {
     /** Bottom-of-page community vote nudge; opens the vote page or sign-in. */
     onNavigateToCommunityVote: () => void;
     onCommunityVoteSignIn: () => void;
+    checkIns?: readonly DailyCheckIn[];
+    customCheckInTags?: readonly string[];
+    onSaveCheckIn?: (entry: Omit<DailyCheckIn, 'id' | 'updatedAt'> & { id?: string }) => Promise<boolean>;
+    onDeleteCheckIn?: (idOrDate: string) => Promise<boolean>;
+    onAddCustomCheckInTag?: (label: string) => Promise<AddCustomTagResult>;
+    onRemoveCustomCheckInTag?: (label: string) => Promise<boolean>;
 }
 
 const Home: React.FC<HomeProps> = ({
@@ -137,6 +145,12 @@ const Home: React.FC<HomeProps> = ({
     onNavigateToSupplies,
     onNavigateToCommunityVote,
     onCommunityVoteSignIn,
+    checkIns = [],
+    customCheckInTags = [],
+    onSaveCheckIn,
+    onDeleteCheckIn,
+    onAddCustomCheckInTag,
+    onRemoveCustomCheckInTag,
 }) => {
     const isMono = theme === 'mono';
     const [isEstimateInfoOpen, setIsEstimateInfoOpen] = React.useState(false);
@@ -890,6 +904,19 @@ const Home: React.FC<HomeProps> = ({
             <div
                 className={`w-full mx-auto max-w-2xl px-6 pt-3 pb-4 md:pb-32 md:px-8 ${overviewColumn} ${chartFirst ? 'touch-short:order-1 touch-short:max-w-none touch-short:pt-4 touch-short:pb-6' : ''}`}
             >
+                {onSaveCheckIn && onDeleteCheckIn && onAddCustomCheckInTag && onRemoveCustomCheckInTag && (
+                    <div className="mb-4">
+                        <DailyCheckInCard
+                            checkIns={checkIns}
+                            customTags={customCheckInTags}
+                            nowMs={nowH * 3_600_000}
+                            onSave={onSaveCheckIn}
+                            onDelete={onDeleteCheckIn}
+                            onAddCustomTag={onAddCustomCheckInTag}
+                            onRemoveCustomTag={onRemoveCustomCheckInTag}
+                        />
+                    </div>
+                )}
                 {!hasTimeline ? (
                     <div className="glass-lens glass-lens-hero flex flex-col items-center justify-center text-center py-14 px-6">
                         <DoseDoodle className="w-24 h-auto mb-6" />
@@ -931,6 +958,7 @@ const Home: React.FC<HomeProps> = ({
                                     events={events}
                                     onPointClick={onEditEvent}
                                     labResults={labResults}
+                                    checkIns={checkIns}
                                     calibrationFn={calibrationFn}
                                     modelNowMs={modelNowMs}
                                     isMono={isMono}

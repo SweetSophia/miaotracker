@@ -24,6 +24,8 @@ import {
 } from '../../logic';
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { useElementSize } from '../hooks/useElementSize';
+import { Icon } from './icons';
+import { MOOD_META, type DailyCheckIn } from '../utils/checkIns';
 import Segmented from './Segmented';
 
 const HOUR = 3600000;
@@ -255,6 +257,7 @@ const ResultChart = ({
     aheadBasis = 'none',
     events,
     labResults = [],
+    checkIns = [],
     calibrationFn = (_t: number) => 1,
     modelNowMs,
     onPointClick,
@@ -276,6 +279,7 @@ const ResultChart = ({
     aheadBasis?: AheadBasis;
     events: DoseEvent[];
     labResults?: LabResult[];
+    checkIns?: readonly DailyCheckIn[];
     calibrationFn?: (timeH: number) => number;
     /** Exact worker-table readout time; omitted by ordinary web/share consumers. */
     modelNowMs?: number;
@@ -303,6 +307,7 @@ const ResultChart = ({
     const { width, height } = useElementSize(plotEl);
 
     const [range, setRange] = useState<RangeKey>('7d');
+    const [showCheckIns, setShowCheckIns] = useState(true);
     const [hover, setHover] = useState<number | null>(null);
     const [panOffset, setPanOffset] = useState(0); // ms the window is dragged from its centered base
     const [dragging, setDragging] = useState(false);
@@ -559,6 +564,15 @@ const ResultChart = ({
     const onScreen = (time: number) => time >= Math.min(t0, vt0) && time <= Math.max(t1, vt1);
     const labPoints = allLabPoints.filter(l => onScreen(l.t));
     const markers = allMarkers.filter(m => onScreen(m.t));
+    const checkInPoints = useMemo(
+        () =>
+            showCheckIns
+                ? checkIns
+                      .map(entry => ({ t: entry.timeH * HOUR, entry }))
+                      .filter(item => item.t >= Math.min(t0, vt0) && item.t <= Math.max(t1, vt1))
+                : [],
+        [checkIns, showCheckIns, t0, vt0, t1, vt1],
+    );
 
     // Use the target time window so the axes stay stable during its animation.
     const windowExtent = useMemo(
@@ -930,6 +944,17 @@ const ResultChart = ({
         const m = isTransmasc ? interpolateConcentration_T(sim, h) : interpolateConcentration_E2(sim, h);
         const model = m != null && Number.isFinite(m) && m >= 1 ? m : null;
         return { ...best, model, pct: model != null ? labVsModelPct(best.v, model) : null };
+    })();
+
+    const hoverCheckIn = (() => {
+        if (!showHover || !showCheckIns || checkInPoints.length === 0) return null;
+        const hx = X(hoverPt!.t);
+        let best: (typeof checkInPoints)[number] | null = null;
+        for (const item of checkInPoints) {
+            const d = Math.abs(X(item.t) - hx);
+            if (d <= 18 * ui && (!best || d < Math.abs(X(best.t) - hx))) best = item;
+        }
+        return best?.entry ?? null;
     })();
 
     const rangeOpts: { key: RangeKey; label: string }[] = [
@@ -1407,6 +1432,30 @@ const ResultChart = ({
                                 );
                             })}
 
+                            {/* Daily check-in markers along the primary baseline */}
+                            {checkInPoints.map(({ t: ct, entry }) => {
+                                const cx = X(ct);
+                                const cy = mT + pH - 5 * ui;
+                                const active = hoverCheckIn?.id === entry.id;
+                                const stroke = isMono
+                                    ? c.axis
+                                    : entry.mood <= 2
+                                      ? 'var(--warning)'
+                                      : 'var(--status-info)';
+                                return (
+                                    <circle
+                                        key={`ci-${entry.id}`}
+                                        data-checkin-marker=""
+                                        cx={cx}
+                                        cy={cy}
+                                        r={active ? 4.5 : 3.5}
+                                        fill={active ? stroke : c.dot}
+                                        stroke={active ? c.dot : stroke}
+                                        strokeWidth={active ? 1.5 : 1.75}
+                                    />
+                                );
+                            })}
+
                             {/* Hover crosshair + dot */}
                             {showHover && (
                                 <>
@@ -1502,14 +1551,44 @@ const ResultChart = ({
                                 )}
                             </div>
                         )}
+                        {hoverCheckIn && (
+                            <div className="mt-1.5 pt-1.5 border-t-(length:--hairline) border-[var(--border)] max-w-[14rem] space-y-0.5 text-xs">
+                                <div className="flex items-center gap-1.5 font-medium text-[var(--text)]">
+                                    <Icon
+                                        name={MOOD_META[hoverCheckIn.mood].glyph}
+                                        size={15}
+                                        strokeWidth={1.85}
+                                        className="shrink-0 text-[var(--accent-ink)]"
+                                    />
+                                    <span>
+                                        {fill(t('checkIn.tooltip_prefix'), {
+                                            mood: t(MOOD_META[hoverCheckIn.mood].labelKey),
+                                        })}
+                                    </span>
+                                </div>
+                                {(hoverCheckIn.tags.length > 0 || (hoverCheckIn.customTags?.length ?? 0) > 0) && (
+                                    <p className="text-[var(--text-secondary)] leading-snug">
+                                        {[
+                                            ...hoverCheckIn.tags.map(tag => t(`checkIn.tag.${tag}`)),
+                                            ...(hoverCheckIn.customTags ?? []),
+                                        ].join(', ')}
+                                    </p>
+                                )}
+                                {hoverCheckIn.note && (
+                                    <p className="text-[var(--text-muted)] leading-snug line-clamp-2">
+                                        {hoverCheckIn.note}
+                                    </p>
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
 
-            {/* What the dashed part assumes, and the calibration factor, under
+            {/* What the dashed part assumes, check-in toggle, and the calibration factor, under
                 the dates. Each plot names its own line, so no legend sits
                 between the title and the curves. */}
-            {(showAhead || Math.abs(calFactor - 1) > 0.001) && (
+            {(showAhead || Math.abs(calFactor - 1) > 0.001 || checkIns.length > 0) && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-xs text-[var(--text-muted)]">
                     {showAhead && (
                         <span className="flex items-center gap-1.5">
@@ -1521,6 +1600,31 @@ const ResultChart = ({
                             />
                             {t(`chart.ahead_${aheadBasis}`)}
                         </span>
+                    )}
+                    {checkIns.length > 0 && (
+                        <button
+                            type="button"
+                            aria-pressed={showCheckIns}
+                            aria-label={t(showCheckIns ? 'checkIn.chart_toggle_hide' : 'checkIn.chart_toggle_show')}
+                            onClick={() => setShowCheckIns(prev => !prev)}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-colors hover:bg-[var(--surface-hover)] ${
+                                showCheckIns ? 'text-[var(--text)]' : 'text-[var(--text-muted)] opacity-70'
+                            }`}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="inline-block h-2 w-2 rounded-full border-[1.5px]"
+                                style={{
+                                    borderColor: isMono ? c.axis : 'var(--status-info)',
+                                    backgroundColor: showCheckIns
+                                        ? isMono
+                                            ? c.axis
+                                            : 'var(--status-info-tint)'
+                                        : 'transparent',
+                                }}
+                            />
+                            <span>{t('checkIn.chart_label')}</span>
+                        </button>
                     )}
                     {Math.abs(calFactor - 1) > 0.001 && (
                         <span className="ms-auto tabular-nums">

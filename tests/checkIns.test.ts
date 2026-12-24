@@ -1,0 +1,499 @@
+import { describe, expect, it } from 'vitest';
+import {
+    BUILT_IN_CHECK_IN_TAGS,
+    CHECK_IN_STORAGE_SUFFIX,
+    MAX_CUSTOM_TAG_LENGTH,
+    MAX_CUSTOM_TAGS,
+    MAX_NOTE_LENGTH,
+    MOOD_LEVELS,
+    MOOD_META,
+    addCustomTagToStore,
+    deleteDailyCheckIn,
+    isValidCivilDate,
+    mergeCheckInStores,
+    normalizeCheckInNote,
+    normalizeCustomTag,
+    readCheckInsFromStorage,
+    removeCustomTagFromStore,
+    sanitizeCheckInStore,
+    upsertDailyCheckIn,
+    validateCheckInStoreForBackup,
+    writeCheckInsToStorage,
+    type DailyCheckInStore,
+} from '../src/utils/checkIns';
+import { clearAccountHealthData, nsFor, type StorageLike } from '../src/utils/backupState';
+import {
+    COMPLETE_BACKUP_FORMAT,
+    buildCompleteBackupBundleFromStorage,
+    inspectCompleteBackupBundle,
+    mergeCompleteBackupBundleToStorage,
+    replaceCompleteBackupBundleToStorage,
+    type CompleteBackupActive,
+} from '../src/utils/backupBundle';
+import { allowedKeys, PREFERENCES_NAMESPACE, recordNamespace, type RecordScope } from '../src/records/scope';
+import { planEdit, readRecordState } from '../src/records/commands';
+import { CHECK_IN_COPY } from '../src/i18n/checkInCopy';
+import { CHECK_IN_EDITOR_COPY } from '../src/i18n/checkInEditorCopy';
+import { LANG_CODES } from '../src/i18n/languages';
+import { GLYPHS } from '../src/components/icons/glyphs';
+
+function memoryStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
+    const data = { ...initial };
+    return {
+        data,
+        getItem: key => (Object.hasOwn(data, key) ? data[key] : null),
+        setItem: (key, value) => {
+            data[key] = value;
+        },
+        removeItem: key => {
+            delete data[key];
+        },
+    };
+}
+
+const emptyActive = (): CompleteBackupActive => ({
+    events: [],
+    labResults: [],
+    doseTemplates: [],
+    quickDoses: [],
+    supplies: [],
+    plan: [],
+    weight: 70,
+    pkParams: null,
+    calibrationMethod: 'off',
+    calibrationHistoryMode: 'retrospective',
+});
+
+describe('daily check-in model & validation', () => {
+    it('validates real civil dates and rejects impossible calendar dates', () => {
+        expect(isValidCivilDate('2026-12-24')).toBe(true);
+        expect(isValidCivilDate('2024-02-29')).toBe(true);
+        expect(isValidCivilDate('2026-02-29')).toBe(false);
+        expect(isValidCivilDate('2026-13-01')).toBe(false);
+        expect(isValidCivilDate('2026-1-5')).toBe(false);
+    });
+
+    it('normalizes custom tags and notes with strict bounds', () => {
+        expect(normalizeCustomTag('  Breast   soreness  ')).toBe('Breast soreness');
+        expect(normalizeCustomTag('   ')).toBeNull();
+        expect(normalizeCustomTag('a\nb')).toBeNull();
+        expect(normalizeCustomTag('x'.repeat(MAX_CUSTOM_TAG_LENGTH + 1))).toBeNull();
+
+        expect(normalizeCheckInNote('  Slept\nwell\tday 3  ')).toBe('Slept well day 3');
+        expect(normalizeCheckInNote('   ')).toBeUndefined();
+        expect(normalizeCheckInNote('a'.repeat(MAX_NOTE_LENGTH + 50))).toHaveLength(MAX_NOTE_LENGTH);
+    });
+
+    it('enforces one editable check-in per local civil day, preserving id and newest-first order', () => {
+        let store: DailyCheckInStore = { entries: [], customTags: [] };
+        store = upsertDailyCheckIn(
+            store,
+            {
+                id: 'ci-1',
+                date: '2026-12-22',
+                timeH: 499_400,
+                mood: 2,
+                tags: ['low_energy', 'headache'],
+                note: 'Trough day',
+            },
+            1_000,
+        );
+        store = upsertDailyCheckIn(
+            store,
+            {
+                id: 'ci-2',
+                date: '2026-12-24',
+                timeH: 499_448,
+                mood: 4,
+                tags: ['calm', 'high_libido'],
+            },
+            2_000,
+        );
+        // Updating the same day replaces in-place and keeps original ID.
+        store = upsertDailyCheckIn(
+            store,
+            {
+                id: 'ci-ignored',
+                date: '2026-12-22',
+                timeH: 499_405,
+                mood: 3,
+                tags: ['calm'],
+                note: 'Improved later',
+            },
+            3_000,
+        );
+
+        expect(store.entries).toHaveLength(2);
+        expect(store.entries.map(e => e.date)).toEqual(['2026-12-24', '2026-12-22']);
+        expect(store.entries[1]).toMatchObject({
+            id: 'ci-1',
+            mood: 3,
+            tags: ['calm'],
+            note: 'Improved later',
+            updatedAt: 3_000,
+        });
+
+        store = deleteDailyCheckIn(store, 'ci-1');
+        expect(store.entries.map(e => e.date)).toEqual(['2026-12-24']);
+    });
+
+    it('enforces custom tag dedup, cap, and preserves historical labels when a custom tag is removed', () => {
+        let store: DailyCheckInStore = { entries: [], customTags: [] };
+        const added = addCustomTagToStore(store, '  Breast soreness ');
+        expect(added.ok).toBe(true);
+        if (!added.ok) throw new Error('expected ok');
+        store = added.store;
+
+        // Case-insensitive duplicate blocked
+        expect(addCustomTagToStore(store, 'breast soreness')).toEqual({ ok: false, reason: 'duplicate' });
+        expect(addCustomTagToStore(store, '')).toEqual({ ok: false, reason: 'empty' });
+        expect(addCustomTagToStore(store, 'x'.repeat(MAX_CUSTOM_TAG_LENGTH + 1))).toEqual({
+            ok: false,
+            reason: 'too_long',
+        });
+
+        // Attach custom tag to an entry, then remove from saved picker list
+        store = upsertDailyCheckIn(
+            store,
+            {
+                id: 'ci-custom',
+                date: '2026-12-24',
+                timeH: 499_448,
+                mood: 4,
+                tags: [],
+                customTags: ['Breast soreness'],
+            },
+            5_000,
+        );
+        store = removeCustomTagFromStore(store, 'BREAST SORENESS');
+        expect(store.customTags).toEqual([]);
+        expect(store.entries[0].customTags).toEqual(['Breast soreness']);
+
+        // Cap at MAX_CUSTOM_TAGS
+        for (let i = 0; i < MAX_CUSTOM_TAGS; i++) {
+            const next = addCustomTagToStore(store, `Tag ${i}`);
+            expect(next.ok).toBe(true);
+            if (next.ok) store = next.store;
+        }
+        expect(addCustomTagToStore(store, 'One too many')).toEqual({ ok: false, reason: 'limit' });
+    });
+
+    it('sanitizes malformed stored payloads gracefully', () => {
+        const clean = sanitizeCheckInStore({
+            customTags: ['Valid', 'valid', 'bad\ncontrol', 123],
+            entries: [
+                { id: 'bad-date', date: '2026-02-31', timeH: 499_400, mood: 3, tags: [] },
+                { id: 'bad-mood', date: '2026-12-20', timeH: 499_400, mood: 9, tags: [] },
+                {
+                    id: 'good',
+                    date: '2026-12-23',
+                    timeH: 499_420,
+                    mood: 5,
+                    tags: ['calm', 'not-a-tag', 'calm'],
+                    customTags: ['Sleepy', 'sleepy'],
+                    updatedAt: 100,
+                },
+            ],
+        });
+        expect(clean.customTags).toEqual(['Valid']);
+        expect(clean.entries).toEqual([
+            {
+                id: 'good',
+                date: '2026-12-23',
+                timeH: 499_420,
+                mood: 5,
+                tags: ['calm'],
+                customTags: ['Sleepy'],
+                updatedAt: 100,
+            },
+        ]);
+    });
+});
+
+describe('record store allowlist, commands, and sign-out cleanup', () => {
+    const scope: RecordScope = { backend: 'offline', owner: 'local', mode: 'transfem' };
+    const ns = recordNamespace(scope);
+
+    it('allowlists hrt-check-ins and commits check-in edits via planEdit', () => {
+        expect(allowedKeys(ns).has(nsFor('local', CHECK_IN_STORAGE_SUFFIX))).toBe(true);
+
+        const baseContext = (entries: Record<string, string> = {}) => ({
+            scope,
+            snapshots: {
+                [ns]: { revision: 1, entries },
+                [PREFERENCES_NAMESPACE]: { revision: 1, entries: {} },
+            },
+        });
+
+        const addedTag = planEdit(baseContext(), { kind: 'check-ins', action: 'add-custom-tag', label: 'Acne' }, 1_000);
+        const putsAfterTag = addedTag.changes.find(c => c.namespace === ns)!.puts;
+        expect(JSON.parse(putsAfterTag['hrt-check-ins'])).toEqual({ entries: [], customTags: ['Acne'] });
+
+        const saved = planEdit(
+            baseContext(putsAfterTag),
+            {
+                kind: 'check-ins',
+                action: 'upsert',
+                entry: {
+                    id: 'ci-a',
+                    date: '2026-12-24',
+                    timeH: 499_448,
+                    mood: 4,
+                    tags: ['good_energy', 'high_libido'],
+                    customTags: ['Acne'],
+                    note: 'Feeling steady',
+                },
+            },
+            2_000,
+        );
+        const putsAfterSave = saved.changes.find(c => c.namespace === ns)!.puts;
+        const state = readRecordState(baseContext(putsAfterSave));
+        expect(state.checkIns.customTags).toEqual(['Acne']);
+        expect(state.checkIns.entries).toHaveLength(1);
+        expect(state.checkIns.entries[0].mood).toBe(4);
+
+        const removedTag = planEdit(
+            baseContext(putsAfterSave),
+            { kind: 'check-ins', action: 'remove-custom-tag', label: 'Acne' },
+            3_000,
+        );
+        const deletedEntry = planEdit(
+            baseContext(removedTag.changes.find(c => c.namespace === ns)!.puts),
+            { kind: 'check-ins', action: 'delete', idOrDate: 'ci-a' },
+            4_000,
+        );
+        // Empty store cleans up the storage key completely.
+        expect(deletedEntry.changes.find(c => c.namespace === ns)!.removes).toContain('hrt-check-ins');
+    });
+
+    it('clears signed-in check-in data on sign-out while preserving local data', () => {
+        const storage = memoryStorage();
+        const store: DailyCheckInStore = {
+            entries: [{ id: '1', date: '2026-12-24', timeH: 499_448, mood: 4, tags: ['calm'] }],
+            customTags: ['Migraine'],
+        };
+        writeCheckInsToStorage(storage, 'alice', store);
+        writeCheckInsToStorage(storage, 'local', store);
+
+        clearAccountHealthData(storage, 'alice');
+        expect(readCheckInsFromStorage(storage, 'alice')).toEqual({ entries: [], customTags: [] });
+        expect(readCheckInsFromStorage(storage, 'local').entries).toHaveLength(1);
+    });
+});
+
+describe('complete backup round-trip and backward compatibility', () => {
+    const now = Date.UTC(2026, 11, 24, 12, 0, 0);
+
+    it('omits checkIns when empty and round-trips through export, merge, and replace when populated', () => {
+        const emptyStorage = memoryStorage();
+        const emptyBundle = buildCompleteBackupBundleFromStorage(
+            emptyStorage,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+        expect(emptyBundle.checkIns).toBeUndefined();
+
+        const sourceStorage = memoryStorage();
+        const sourceStore: DailyCheckInStore = {
+            entries: [
+                {
+                    id: 'ci-1',
+                    date: '2026-12-23',
+                    timeH: 499_420,
+                    mood: 4,
+                    tags: ['calm', 'high_libido'],
+                    customTags: ['Breast soreness'],
+                    note: 'Day 3 after shot',
+                    updatedAt: now - 10_000,
+                },
+            ],
+            customTags: ['Breast soreness'],
+        };
+        writeCheckInsToStorage(sourceStorage, 'local', sourceStore);
+
+        const exported = buildCompleteBackupBundleFromStorage(
+            sourceStorage,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+        expect(exported.checkIns).toEqual(sourceStore);
+
+        // Merge into target with a different date + older duplicate date
+        const targetStorage = memoryStorage();
+        writeCheckInsToStorage(targetStorage, 'local', {
+            entries: [
+                {
+                    id: 'ci-old',
+                    date: '2026-12-23',
+                    timeH: 499_418,
+                    mood: 2,
+                    tags: ['low_energy'],
+                    updatedAt: now - 50_000,
+                },
+                {
+                    id: 'ci-keep',
+                    date: '2026-12-20',
+                    timeH: 499_350,
+                    mood: 3,
+                    tags: [],
+                    updatedAt: now - 100_000,
+                },
+            ],
+            customTags: ['Night sweats'],
+        });
+
+        const preview = inspectCompleteBackupBundle(exported, {
+            storage: targetStorage,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(preview.ok).toBe(true);
+        expect(preview.checkIns).toEqual(sourceStore);
+
+        const merged = mergeCompleteBackupBundleToStorage(exported, {
+            storage: targetStorage,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(merged.applied).toContain('checkIns');
+        expect(merged.updated).toBe(1);
+        const afterMerge = readCheckInsFromStorage(targetStorage, 'local');
+        expect(afterMerge.entries.map(e => [e.date, e.mood])).toEqual([
+            ['2026-12-23', 4],
+            ['2026-12-20', 3],
+        ]);
+        expect(afterMerge.customTags).toEqual(['Night sweats', 'Breast soreness']);
+
+        // Replace overwrites checkIns cleanly
+        const replaced = replaceCompleteBackupBundleToStorage(exported, {
+            storage: targetStorage,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(replaced.applied).toContain('checkIns');
+        expect(readCheckInsFromStorage(targetStorage, 'local')).toEqual(sourceStore);
+
+        // Older backup without checkIns leaves existing check-ins untouched on replace
+        const legacyWithoutCheckIns = { ...exported };
+        delete legacyWithoutCheckIns.checkIns;
+        replaceCompleteBackupBundleToStorage(legacyWithoutCheckIns, {
+            storage: targetStorage,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(readCheckInsFromStorage(targetStorage, 'local')).toEqual(sourceStore);
+    });
+
+    it('rejects invalid checkIns in backup validation', () => {
+        expect(validateCheckInStoreForBackup({ entries: 'nope' }).errors.length).toBeGreaterThan(0);
+        expect(
+            validateCheckInStoreForBackup({
+                entries: [
+                    { id: '1', date: '2026-12-24', timeH: 499_448, mood: 3, tags: [] },
+                    { id: '2', date: '2026-12-24', timeH: 499_449, mood: 4, tags: [] },
+                ],
+                customTags: [],
+            }).errors[0],
+        ).toContain('duplicates date');
+
+        const badBundle = {
+            format: COMPLETE_BACKUP_FORMAT,
+            formatVersion: 1,
+            createdAt: new Date(now).toISOString(),
+            mode: 'transfem',
+            modes: {
+                transfem: {
+                    events: [],
+                    labResults: [],
+                    doseTemplates: [],
+                    quickDoses: [],
+                    supplies: [],
+                    plan: [],
+                    deletions: { events: {}, labResults: {}, doseTemplates: {} },
+                },
+                transmasc: {
+                    events: [],
+                    labResults: [],
+                    doseTemplates: [],
+                    quickDoses: [],
+                    supplies: [],
+                    plan: [],
+                    deletions: { events: {}, labResults: {}, doseTemplates: {} },
+                },
+            },
+            calibration: { method: 'off', historyMode: 'retrospective' },
+            preferences: {},
+            checkIns: { entries: [{ id: 'bad', date: 'not-a-date', timeH: 0, mood: 9, tags: [] }] },
+        };
+        expect(() =>
+            replaceCompleteBackupBundleToStorage(badBundle, {
+                storage: memoryStorage(),
+                owner: 'local',
+                mode: 'transfem',
+                active: emptyActive(),
+                now,
+            }),
+        ).toThrow(/checkIns/);
+    });
+
+    it('merges stores without clobbering newer local edits', () => {
+        const current: DailyCheckInStore = {
+            entries: [{ id: 'a', date: '2026-12-24', timeH: 499_448, mood: 5, tags: ['calm'], updatedAt: 200 }],
+            customTags: ['One'],
+        };
+        const incoming: DailyCheckInStore = {
+            entries: [{ id: 'b', date: '2026-12-24', timeH: 499_448, mood: 1, tags: ['anxious'], updatedAt: 100 }],
+            customTags: ['one', 'Two'],
+        };
+        const res = mergeCheckInStores(current, incoming);
+        expect(res.updatedEntries).toBe(0);
+        expect(res.addedCustomTags).toBe(1);
+        expect(res.store.entries[0].mood).toBe(5);
+        expect(res.store.customTags).toEqual(['One', 'Two']);
+    });
+});
+
+describe('cat mood glyphs and 10-language check-in copy', () => {
+    it('defines all 5 stylized cat glyphs in GLYPHS', () => {
+        for (const level of MOOD_LEVELS) {
+            const glyph = MOOD_META[level].glyph;
+            expect(GLYPHS[glyph].length).toBeGreaterThanOrEqual(4);
+        }
+    });
+
+    it('authors every check-in key across all 10 supported locales', () => {
+        const enKeys = Object.keys(CHECK_IN_COPY.en).sort();
+        for (const tag of BUILT_IN_CHECK_IN_TAGS) {
+            expect(enKeys).toContain(`checkIn.tag.${tag}`);
+        }
+        for (const lang of LANG_CODES) {
+            const pack = CHECK_IN_COPY[lang] as Record<string, string>;
+            expect(Object.keys(pack).sort()).toEqual(enKeys);
+            for (const key of enKeys) {
+                expect(pack[key]?.trim().length).toBeGreaterThan(0);
+            }
+        }
+        const editorKeys = Object.keys(CHECK_IN_EDITOR_COPY.en).sort();
+        for (const lang of LANG_CODES) {
+            const pack = CHECK_IN_EDITOR_COPY[lang] as Record<string, string>;
+            expect(Object.keys(pack).sort()).toEqual(editorKeys);
+            for (const key of editorKeys) {
+                expect(pack[key]?.trim().length).toBeGreaterThan(0);
+            }
+        }
+    });
+});
