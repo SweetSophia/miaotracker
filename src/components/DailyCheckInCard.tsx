@@ -34,7 +34,10 @@ const DailyCheckInCard: React.FC<DailyCheckInCardProps> = ({
     const todayDate = localCivilDate(nowMs);
     const todayEntry = checkIns.find(item => item.date === todayDate) ?? null;
 
-    const [open, setOpen] = useState(false);
+    const [openDate, setOpenDate] = useState<string | null>(null);
+    const open = openDate !== null;
+    const editorDate = openDate ?? todayDate;
+    const editorEntry = checkIns.find(item => item.date === editorDate) ?? null;
     const [justSaved, setJustSaved] = useState(false);
     const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -50,7 +53,7 @@ const DailyCheckInCard: React.FC<DailyCheckInCardProps> = ({
     }, [todayEntry, t]);
 
     const closeEditor = () => {
-        setOpen(false);
+        setOpenDate(null);
         requestAnimationFrame(() => triggerRef.current?.focus());
     };
 
@@ -100,7 +103,7 @@ const DailyCheckInCard: React.FC<DailyCheckInCardProps> = ({
                             type="button"
                             aria-expanded={open}
                             aria-controls={disclosureId}
-                            onClick={() => setOpen(true)}
+                            onClick={() => setOpenDate(todayDate)}
                             className={
                                 todayEntry
                                     ? 'btn-ghost btn-sm text-[var(--accent-ink)] tap-target'
@@ -119,15 +122,16 @@ const DailyCheckInCard: React.FC<DailyCheckInCardProps> = ({
                         {open && (
                             <Suspense fallback={null}>
                                 <DailyCheckInEditor
-                                    key={`${todayDate}-${todayEntry?.updatedAt ?? 'new'}`}
-                                    date={todayDate}
-                                    existing={todayEntry}
+                                    key={editorDate}
+                                    date={editorDate}
+                                    existing={editorEntry}
                                     customTags={customTags}
                                     onSave={handleSave}
                                     onDelete={onDelete}
                                     onAddCustomTag={onAddCustomTag}
                                     onRemoveCustomTag={onRemoveCustomTag}
                                     onCancel={closeEditor}
+                                    autoFocusHeading
                                 />
                             </Suspense>
                         )}

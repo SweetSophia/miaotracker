@@ -1416,7 +1416,10 @@ const parseBundle = (raw: unknown, now: number): ParsedBundle => {
 
     let checkIns: DailyCheckInStore | undefined;
     if (raw.checkIns !== undefined) {
-        const validated = validateCheckInStoreForBackup(raw.checkIns);
+        const validated = validateCheckInStoreForBackup(raw.checkIns, {
+            now,
+            maxClockSkewMs: ALLOWED_CLOCK_SKEW_MS,
+        });
         if (validated.store) checkIns = validated.store;
         else categoryErrors.checkIns = validated.errors;
     }
@@ -1843,6 +1846,7 @@ interface BundleReconcileResult {
     stats: CompleteBackupPreview['stats'];
     deletionImpact: CompleteBackupDeletionImpact[];
     scalarPlan: ReturnType<typeof planScalars>;
+    checkInsPlan?: ReturnType<typeof mergeCheckInStores>;
 }
 
 const sameCalibration = (a: CompleteBackupCalibration, b: CompleteBackupCalibration): boolean =>
@@ -2150,6 +2154,16 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
     const scalarPlan = planScalars(parsed, context, blocked, now);
     conflicts.push(...scalarPlan.conflicts);
 
+    let checkInsPlan: ReturnType<typeof mergeCheckInStores> | undefined;
+    if (parsed.checkIns && !blocked.has('checkIns')) {
+        checkInsPlan = mergeCheckInStores(readCheckInsFromStorage(context.storage, context.owner), parsed.checkIns);
+        added +=
+            checkInsPlan.addedEntries +
+            (checkInsPlan.addedEntries === 0 && checkInsPlan.updatedEntries === 0 ? checkInsPlan.addedCustomTags : 0);
+        updated += checkInsPlan.updatedEntries;
+        skipped += checkInsPlan.skippedEntries;
+    }
+
     return {
         blocked,
         issues,
@@ -2158,6 +2172,7 @@ const reconcileBundle = (parsed: ParsedBundle, context: CompleteBackupContext, n
         stats: { added, updated, skipped, removed },
         deletionImpact,
         scalarPlan,
+        checkInsPlan,
     };
 };
 
@@ -2411,16 +2426,14 @@ export function mergeCompleteBackupBundleToStorage(
     } else if (scalars.calibration?.action === 'blocked' || scalars.calibration?.action === 'skipped') {
         result.skipped.push('calibration');
     }
-    if (parsed.checkIns && !reconciled.blocked.has('checkIns')) {
-        const merged = mergeCheckInStores(readCheckInsFromStorage(context.storage, context.owner), parsed.checkIns);
+    if (reconciled.checkInsPlan) {
+        const merged = reconciled.checkInsPlan;
         if (merged.addedEntries > 0 || merged.updatedEntries > 0 || merged.addedCustomTags > 0) {
             writes.push({
                 key: nsFor(context.owner, CHECK_IN_STORAGE_SUFFIX),
                 value: isCheckInStoreEmpty(merged.store) ? null : JSON.stringify(merged.store),
             });
             result.checkIns = merged.store;
-            result.added += merged.addedEntries;
-            result.updated += merged.updatedEntries;
             result.applied.push('checkIns');
         }
     }

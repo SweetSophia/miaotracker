@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { localCivilDate } from '../../src/utils/checkIns';
 import { baseStorage, nowHours, seedStorage } from '../helpers';
 
 test('Overview daily check-in logs cat mood, built-in and custom tags, persists across reload, and marks the chart', async ({
@@ -20,10 +21,12 @@ test('Overview daily check-in logs cat mood, built-in and custom tags, persists 
     await expect(card).toBeVisible();
     await expect(card.getByRole('button', { name: 'Log mood', exact: true })).toBeVisible();
 
-    // Expand inline editor without any modal dialog.
+    // Expand inline editor without any modal dialog and move focus off BODY.
     await card.getByRole('button', { name: 'Log mood', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(card.getByRole('heading', { name: 'How are you feeling today?', exact: true })).toBeVisible();
+    const editorHeading = card.getByRole('heading', { name: 'How are you feeling today?', exact: true });
+    await expect(editorHeading).toBeVisible();
+    await expect(editorHeading).toBeFocused();
 
     // Pick "Good" cat mood, built-in tags, inline custom tag, and short note.
     await card.locator('label', { hasText: 'Good' }).click();
@@ -49,12 +52,16 @@ test('Overview daily check-in logs cat mood, built-in and custom tags, persists 
     await expect(card.getByText('Calm, High libido, Sore chest')).toBeVisible();
     await expect(card.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
 
-    // Chart displays a baseline check-in marker and a working toggle pill.
+    // Chart displays a baseline check-in marker and a toggle pill with stable accessible name.
     const marker = page.locator('[data-checkin-marker]');
     await expect(marker).toHaveCount(1);
-    await page.getByRole('button', { name: 'Hide check-ins on chart', exact: true }).click();
+    const chartToggle = page.getByRole('button', { name: 'Check-ins', exact: true });
+    await expect(chartToggle).toHaveAttribute('aria-pressed', 'true');
+    await chartToggle.click();
+    await expect(chartToggle).toHaveAttribute('aria-pressed', 'false');
     await expect(marker).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show check-ins on chart', exact: true }).click();
+    await chartToggle.click();
+    await expect(chartToggle).toHaveAttribute('aria-pressed', 'true');
     await expect(marker).toHaveCount(1);
 
     // Persists across reload.
@@ -68,9 +75,9 @@ test('History filters check-ins, supports inline edit/delete, and preserves past
     context,
 }) => {
     const nowH = nowHours();
-    const todayDate = new Date().toLocaleDateString('en-CA');
+    const todayDate = localCivilDate(Date.now());
     const twoDaysAgoMs = Date.now() - 2 * 24 * 3_600_000;
-    const twoDaysAgoDate = new Date(twoDaysAgoMs).toLocaleDateString('en-CA');
+    const twoDaysAgoDate = localCivilDate(twoDaysAgoMs);
 
     const dose = {
         id: 'dose-today',
@@ -127,9 +134,17 @@ test('History filters check-ins, supports inline edit/delete, and preserves past
     await expect(page.locator('[data-checkin-id="ci-today"]')).toBeVisible();
     await expect(page.locator('[data-checkin-id="ci-older"]')).toBeVisible();
 
-    // Inline edit: remove custom tag from picker, upgrade mood to Great, save.
+    // Inline edit: Escape closes and restores focus to the History row button.
     const todayRow = page.locator('[data-checkin-id="ci-today"]');
-    await todayRow.locator('> button').click();
+    const todaySummaryBtn = todayRow.locator('> button');
+    await todaySummaryBtn.click();
+    await expect(todaySummaryBtn).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(todaySummaryBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(todaySummaryBtn).toBeFocused();
+
+    // Reopen, remove custom tag from picker, upgrade mood to Great, save.
+    await todaySummaryBtn.click();
     await todayRow.getByRole('button', { name: 'Remove custom tag Morning walk', exact: true }).click();
     // Existing entry still keeps "Morning walk" selected unless explicitly toggled off.
     await expect(todayRow.getByRole('button', { name: 'Morning walk', exact: true })).toHaveAttribute(
@@ -138,11 +153,11 @@ test('History filters check-ins, supports inline edit/delete, and preserves past
     );
     await todayRow.locator('label', { hasText: 'Great' }).click();
     await todayRow.getByRole('button', { name: 'Save check-in', exact: true }).click();
-    await expect(todayRow.locator('> button')).toHaveAttribute('aria-expanded', 'false');
+    await expect(todaySummaryBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(todaySummaryBtn).toBeFocused();
 
-    const todaySummary = todayRow.locator('> button');
-    await expect(todaySummary.getByText('Great', { exact: true })).toBeVisible();
-    await expect(todaySummary.getByText(/Morning walk/)).toBeVisible();
+    await expect(todaySummaryBtn.getByText('Great', { exact: true })).toBeVisible();
+    await expect(todaySummaryBtn.getByText(/Morning walk/)).toBeVisible();
     // Older entry also preserved its custom tag.
     await expect(page.locator('[data-checkin-id="ci-older"] > button').getByText(/Morning walk/)).toBeVisible();
 

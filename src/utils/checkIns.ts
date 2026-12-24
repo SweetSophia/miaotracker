@@ -102,8 +102,8 @@ export function localCivilDate(nowMs: number = Date.now()): string {
 
 /** Parse a local YYYY-MM-DD civil date into a local noon Date for display formatting. */
 export function civilDateToLocalNoon(date: string): Date {
-    const match = CIVIL_DATE_RE.exec(date);
-    if (!match) return new Date(NaN);
+    if (!isValidCivilDate(date)) return new Date(NaN);
+    const match = CIVIL_DATE_RE.exec(date)!;
     return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0, 0);
 }
 
@@ -121,7 +121,7 @@ export function dedupeCustomTags(rawTags: readonly unknown[], limit: number = MA
     for (const raw of rawTags) {
         const tag = normalizeCustomTag(raw);
         if (!tag) continue;
-        const key = tag.toLocaleLowerCase();
+        const key = tag.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
         out.push(tag);
@@ -212,14 +212,37 @@ export function sanitizeCheckInStore(raw: unknown): DailyCheckInStore {
             }
         }
     }
+    const sorted = sortEntriesNewestFirst([...byDate.values()]);
+    const seenIds = new Set<string>();
+    const entries = sorted.map(entry => {
+        if (!seenIds.has(entry.id)) {
+            seenIds.add(entry.id);
+            return entry;
+        }
+        let disambiguated = `${entry.id}:${entry.date}`.slice(0, 128);
+        let suffix = 1;
+        while (seenIds.has(disambiguated)) {
+            disambiguated = `${entry.id}:${entry.date}:${suffix++}`.slice(0, 128);
+        }
+        seenIds.add(disambiguated);
+        return { ...entry, id: disambiguated };
+    });
     return {
-        entries: sortEntriesNewestFirst([...byDate.values()]),
+        entries,
         customTags,
     };
 }
 
+export interface ValidateCheckInBackupOptions {
+    now?: number;
+    maxClockSkewMs?: number;
+}
+
 /** Strict validator for complete backup import/preview. */
-export function validateCheckInStoreForBackup(raw: unknown): { store?: DailyCheckInStore; errors: string[] } {
+export function validateCheckInStoreForBackup(
+    raw: unknown,
+    options?: ValidateCheckInBackupOptions,
+): { store?: DailyCheckInStore; errors: string[] } {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         return { errors: ['checkIns must be an object'] };
     }
@@ -239,17 +262,88 @@ export function validateCheckInStoreForBackup(raw: unknown): { store?: DailyChec
 
     const rawEntries = obj.entries as unknown[];
     const seenDates = new Set<string>();
+    const seenIds = new Set<string>();
     const entries: DailyCheckIn[] = [];
+    const now = options?.now;
+    const maxClockSkewMs = options?.maxClockSkewMs ?? 0;
+
     for (let i = 0; i < rawEntries.length; i++) {
-        const entry = sanitizeCheckIn(rawEntries[i]);
+        const rawItem = rawEntries[i];
+        if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+            errors.push(`checkIns.entries[${i}] is invalid`);
+            continue;
+        }
+        const item = rawItem as Record<string, unknown>;
+        const entryErrors: string[] = [];
+
+        if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128) {
+            entryErrors.push(`checkIns.entries[${i}].id is invalid`);
+        } else if (seenIds.has(item.id)) {
+            entryErrors.push(`checkIns.entries[${i}] duplicates id ${item.id}`);
+        }
+        if (!isValidCivilDate(item.date)) {
+            entryErrors.push(`checkIns.entries[${i}].date is invalid`);
+        } else if (seenDates.has(item.date)) {
+            entryErrors.push(`checkIns.entries[${i}] duplicates date ${item.date}`);
+        }
+        if (
+            typeof item.timeH !== 'number' ||
+            !Number.isFinite(item.timeH) ||
+            item.timeH < EVENT_TIME_H_MIN ||
+            item.timeH > EVENT_TIME_H_MAX
+        ) {
+            entryErrors.push(`checkIns.entries[${i}].timeH is invalid`);
+        }
+        if (!isMoodLevel(item.mood)) {
+            entryErrors.push(`checkIns.entries[${i}].mood is invalid`);
+        }
+        if (!Array.isArray(item.tags)) {
+            entryErrors.push(`checkIns.entries[${i}].tags must be an array`);
+        } else {
+            for (let tIdx = 0; tIdx < item.tags.length; tIdx++) {
+                if (!isBuiltInCheckInTag(item.tags[tIdx])) {
+                    entryErrors.push(`checkIns.entries[${i}].tags[${tIdx}] is invalid`);
+                }
+            }
+        }
+        if (item.customTags !== undefined) {
+            if (!Array.isArray(item.customTags)) {
+                entryErrors.push(`checkIns.entries[${i}].customTags must be an array`);
+            } else if (item.customTags.length > MAX_CUSTOM_TAGS) {
+                entryErrors.push(`checkIns.entries[${i}].customTags exceeds ${MAX_CUSTOM_TAGS}`);
+            } else {
+                for (let cIdx = 0; cIdx < item.customTags.length; cIdx++) {
+                    if (!normalizeCustomTag(item.customTags[cIdx])) {
+                        entryErrors.push(`checkIns.entries[${i}].customTags[${cIdx}] is invalid`);
+                    }
+                }
+            }
+        }
+        if (item.note !== undefined) {
+            if (typeof item.note !== 'string') {
+                entryErrors.push(`checkIns.entries[${i}].note must be a string`);
+            } else if (CONTROL_CHARS_RE.test(item.note) || item.note.trim().length > MAX_NOTE_LENGTH) {
+                entryErrors.push(`checkIns.entries[${i}].note is invalid`);
+            }
+        }
+        if (item.updatedAt !== undefined && item.updatedAt !== null) {
+            if (typeof item.updatedAt !== 'number' || !Number.isFinite(item.updatedAt) || item.updatedAt <= 0) {
+                entryErrors.push(`checkIns.entries[${i}].updatedAt must be a positive finite number`);
+            } else if (now !== undefined && item.updatedAt > now + maxClockSkewMs) {
+                entryErrors.push(`checkIns.entries[${i}].updatedAt is in the future beyond the allowed clock skew`);
+            }
+        }
+
+        if (entryErrors.length > 0) {
+            errors.push(...entryErrors);
+            continue;
+        }
+        const entry = sanitizeCheckIn(item);
         if (!entry) {
             errors.push(`checkIns.entries[${i}] is invalid`);
             continue;
         }
-        if (seenDates.has(entry.date)) {
-            errors.push(`checkIns.entries[${i}] duplicates date ${entry.date}`);
-            continue;
-        }
+        seenIds.add(entry.id);
         seenDates.add(entry.date);
         entries.push(entry);
     }
@@ -263,7 +357,7 @@ export function validateCheckInStoreForBackup(raw: unknown): { store?: DailyChec
                 errors.push(`checkIns.customTags[${i}] is invalid`);
                 continue;
             }
-            const key = tag.toLocaleLowerCase();
+            const key = tag.toLowerCase();
             if (!seenTags.has(key)) {
                 seenTags.add(key);
                 customTags.push(tag);
@@ -285,11 +379,18 @@ export function isCheckInStoreEmpty(store: DailyCheckInStore): boolean {
     return store.entries.length === 0 && store.customTags.length === 0;
 }
 
+let cachedRawCheckIns: string | null = null;
+let cachedParsedCheckIns: DailyCheckInStore = EMPTY_CHECK_IN_STORE;
+
 export function readCheckInsFromStorage(storage: StorageLike, owner: string): DailyCheckInStore {
     const raw = storage.getItem(nsFor(owner, CHECK_IN_STORAGE_SUFFIX));
     if (!raw) return { entries: [], customTags: [] };
+    if (raw === cachedRawCheckIns) return cachedParsedCheckIns;
     try {
-        return sanitizeCheckInStore(JSON.parse(raw));
+        const parsed = sanitizeCheckInStore(JSON.parse(raw));
+        cachedRawCheckIns = raw;
+        cachedParsedCheckIns = parsed;
+        return parsed;
     } catch {
         return { entries: [], customTags: [] };
     }
@@ -322,8 +423,13 @@ export function upsertDailyCheckIn(
 }
 
 export function deleteDailyCheckIn(store: DailyCheckInStore, idOrDate: string): DailyCheckInStore {
+    // Prefer an exact id match so an id that collides with a civil date string
+    // cannot delete a second unrelated day's entry.
+    const matchesId = store.entries.some(item => item.id === idOrDate);
     return {
-        entries: store.entries.filter(item => item.id !== idOrDate && item.date !== idOrDate),
+        entries: matchesId
+            ? store.entries.filter(item => item.id !== idOrDate)
+            : store.entries.filter(item => item.date !== idOrDate),
         customTags: store.customTags,
     };
 }
@@ -341,8 +447,8 @@ export function addCustomTagToStore(store: DailyCheckInStore, rawLabel: string):
     if (!trimmed) return { ok: false, reason: 'empty' };
     if (CONTROL_CHARS_RE.test(rawLabel)) return { ok: false, reason: 'invalid' };
     if (trimmed.length > MAX_CUSTOM_TAG_LENGTH) return { ok: false, reason: 'too_long' };
-    const lower = trimmed.toLocaleLowerCase();
-    if (store.customTags.some(existing => existing.toLocaleLowerCase() === lower)) {
+    const lower = trimmed.toLowerCase();
+    if (store.customTags.some(existing => existing.toLowerCase() === lower)) {
         return { ok: false, reason: 'duplicate' };
     }
     if (store.customTags.length >= MAX_CUSTOM_TAGS) return { ok: false, reason: 'limit' };
@@ -357,36 +463,36 @@ export function addCustomTagToStore(store: DailyCheckInStore, rawLabel: string):
 }
 
 export function removeCustomTagFromStore(store: DailyCheckInStore, label: string): DailyCheckInStore {
-    const lower = label.trim().toLocaleLowerCase();
+    const lower = label.trim().toLowerCase();
     return {
         entries: store.entries,
-        customTags: store.customTags.filter(tag => tag.toLocaleLowerCase() !== lower),
+        customTags: store.customTags.filter(tag => tag.toLowerCase() !== lower),
     };
-}
-
-function sameCheckInContent(a: DailyCheckIn, b: DailyCheckIn): boolean {
-    if (a.date !== b.date || a.timeH !== b.timeH || a.mood !== b.mood || (a.note ?? '') !== (b.note ?? '')) {
-        return false;
-    }
-    if (a.tags.length !== b.tags.length || a.tags.some((tag, i) => tag !== b.tags[i])) return false;
-    const ac = a.customTags ?? [];
-    const bc = b.customTags ?? [];
-    return ac.length === bc.length && ac.every((tag, i) => tag === bc[i]);
 }
 
 export interface CheckInMergeResult {
     store: DailyCheckInStore;
     addedEntries: number;
     updatedEntries: number;
+    skippedEntries: number;
     addedCustomTags: number;
 }
 
+/**
+ * Additive LWW merge for daily check-ins (no deletion tombstones):
+ * - Entries for new dates are added up to MAX_CHECK_IN_ENTRIES.
+ * - Existing dates adopt any incoming entry with a strictly newer `updatedAt`
+ *   (including metadata-only timestamp/id advances so older differing backups
+ *   cannot later overwrite a newer identical copy).
+ * - Custom tag lists are unioned up to MAX_CUSTOM_TAGS.
+ */
 export function mergeCheckInStores(current: DailyCheckInStore, incoming: DailyCheckInStore): CheckInMergeResult {
     const byDate = new Map<string, DailyCheckIn>();
     for (const entry of current.entries) byDate.set(entry.date, entry);
 
     let addedEntries = 0;
     let updatedEntries = 0;
+    let skippedEntries = 0;
 
     for (const candidate of incoming.entries) {
         const existing = byDate.get(candidate.date);
@@ -394,10 +500,14 @@ export function mergeCheckInStores(current: DailyCheckInStore, incoming: DailyCh
             if (byDate.size < MAX_CHECK_IN_ENTRIES) {
                 byDate.set(candidate.date, candidate);
                 addedEntries++;
+            } else {
+                skippedEntries++;
             }
-        } else if (!sameCheckInContent(existing, candidate) && (candidate.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
+        } else if ((candidate.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
             byDate.set(candidate.date, candidate);
             updatedEntries++;
+        } else {
+            skippedEntries++;
         }
     }
 
@@ -411,6 +521,7 @@ export function mergeCheckInStores(current: DailyCheckInStore, incoming: DailyCh
         },
         addedEntries,
         updatedEntries,
+        skippedEntries,
         addedCustomTags,
     };
 }

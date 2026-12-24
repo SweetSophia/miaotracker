@@ -191,6 +191,7 @@ const History: React.FC<HistoryProps> = ({
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [routeFilter, setRouteFilter] = useState<Route | 'all' | 'check-ins'>('all');
     const [editingCheckInId, setEditingCheckInId] = useState<string | null>(null);
+    const editingCheckInRowRef = useRef<HTMLButtonElement | null>(null);
     useNativeBackOwner(() => {
         setSelectMode(false);
         setSelectedIds(new Set());
@@ -376,6 +377,13 @@ const History: React.FC<HistoryProps> = ({
         }
         setEditingId(null);
         if (row) focusAndReveal(row);
+    };
+
+    const closeCheckInEdit = (restoreFocus = true) => {
+        const row = editingCheckInRowRef.current;
+        editingCheckInRowRef.current = null;
+        setEditingCheckInId(null);
+        if (restoreFocus && row) focusAndReveal(row);
     };
 
     const closeQuickAdd = () => setIsQuickAddOpen(false);
@@ -639,11 +647,19 @@ const History: React.FC<HistoryProps> = ({
                 className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0"
             >
                 <button
+                    ref={el => {
+                        if (isEditing) editingCheckInRowRef.current = el;
+                    }}
                     type="button"
                     disabled={!canEdit}
-                    onClick={() => {
+                    onClick={event => {
                         setEditingId(null);
-                        setEditingCheckInId(prev => (prev === entry.id ? null : entry.id));
+                        if (isEditing) {
+                            closeCheckInEdit(false);
+                        } else {
+                            editingCheckInRowRef.current = event.currentTarget;
+                            setEditingCheckInId(entry.id);
+                        }
                     }}
                     aria-expanded={isEditing}
                     className={`w-[calc(100%+1rem)] py-3.5 flex items-center gap-3 text-start cursor-pointer -mx-2 px-2 rounded-md hover:bg-[var(--surface-hover)] ${isEditing ? 'bg-[var(--surface-hover)]' : ''}`}
@@ -680,10 +696,13 @@ const History: React.FC<HistoryProps> = ({
                                             existing={entry}
                                             customTags={customCheckInTags}
                                             onSave={onSaveCheckIn}
-                                            onDelete={onDeleteCheckIn}
+                                            onDelete={async id => {
+                                                editingCheckInRowRef.current = null;
+                                                return onDeleteCheckIn(id);
+                                            }}
                                             onAddCustomTag={onAddCustomCheckInTag}
                                             onRemoveCustomTag={onRemoveCustomCheckInTag}
-                                            onCancel={() => setEditingCheckInId(null)}
+                                            onCancel={() => closeCheckInEdit(true)}
                                             hideHeading
                                         />
                                     </div>

@@ -3,6 +3,7 @@ import { Close, Icon, Plus } from './icons';
 import { useDialog } from '../contexts/DialogContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { CHECK_IN_EDITOR_COPY } from '../i18n/checkInEditorCopy';
+import { useEscape } from '../hooks/useEscape';
 import { useNativeBackOwner } from '../hooks/useNativeBackOwner';
 import {
     BUILT_IN_CHECK_IN_TAGS,
@@ -31,6 +32,8 @@ export interface DailyCheckInEditorProps {
     onCancel: () => void;
     /** Hide the card heading when embedded inside an already-labeled History row. */
     hideHeading?: boolean;
+    /** Move focus onto the editor heading when opened from a trigger that hides while open. */
+    autoFocusHeading?: boolean;
 }
 
 export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
@@ -43,6 +46,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
     onRemoveCustomTag,
     onCancel,
     hideHeading = false,
+    autoFocusHeading = false,
 }) => {
     const { t, lang } = useTranslation();
     const copy = CHECK_IN_EDITOR_COPY[lang] ?? CHECK_IN_EDITOR_COPY.en;
@@ -59,14 +63,21 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
     const [selectedCustomTags, setSelectedCustomTags] = useState<string[]>(existing?.customTags ?? []);
     const [note, setNote] = useState<string>(existing?.note ?? '');
     const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const [addingCustom, setAddingCustom] = useState(false);
     const [customDraft, setCustomDraft] = useState('');
     const [customError, setCustomError] = useState<string | null>(null);
     const [addingCustomBusy, setAddingCustomBusy] = useState(false);
     const customInputRef = useRef<HTMLInputElement | null>(null);
+    const headingRef = useRef<HTMLHeadingElement | null>(null);
 
     useNativeBackOwner(onCancel, !saving);
+    useEscape(onCancel, !saving && !addingCustom);
+
+    useEffect(() => {
+        if (autoFocusHeading && !hideHeading) headingRef.current?.focus();
+    }, [autoFocusHeading, hideHeading]);
 
     useEffect(() => {
         if (addingCustom) customInputRef.current?.focus();
@@ -78,13 +89,13 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         const seen = new Set<string>();
         const list: { label: string; saved: boolean }[] = [];
         for (const tag of customTags) {
-            const key = tag.toLocaleLowerCase();
+            const key = tag.toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
             list.push({ label: tag, saved: true });
         }
         for (const tag of selectedCustomTags) {
-            const key = tag.toLocaleLowerCase();
+            const key = tag.toLowerCase();
             if (seen.has(key)) continue;
             seen.add(key);
             list.push({ label: tag, saved: false });
@@ -97,10 +108,10 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
     };
 
     const toggleCustomTag = (label: string) => {
-        const key = label.toLocaleLowerCase();
+        const key = label.toLowerCase();
         setSelectedCustomTags(prev =>
-            prev.some(item => item.toLocaleLowerCase() === key)
-                ? prev.filter(item => item.toLocaleLowerCase() !== key)
+            prev.some(item => item.toLowerCase() === key)
+                ? prev.filter(item => item.toLowerCase() !== key)
                 : [...prev, label],
         );
     };
@@ -126,9 +137,9 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 setCustomError(t('storage.save_failed'));
                 return;
             }
-            const lower = outcome.tag.toLocaleLowerCase();
+            const lower = outcome.tag.toLowerCase();
             setSelectedCustomTags(prev =>
-                prev.some(item => item.toLocaleLowerCase() === lower) ? prev : [...prev, outcome.tag],
+                prev.some(item => item.toLowerCase() === lower) ? prev : [...prev, outcome.tag],
             );
             setCustomDraft('');
             setAddingCustom(false);
@@ -141,6 +152,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         event.preventDefault();
         if (saving) return;
         setSaving(true);
+        setSaveError(null);
         try {
             const timeH = existing ? existing.timeH : Date.now() / 3_600_000;
             const ok = await onSave({
@@ -153,6 +165,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 ...(note.trim() ? { note: note.trim() } : {}),
             });
             if (ok) onCancel();
+            else setSaveError(t('storage.save_failed'));
         } finally {
             setSaving(false);
         }
@@ -166,9 +179,11 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
             copy.deleteConfirm.replace('{date}', formatted),
             async () => {
                 setSaving(true);
+                setSaveError(null);
                 try {
                     const ok = await onDelete(existing.id);
                     if (ok) onCancel();
+                    else setSaveError(t('storage.save_failed'));
                 } finally {
                     setSaving(false);
                 }
@@ -183,7 +198,12 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         <form onSubmit={handleSubmit} aria-labelledby={hideHeading ? undefined : headingId} className="space-y-4">
             {!hideHeading && (
                 <div className="flex items-baseline justify-between gap-3">
-                    <h2 id={headingId} className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text)]">
+                    <h2
+                        ref={headingRef}
+                        id={headingId}
+                        tabIndex={-1}
+                        className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--text)] focus:outline-none"
+                    >
                         {copy.prompt}
                     </h2>
                     <span className="shrink-0 text-xs tabular-nums text-[var(--text-muted)]">{dateLabel}</span>
@@ -247,8 +267,8 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                     })}
 
                     {visibleCustomTags.map(({ label, saved }) => {
-                        const key = label.toLocaleLowerCase();
-                        const active = selectedCustomTags.some(item => item.toLocaleLowerCase() === key);
+                        const key = label.toLowerCase();
+                        const active = selectedCustomTags.some(item => item.toLowerCase() === key);
                         return (
                             <span
                                 key={key}
@@ -378,6 +398,12 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                     {copy.hint}
                 </p>
             </div>
+
+            {saveError && (
+                <p role="alert" className="field-hint is-error">
+                    {saveError}
+                </p>
+            )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 {existing && onDelete && (

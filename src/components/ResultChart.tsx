@@ -949,8 +949,10 @@ const ResultChart = ({
     const hoverCheckIn = (() => {
         if (!showHover || !showCheckIns || checkInPoints.length === 0) return null;
         const hx = X(hoverPt!.t);
+        const maxTimeGapMs = 18 * HOUR;
         let best: (typeof checkInPoints)[number] | null = null;
         for (const item of checkInPoints) {
+            if (Math.abs(item.t - hoverPt!.t) > maxTimeGapMs) continue;
             const d = Math.abs(X(item.t) - hx);
             if (d <= 18 * ui && (!best || d < Math.abs(X(best.t) - hx))) best = item;
         }
@@ -1565,6 +1567,10 @@ const ResultChart = ({
                                             mood: t(MOOD_META[hoverCheckIn.mood].labelKey),
                                         })}
                                     </span>
+                                    <span className="ms-auto shrink-0 font-normal tabular-nums text-[var(--text-muted)]">
+                                        {formatDate(new Date(hoverCheckIn.timeH * HOUR), lang, timeZone)}{' '}
+                                        {formatTime(new Date(hoverCheckIn.timeH * HOUR), timeZone)}
+                                    </span>
                                 </div>
                                 {(hoverCheckIn.tags.length > 0 || (hoverCheckIn.customTags?.length ?? 0) > 0) && (
                                     <p className="text-[var(--text-secondary)] leading-snug">
@@ -1605,7 +1611,6 @@ const ResultChart = ({
                         <button
                             type="button"
                             aria-pressed={showCheckIns}
-                            aria-label={t(showCheckIns ? 'checkIn.chart_toggle_hide' : 'checkIn.chart_toggle_show')}
                             onClick={() => setShowCheckIns(prev => !prev)}
                             className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-colors hover:bg-[var(--surface-hover)] ${
                                 showCheckIns ? 'text-[var(--text)]' : 'text-[var(--text-muted)] opacity-70'

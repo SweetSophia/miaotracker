@@ -8,6 +8,7 @@ import {
     MOOD_LEVELS,
     MOOD_META,
     addCustomTagToStore,
+    civilDateToLocalNoon,
     deleteDailyCheckIn,
     isValidCivilDate,
     mergeCheckInStores,
@@ -30,6 +31,12 @@ import {
     replaceCompleteBackupBundleToStorage,
     type CompleteBackupActive,
 } from '../src/utils/backupBundle';
+import {
+    describeBlockedParts,
+    describeCompleteBackupPreview,
+    describeCompleteBackupReplace,
+} from '../src/utils/backupWarnings';
+import { TRANSLATIONS } from '../src/i18n/translations';
 import { allowedKeys, PREFERENCES_NAMESPACE, recordNamespace, type RecordScope } from '../src/records/scope';
 import { planEdit, readRecordState } from '../src/records/commands';
 import { CHECK_IN_COPY } from '../src/i18n/checkInCopy';
@@ -464,6 +471,164 @@ describe('complete backup round-trip and backward compatibility', () => {
         expect(res.addedCustomTags).toBe(1);
         expect(res.store.entries[0].mood).toBe(5);
         expect(res.store.customTags).toEqual(['One', 'Two']);
+    });
+
+    it('advances updatedAt and id on identical-content LWW merge so older differing backups cannot overwrite later', () => {
+        const local: DailyCheckInStore = {
+            entries: [{ id: 'a', date: '2026-12-24', timeH: 499_448, mood: 4, tags: ['calm'], updatedAt: 1_000 }],
+            customTags: [],
+        };
+        const newerIdentical: DailyCheckInStore = {
+            entries: [{ id: 'b', date: '2026-12-24', timeH: 499_448, mood: 4, tags: ['calm'], updatedAt: 3_000 }],
+            customTags: [],
+        };
+        const olderDifferent: DailyCheckInStore = {
+            entries: [{ id: 'c', date: '2026-12-24', timeH: 499_448, mood: 1, tags: ['anxious'], updatedAt: 2_000 }],
+            customTags: [],
+        };
+
+        const step1 = mergeCheckInStores(local, newerIdentical);
+        expect(step1.updatedEntries).toBe(1);
+        expect(step1.store.entries[0].updatedAt).toBe(3_000);
+        expect(step1.store.entries[0].id).toBe('b');
+
+        const step2 = mergeCheckInStores(step1.store, olderDifferent);
+        expect(step2.updatedEntries).toBe(0);
+        expect(step2.skippedEntries).toBe(1);
+        expect(step2.store.entries[0].mood).toBe(4);
+        expect(step2.store.entries[0].updatedAt).toBe(3_000);
+    });
+
+    it('reports check-in-only changes in merge preview, replace count, and localized blocked path', () => {
+        const src = memoryStorage();
+        const dst = memoryStorage();
+        const now = Date.UTC(2026, 11, 24, 12, 0, 0);
+        const t = (key: string) => (TRANSLATIONS.en as Record<string, string>)[key] ?? key;
+
+        writeCheckInsToStorage(src, 'local', {
+            entries: [
+                {
+                    id: 'ci-only',
+                    date: '2026-12-24',
+                    timeH: now / 3_600_000,
+                    mood: 4,
+                    tags: ['calm'],
+                    updatedAt: now - 10_000,
+                },
+            ],
+            customTags: ['Morning walk'],
+        });
+
+        const bundle = buildCompleteBackupBundleFromStorage(
+            src,
+            'local',
+            'transfem',
+            emptyActive(),
+            new Date(now).toISOString(),
+            now,
+        );
+
+        const preview = inspectCompleteBackupBundle(bundle, {
+            storage: dst,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(preview.stats.added).toBe(1);
+        const mergePrompt = describeCompleteBackupPreview(preview, { t, lang: 'en', user: null });
+        expect(mergePrompt).not.toContain(t('import.bundle_nothing_new'));
+        expect(mergePrompt).toContain('1');
+
+        const replacePrompt = describeCompleteBackupReplace(preview, { t, lang: 'en', user: null });
+        expect(replacePrompt).toContain('1 record');
+
+        const merged = mergeCompleteBackupBundleToStorage(bundle, {
+            storage: dst,
+            owner: 'local',
+            mode: 'transfem',
+            active: emptyActive(),
+            now,
+        });
+        expect(merged.added).toBe(preview.stats.added);
+        expect(merged.applied).toContain('checkIns');
+
+        expect(describeBlockedParts(['checkIns'], t)).toContain('daily check-ins');
+    });
+
+    it('rejects duplicate ids, future updatedAt stamps, and invalid per-entry tags/customTags/notes in backup validation', () => {
+        const now = Date.UTC(2026, 11, 24, 12, 0, 0);
+        const validBase = {
+            id: 'ci-1',
+            date: '2026-12-24',
+            timeH: now / 3_600_000,
+            mood: 4,
+            tags: ['calm'],
+            updatedAt: now - 5_000,
+        };
+
+        const dupIds = validateCheckInStoreForBackup(
+            {
+                entries: [validBase, { ...validBase, date: '2026-12-23' }],
+                customTags: [],
+            },
+            { now, maxClockSkewMs: 300_000 },
+        );
+        expect(dupIds.store).toBeUndefined();
+        expect(dupIds.errors.some(err => err.includes('duplicates id'))).toBe(true);
+
+        const futureStamp = validateCheckInStoreForBackup(
+            {
+                entries: [{ ...validBase, updatedAt: now + 600_000 }],
+                customTags: [],
+            },
+            { now, maxClockSkewMs: 300_000 },
+        );
+        expect(futureStamp.store).toBeUndefined();
+        expect(futureStamp.errors.some(err => err.includes('clock skew'))).toBe(true);
+
+        const badNested = validateCheckInStoreForBackup(
+            {
+                entries: [
+                    {
+                        ...validBase,
+                        tags: ['not-a-tag'],
+                        customTags: ['ok', 'bad\nline'],
+                        note: 'line1\nline2',
+                    },
+                ],
+                customTags: [],
+            },
+            { now, maxClockSkewMs: 300_000 },
+        );
+        expect(badNested.store).toBeUndefined();
+        expect(badNested.errors.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('resolves deleteDailyCheckIn by id before date and disambiguates duplicate ids in sanitized storage', () => {
+        const sanitized = sanitizeCheckInStore({
+            entries: [
+                { id: 'dup', date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
+                { id: 'dup', date: '2026-12-23', timeH: 499_424, mood: 3, tags: [] },
+            ],
+            customTags: [],
+        });
+        expect(new Set(sanitized.entries.map(e => e.id)).size).toBe(2);
+
+        const store: DailyCheckInStore = {
+            entries: [
+                { id: '2026-12-23', date: '2026-12-24', timeH: 499_448, mood: 4, tags: [] },
+                { id: 'other', date: '2026-12-23', timeH: 499_424, mood: 3, tags: [] },
+            ],
+            customTags: [],
+        };
+        const after = deleteDailyCheckIn(store, '2026-12-23');
+        expect(after.entries.map(e => e.id)).toEqual(['other']);
+    });
+
+    it('rejects impossible civil dates in civilDateToLocalNoon', () => {
+        expect(Number.isNaN(civilDateToLocalNoon('2026-02-31').getTime())).toBe(true);
+        expect(Number.isNaN(civilDateToLocalNoon('2026-12-24').getTime())).toBe(false);
     });
 });
 
