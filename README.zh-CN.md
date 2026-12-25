@@ -39,6 +39,7 @@
 ### 记录与导出
 
 - **本机记录。** 女性化和男性化模式都能记录用药和化验结果。记录加密保存在本机的 SQLCipher 数据库中，密钥由 Android Keystore 保护。
+- **每日状态记录。** 在「概览」里每天可以记一次身心状态，支持 5 档猫猫脸状态图标、常用标签、自定义标签和可选简短备注。记录会以可开关的标记点显示在激素曲线图上，也会按日期出现在「记录」里，并随完整备份一起保存，但不会显示在桌面小组件、用药提醒或默认 PDF 报告中。
 - **一次抽血，多项结果。** 在「检查 → 添加检查结果」里，可以一起记录雌二醇、睾酮、孕酮、泌乳素、FSH、LH 和 SHBG。每项结果都能单独修改或删除，也可以按项目查看趋势、选择要导出到 PDF 的项目。[导入原版网页应用时，只有雌二醇和睾酮的结果会保留](./docs/mobile/lab-panels.md#backups-and-web-compatibility)。
 - **小数输入。** 记录用药或填写化验结果时，`1,5` 和 `1.5` 都会保存为 `1.5`。英文界面遇到 `1,234` 这类有歧义的写法时会提示调整格式。
 - **完整备份。** 通过 Android 系统文件选择器保存两种模式的记录，以及用药方案、药品库存、校准数据和可恢复的设置。可以保存为明文 JSON，也可以用密码保护。恢复时可合并或替换本机数据。丢失密码后就无法恢复受保护的备份。也支持导入网页版和早期 Android 预览版导出的兼容备份。
@@ -67,7 +68,7 @@
 
 ## 下载 Android 版
 
-[下载已签名的 Android 安装包（喵值 2.4.1）](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.4.1/hrt-tracker-2.4.1.apk) · [查看更新说明](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.4.1)
+[下载已签名的 Android 安装包（喵值 2.5.0）](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.5.0/hrt-tracker-2.5.0.apk) · [查看更新说明](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.5.0)
 
 应用支持 Android 7.0 及以上版本。桌面快捷方式需要 Android 7.1 及以上版本，且手机桌面需支持应用快捷方式。如果已经装过正式版或 **HRT Tracker** 签名测试版，打开安装包点「更新」即可，原有记录都会保留。从 2.3.0 之前的版本升级时，这次还需要手动打开下载好的 APK。喵值的包名 `org.askarys.hrttracker` 和签名密钥已通过 Android 开发者验证。iPhone 版计划在后续阶段推出。
 
