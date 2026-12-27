@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { lazyWithRetry, loadLazyModule, shouldReloadForChunkFailure } from '../src/utils/lazyWithRetry';
+import {
+    importWithSilentRetry,
+    lazyWithRetry,
+    lazyWithSilentRetry,
+    loadLazyModule,
+    shouldReloadForChunkFailure,
+} from '../src/utils/lazyWithRetry';
 
 const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
     const values = new Map<string, string>();
@@ -78,5 +84,28 @@ describe('lazy chunk reload', () => {
     it('wraps the loader in a React.lazy component', () => {
         const Lazy = lazyWithRetry(() => Promise.resolve({ default: () => null }), 'Plan');
         expect((Lazy as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.lazy'));
+    });
+
+    it('retries a failed dynamic import once silently after backoff before rejecting', async () => {
+        let attempts = 0;
+        const recovered = await importWithSilentRetry(async () => {
+            attempts += 1;
+            if (attempts === 1) throw new Error('transient fetch error');
+            return 'ok';
+        }, 1);
+        expect(recovered).toBe('ok');
+        expect(attempts).toBe(2);
+
+        let failingAttempts = 0;
+        await expect(
+            importWithSilentRetry(async () => {
+                failingAttempts += 1;
+                throw new Error('persistent failure');
+            }, 0),
+        ).rejects.toThrow('persistent failure');
+        expect(failingAttempts).toBe(2);
+
+        const LazySilent = lazyWithSilentRetry(() => Promise.resolve({ default: () => null }), 0);
+        expect((LazySilent as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.lazy'));
     });
 });

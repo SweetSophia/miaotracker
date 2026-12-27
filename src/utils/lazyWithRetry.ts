@@ -51,3 +51,26 @@ export function lazyWithRetry<P>(
         }),
     );
 }
+
+/**
+ * Retry a dynamic import once after a short backoff without reloading the page
+ * or touching `hrt-chunk-reload`. Intended for decorative/non-critical chunks
+ * that degrade gracefully behind an ErrorBoundary fallback.
+ */
+export async function importWithSilentRetry<T>(importer: () => Promise<T>, delayMs = 250): Promise<T> {
+    try {
+        return await importer();
+    } catch {
+        if (delayMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+        }
+        return await importer();
+    }
+}
+
+export function lazyWithSilentRetry<P>(
+    importer: () => Promise<{ default: ComponentType<P> }>,
+    delayMs = 250,
+): LazyExoticComponent<ComponentType<P>> {
+    return lazy(() => importWithSilentRetry(importer, delayMs));
+}

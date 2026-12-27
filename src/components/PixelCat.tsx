@@ -1,14 +1,9 @@
-import React, { lazy } from 'react';
+import React from 'react';
 import { usePixelCats, CatState } from '../contexts/PixelCatContext';
-import { importWithSilentRetry } from '../utils/catSchedule';
-import { CatArtSlot } from './CatPlaceholder';
+import { CompanionCatView } from './CatPlaceholder';
 import type { CatPose } from './CompanionCatArt';
 
 export type { CatPose };
-
-// Retry once silently rather than reloading the whole page or consuming the
-// shared hrt-chunk-reload slot reserved for route chunks.
-const CompanionCatArt = lazy(() => importWithSilentRetry(() => import('./CompanionCatArt')));
 
 interface PixelCatProps {
     pose?: CatPose;
@@ -30,9 +25,7 @@ const PixelCat: React.FC<PixelCatProps> = ({ pose = 'donut', size = 150, classNa
     if (!showCats && !force) return null;
 
     return (
-        <CatArtSlot size={size} className={className}>
-            <CompanionCatArt pose={pose} state={state ?? catState} style={catStyle} size={size} className={className} />
-        </CatArtSlot>
+        <CompanionCatView pose={pose} state={state ?? catState} style={catStyle} size={size} className={className} />
     );
 };
 

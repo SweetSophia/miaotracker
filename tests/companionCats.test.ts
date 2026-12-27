@@ -4,15 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
-import CatPlaceholder, { CatArtSlot } from '../src/components/CatPlaceholder';
+import CatPlaceholder, { CompanionCatView } from '../src/components/CatPlaceholder';
 import ErrorBoundary from '../src/components/ErrorBoundary';
-import {
-    CAT_STATE_WINDOWS,
-    catStateForHour,
-    importWithSilentRetry,
-    type CatState,
-    type CatStyle,
-} from '../src/utils/catSchedule';
+import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
 
 const ALL_STATES: CatState[] = [
@@ -163,9 +157,14 @@ describe('hand-drawn companion cats', () => {
         expect(placeholderHtml).not.toContain('style=');
     });
 
-    it('wraps cat art in ErrorBoundary and Suspense sharing the same CatPlaceholder fallback', () => {
-        const child = React.createElement('span', null, 'art');
-        const tree = CatArtSlot({ size: 44, className: 'custom-cat', children: child });
+    it('wraps lazy companion art in ErrorBoundary and Suspense with matching CatPlaceholder geometry', () => {
+        const tree = CompanionCatView({
+            pose: 'loaf',
+            state: 'asleep',
+            style: 'ink',
+            size: 44,
+            className: 'custom-cat',
+        });
         expect(tree.type).toBe(ErrorBoundary);
 
         const boundaryFallback = tree.props.fallback as React.ReactElement<{ size: number; className: string }>;
@@ -174,11 +173,24 @@ describe('hand-drawn companion cats', () => {
 
         const suspense = tree.props.children as React.ReactElement<{
             fallback: React.ReactElement;
-            children: React.ReactNode;
+            children: React.ReactElement<{
+                pose: CatPose;
+                state: CatState;
+                style: CatStyle;
+                size: number;
+                className: string;
+            }>;
         }>;
         expect(suspense.type).toBe(React.Suspense);
         expect(suspense.props.fallback).toBe(boundaryFallback);
-        expect(suspense.props.children).toBe(child);
+        expect((suspense.props.children.type as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.lazy'));
+        expect(suspense.props.children.props).toEqual({
+            pose: 'loaf',
+            state: 'asleep',
+            style: 'ink',
+            size: 44,
+            className: 'custom-cat',
+        });
 
         const withPlaceholder = new ErrorBoundary({ fallback: boundaryFallback, children: null });
         withPlaceholder.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
@@ -187,25 +199,5 @@ describe('hand-drawn companion cats', () => {
         const withNull = new ErrorBoundary({ fallback: null, children: null });
         withNull.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
         expect(withNull.render()).toBeNull();
-    });
-
-    it('retries a failed dynamic import once silently before rejecting', async () => {
-        let attempts = 0;
-        const recovered = await importWithSilentRetry(async () => {
-            attempts += 1;
-            if (attempts === 1) throw new Error('transient fetch error');
-            return 'ok';
-        });
-        expect(recovered).toBe('ok');
-        expect(attempts).toBe(2);
-
-        let failingAttempts = 0;
-        await expect(
-            importWithSilentRetry(async () => {
-                failingAttempts += 1;
-                throw new Error('persistent failure');
-            }),
-        ).rejects.toThrow('persistent failure');
-        expect(failingAttempts).toBe(2);
     });
 });

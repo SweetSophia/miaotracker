@@ -58,16 +58,3 @@ export const catStateForHour = (hour: number): CatState => {
     }
     return state;
 };
-
-/**
- * Retry a dynamic import once silently before letting React.lazy cache a
- * rejection. Avoids reloading the page or touching the shared route-chunk
- * reload flag for decorative companion art.
- */
-export async function importWithSilentRetry<T>(importer: () => Promise<T>): Promise<T> {
-    try {
-        return await importer();
-    } catch {
-        return await importer();
-    }
-}
