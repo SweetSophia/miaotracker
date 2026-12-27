@@ -2,14 +2,14 @@ import { useDevicePreference } from './RecordsContext';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { CAT_STYLES, CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../utils/catSchedule';
 
-export { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle };
+export { CAT_STYLES, CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle };
 
 interface PixelCatContextValue {
     showCats: boolean;
     setShowCats: (v: boolean) => void;
     catStyle: CatStyle;
     setCatStyle: (v: CatStyle) => void;
-    /** What the cats are up to right now — see CAT_SCHEDULE. */
+    /** What the cats are up to right now — see CAT_STATE_WINDOWS in ../utils/catSchedule. */
     catState: CatState;
 }
 

@@ -1,10 +1,7 @@
 import React, { useId } from 'react';
-import type { CatStyle, CatState } from '../utils/catSchedule';
+import { CAT_VIEW_H, CAT_VIEW_W, type CatState, type CatStyle } from '../utils/catSchedule';
 
 export type CatPose = 'donut' | 'loaf';
-
-export const CAT_VIEW_W = 104;
-export const CAT_VIEW_H = 68;
 
 interface CatPalette {
     ink: string;
@@ -69,8 +66,8 @@ function paletteFor(style: CatStyle): CatPalette {
             earInner: 'var(--cat-theme-shade)',
             tail: 'var(--cat-theme-shade)',
             blush: 'var(--cat-theme-shade)',
-            quilt: 'var(--cat-theme-wash)',
-            quiltFold: 'var(--cat-theme-shade)',
+            quilt: 'var(--cat-theme-quilt)',
+            quiltFold: 'var(--cat-theme-quilt-fold)',
             yarn: 'var(--cat-theme-shade)',
             fish: 'var(--cat-theme-wash)',
             fishFin: 'var(--cat-theme-shade)',
@@ -102,7 +99,7 @@ interface PoseSpec {
     haunch?: string;
     eyes: [number, number, number];
     mouth: [number, number];
-    blush: [number, number, number, number, number];
+    blush: { leftX: number; rightX: number; y: number; rx: number; ry: number };
     whiskers: string;
     paws: { cx: number; cy: number; rx: number; ry: number; toe: string; role: 'left' | 'right' | 'single' }[];
     groomPaw: { cx: number; cy: number; rot: number; origin: string; toe: string };
@@ -133,7 +130,7 @@ const POSE_SPEC: Record<CatPose, PoseSpec> = {
         leftEarOrigin: '30px 23px',
         eyes: [33.5, 52.5, 34.5],
         mouth: [43, 39.8],
-        blush: [25.5, 60.5, 38.6, 3.3, 1.85],
+        blush: { leftX: 25.5, rightX: 60.5, y: 38.6, rx: 3.3, ry: 1.85 },
         whiskers:
             'M11.4 35.8C14.8 35.4 17.8 35.9 20.4 36.6M11.8 40.4C15 39.8 17.8 39.6 20.4 39.8M65.6 36.6C68.2 35.9 71.2 35.4 74.6 35.8M65.6 39.8C68.2 39.6 71 39.8 74.2 40.4',
         paws: [
@@ -183,7 +180,7 @@ const POSE_SPEC: Record<CatPose, PoseSpec> = {
         haunch: 'M59.5 49.2C63 45.2 70 45.2 73.6 49.8',
         eyes: [25.5, 40, 33.6],
         mouth: [32.4, 38.8],
-        blush: [20.6, 45.2, 37.6, 2.8, 1.65],
+        blush: { leftX: 20.6, rightX: 45.2, y: 37.6, rx: 2.8, ry: 1.65 },
         whiskers:
             'M10.2 35C12.8 34.8 15.2 35.2 17.4 35.8M10.6 39.2C13.2 38.8 15.4 38.8 17.4 39M48 36.2C50.4 35.6 52.8 35.4 55.2 35.8M48 39.2C50.2 39.2 52.4 39.4 54.6 40',
         paws: [{ cx: 28.5, cy: 57.6, rx: 6.4, ry: 3.5, toe: 'M26.2 58.2V60.6', role: 'single' }],
@@ -256,7 +253,7 @@ const CompanionCatArt: React.FC<CompanionCatArtProps> = ({ pose, state, style, s
 
     const [lx, rx, ey] = spec.eyes;
     const [mx, my] = spec.mouth;
-    const [blx, brx, by, brxR, bryR] = spec.blush;
+    const { blush } = spec;
     const [yx, yy] = spec.yarn;
     const [wx, wy] = spec.waitFish;
     const [d1x, d1y, d2x, d2y] = spec.waitDots;
@@ -323,8 +320,24 @@ const CompanionCatArt: React.FC<CompanionCatArtProps> = ({ pose, state, style, s
                 </g>
 
                 <g className={happy ? 'cat-chew' : undefined}>
-                    <ellipse cx={blx} cy={by} rx={brxR} ry={bryR} fill={p.blush} opacity={0.45} stroke="none" />
-                    <ellipse cx={brx} cy={by} rx={brxR} ry={bryR} fill={p.blush} opacity={0.45} stroke="none" />
+                    <ellipse
+                        cx={blush.leftX}
+                        cy={blush.y}
+                        rx={blush.rx}
+                        ry={blush.ry}
+                        fill={p.blush}
+                        opacity={0.45}
+                        stroke="none"
+                    />
+                    <ellipse
+                        cx={blush.rightX}
+                        cy={blush.y}
+                        rx={blush.rx}
+                        ry={blush.ry}
+                        fill={p.blush}
+                        opacity={0.45}
+                        stroke="none"
+                    />
                     <path d={spec.whiskers} fill="none" stroke={p.ink} strokeWidth={1.6} opacity={0.72} />
 
                     {closed && (

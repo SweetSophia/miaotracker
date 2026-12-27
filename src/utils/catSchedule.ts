@@ -1,3 +1,6 @@
+export const CAT_VIEW_W = 104;
+export const CAT_VIEW_H = 68;
+
 export type CatStyle = 'flag' | 'blue' | 'pink' | 'ink';
 
 export const CAT_STYLES: readonly CatStyle[] = ['flag', 'blue', 'pink', 'ink'];

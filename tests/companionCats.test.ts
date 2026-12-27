@@ -4,7 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
-import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
+import {
+    CAT_STATE_WINDOWS,
+    CAT_VIEW_H,
+    CAT_VIEW_W,
+    catStateForHour,
+    type CatState,
+    type CatStyle,
+} from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
 
 const ALL_STATES: CatState[] = [
@@ -117,7 +124,18 @@ describe('hand-drawn companion cats', () => {
         const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/oyama-tokens.css'), 'utf8');
         expect(tokensCss).toContain('--cat-ink:');
         expect(tokensCss).toContain('--cat-theme-ink:');
+        expect(tokensCss).toContain('--cat-theme-quilt:');
+        expect(tokensCss).toContain('--cat-theme-quilt-fold:');
         expect(tokensCss).toContain('@media (forced-colors: active)');
         expect(tokensCss).not.toContain('--pixel-blue:');
+        expect(tokensCss).not.toContain('--cat-white-shade:');
+
+        const pixelCatSrc = readFileSync(resolve(process.cwd(), 'src/components/PixelCat.tsx'), 'utf8');
+        expect(pixelCatSrc).toContain('CatArtBoundary');
+        expect(pixelCatSrc).toContain('CAT_VIEW_W');
+        expect(pixelCatSrc).toContain('CAT_VIEW_H');
+        expect(pixelCatSrc).not.toContain('style={{ width:');
+        expect(CAT_VIEW_W).toBe(104);
+        expect(CAT_VIEW_H).toBe(68);
     });
 });

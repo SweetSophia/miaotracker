@@ -129,7 +129,10 @@ test('chart readings keep text contrast on the elevated surface in all six palet
     }
 });
 
-test('floating Quick Log button clears the Pink cat swatch at max scroll on mobile', async ({ context, page }) => {
+test('floating Quick Log button clears the Pink and Theme cat swatches at max scroll on mobile', async ({
+    context,
+    page,
+}) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await seedStorage(context, baseStorage());
     await gotoApp(page);

@@ -1,18 +1,29 @@
 import React, { Suspense } from 'react';
 import { usePixelCats, CatState } from '../contexts/PixelCatContext';
+import { CAT_VIEW_H, CAT_VIEW_W } from '../utils/catSchedule';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import type { CatPose } from './CompanionCatArt';
 
 export type { CatPose };
 
-const CAT_VIEW_W = 104;
-const CAT_VIEW_H = 68;
-
 const CompanionCatArt = lazyWithRetry(() => import('./CompanionCatArt'), 'CompanionCatArt');
+
+/** Isolates decorative cat chunk failures so they degrade to null instead of crashing the app. */
+export class CatArtBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+
+    static getDerivedStateFromError(): { failed: boolean } {
+        return { failed: true };
+    }
+
+    render() {
+        return this.state.failed ? null : this.props.children;
+    }
+}
 
 interface PixelCatProps {
     pose?: CatPose;
-    /** Rendered width in px. Height follows the 104:68 viewBox. */
+    /** Rendered width in px. Height follows the CAT_VIEW_W:CAT_VIEW_H viewBox. */
     size?: number;
     className?: string;
     /**
@@ -31,17 +42,28 @@ const PixelCat: React.FC<PixelCatProps> = ({ pose = 'donut', size = 150, classNa
 
     const height = Math.round((size * CAT_VIEW_H) / CAT_VIEW_W);
     return (
-        <Suspense
-            fallback={
-                <span
-                    aria-hidden="true"
-                    className={`inline-block shrink-0 ${className}`}
-                    style={{ width: size, height }}
+        <CatArtBoundary>
+            <Suspense
+                fallback={
+                    <svg
+                        viewBox={`0 0 ${CAT_VIEW_W} ${CAT_VIEW_H}`}
+                        width={size}
+                        height={height}
+                        aria-hidden="true"
+                        focusable="false"
+                        className={`shrink-0 ${className}`}
+                    />
+                }
+            >
+                <CompanionCatArt
+                    pose={pose}
+                    state={state ?? catState}
+                    style={catStyle}
+                    size={size}
+                    className={className}
                 />
-            }
-        >
-            <CompanionCatArt pose={pose} state={state ?? catState} style={catStyle} size={size} className={className} />
-        </Suspense>
+            </Suspense>
+        </CatArtBoundary>
     );
 };
 
