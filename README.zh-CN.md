@@ -55,7 +55,7 @@
 ### 界面与外观
 
 - **磨砂玻璃界面。** 浅色和深色模式都有磨砂卡片和柔和的背景光。
-- **外观设置。** 在「设置 → 外观设置」里可以预览浅色、深色、跟随系统和黑白模式，也可以选陶土色、梅紫色或青绿色。喜欢实色卡片的话，打开「降低透明度」就行。完整备份会保存所选配色。
+- **外观设置。** 在「设置 → 外观设置」里可以预览浅色、深色、跟随系统和黑白模式，也可以选陶土色、梅紫色或青绿色。喜欢实色卡片的话，打开「降低透明度」就行。完整备份会保存所选配色。「概览」和引导页的手绘陪伴猫猫支持在「设置 → 常规设置」中切换跨性别旗、浅蓝、浅粉和「跟随主题」配色，或按需关闭。
 - **快速记录和查找。** 点底栏的 **+**，或在横屏侧栏点「快速记录用药」，记完就能回到原来的页面。「记录」可以按用药途径筛选，「药量库存」用进度条显示还剩多少。
 
 ### 日常使用
@@ -68,7 +68,7 @@
 
 ## 下载 Android 版
 
-[下载已签名的 Android 安装包（喵值 2.5.0）](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.5.0/hrt-tracker-2.5.0.apk) · [查看更新说明](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.5.0)
+[下载已签名的 Android 安装包（喵值 2.5.1）](https://github.com/SweetSophia/miaotracker/releases/download/android-v2.5.1/hrt-tracker-2.5.1.apk) · [查看更新说明](https://github.com/SweetSophia/miaotracker/releases/tag/android-v2.5.1)
 
 应用支持 Android 7.0 及以上版本。桌面快捷方式需要 Android 7.1 及以上版本，且手机桌面需支持应用快捷方式。如果已经装过正式版或 **HRT Tracker** 签名测试版，打开安装包点「更新」即可，原有记录都会保留。从 2.3.0 之前的版本升级时，这次还需要手动打开下载好的 APK。喵值的包名 `org.askarys.hrttracker` 和签名密钥已通过 Android 开发者验证。iPhone 版计划在后续阶段推出。
 
