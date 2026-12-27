@@ -4,9 +4,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
-import CatPlaceholder from '../src/components/CatPlaceholder';
+import CatPlaceholder, { CatArtSlot } from '../src/components/CatPlaceholder';
 import ErrorBoundary from '../src/components/ErrorBoundary';
-import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
+import {
+    CAT_STATE_WINDOWS,
+    catStateForHour,
+    importWithSilentRetry,
+    type CatState,
+    type CatStyle,
+} from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
 
 const ALL_STATES: CatState[] = [
@@ -141,7 +147,14 @@ describe('hand-drawn companion cats', () => {
             }),
         );
 
-        const attr = (html: string, name: string) => html.match(new RegExp(`${name}="([^"]+)"`))?.[1];
+        const attr = (html: string, name: string): string => {
+            const match = html.match(new RegExp(`${name}="([^"]+)"`));
+            if (!match) throw new Error(`Missing expected attribute "${name}" in: ${html}`);
+            return match[1];
+        };
+        expect(attr(placeholderHtml, 'viewBox')).toBe('0 0 104 68');
+        expect(attr(placeholderHtml, 'width')).toBe('184');
+        expect(attr(placeholderHtml, 'height')).toBe('120');
         expect(attr(placeholderHtml, 'viewBox')).toBe(attr(artHtml, 'viewBox'));
         expect(attr(placeholderHtml, 'width')).toBe(attr(artHtml, 'width'));
         expect(attr(placeholderHtml, 'height')).toBe(attr(artHtml, 'height'));
@@ -150,14 +163,49 @@ describe('hand-drawn companion cats', () => {
         expect(placeholderHtml).not.toContain('style=');
     });
 
-    it('preserves explicit ErrorBoundary fallbacks including null and CatPlaceholder', () => {
-        const placeholder = React.createElement(CatPlaceholder, { size: 44 });
-        const withPlaceholder = new ErrorBoundary({ fallback: placeholder, children: null });
+    it('wraps cat art in ErrorBoundary and Suspense sharing the same CatPlaceholder fallback', () => {
+        const child = React.createElement('span', null, 'art');
+        const tree = CatArtSlot({ size: 44, className: 'custom-cat', children: child });
+        expect(tree.type).toBe(ErrorBoundary);
+
+        const boundaryFallback = tree.props.fallback as React.ReactElement<{ size: number; className: string }>;
+        expect(boundaryFallback.type).toBe(CatPlaceholder);
+        expect(boundaryFallback.props).toEqual({ size: 44, className: 'custom-cat' });
+
+        const suspense = tree.props.children as React.ReactElement<{
+            fallback: React.ReactElement;
+            children: React.ReactNode;
+        }>;
+        expect(suspense.type).toBe(React.Suspense);
+        expect(suspense.props.fallback).toBe(boundaryFallback);
+        expect(suspense.props.children).toBe(child);
+
+        const withPlaceholder = new ErrorBoundary({ fallback: boundaryFallback, children: null });
         withPlaceholder.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
-        expect(withPlaceholder.render()).toBe(placeholder);
+        expect(withPlaceholder.render()).toBe(boundaryFallback);
 
         const withNull = new ErrorBoundary({ fallback: null, children: null });
         withNull.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
         expect(withNull.render()).toBeNull();
+    });
+
+    it('retries a failed dynamic import once silently before rejecting', async () => {
+        let attempts = 0;
+        const recovered = await importWithSilentRetry(async () => {
+            attempts += 1;
+            if (attempts === 1) throw new Error('transient fetch error');
+            return 'ok';
+        });
+        expect(recovered).toBe('ok');
+        expect(attempts).toBe(2);
+
+        let failingAttempts = 0;
+        await expect(
+            importWithSilentRetry(async () => {
+                failingAttempts += 1;
+                throw new Error('persistent failure');
+            }),
+        ).rejects.toThrow('persistent failure');
+        expect(failingAttempts).toBe(2);
     });
 });

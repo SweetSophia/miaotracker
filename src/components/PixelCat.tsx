@@ -1,14 +1,14 @@
-import React, { Suspense, lazy } from 'react';
+import React, { lazy } from 'react';
 import { usePixelCats, CatState } from '../contexts/PixelCatContext';
-import CatPlaceholder from './CatPlaceholder';
-import ErrorBoundary from './ErrorBoundary';
+import { importWithSilentRetry } from '../utils/catSchedule';
+import { CatArtSlot } from './CatPlaceholder';
 import type { CatPose } from './CompanionCatArt';
 
 export type { CatPose };
 
-// Plain React.lazy rather than lazyWithRetry: decorative art must never force a
-// full-page reload or consume the shared hrt-chunk-reload budget for route chunks.
-const CompanionCatArt = lazy(() => import('./CompanionCatArt'));
+// Retry once silently rather than reloading the whole page or consuming the
+// shared hrt-chunk-reload slot reserved for route chunks.
+const CompanionCatArt = lazy(() => importWithSilentRetry(() => import('./CompanionCatArt')));
 
 interface PixelCatProps {
     pose?: CatPose;
@@ -29,19 +29,10 @@ const PixelCat: React.FC<PixelCatProps> = ({ pose = 'donut', size = 150, classNa
     const { showCats, catStyle, catState } = usePixelCats();
     if (!showCats && !force) return null;
 
-    const placeholder = <CatPlaceholder size={size} className={className} />;
     return (
-        <ErrorBoundary fallback={placeholder}>
-            <Suspense fallback={placeholder}>
-                <CompanionCatArt
-                    pose={pose}
-                    state={state ?? catState}
-                    style={catStyle}
-                    size={size}
-                    className={className}
-                />
-            </Suspense>
-        </ErrorBoundary>
+        <CatArtSlot size={size} className={className}>
+            <CompanionCatArt pose={pose} state={state ?? catState} style={catStyle} size={size} className={className} />
+        </CatArtSlot>
     );
 };
 
