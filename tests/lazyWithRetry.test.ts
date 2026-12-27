@@ -86,7 +86,7 @@ describe('lazy chunk reload', () => {
         expect((Lazy as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.lazy'));
     });
 
-    it('retries a failed dynamic import once silently after backoff and preserves the first error', async () => {
+    it('retries a failed dynamic import once silently after default backoff and preserves the first error', async () => {
         vi.useFakeTimers();
         try {
             let attempts = 0;
@@ -94,7 +94,7 @@ describe('lazy chunk reload', () => {
                 attempts += 1;
                 if (attempts === 1) throw new Error('transient fetch error');
                 return 'ok';
-            }, 250);
+            });
 
             await vi.advanceTimersByTimeAsync(249);
             expect(attempts).toBe(1);
@@ -108,7 +108,7 @@ describe('lazy chunk reload', () => {
             const failing = importWithSilentRetry(async () => {
                 failingAttempts += 1;
                 throw failingAttempts === 1 ? firstFailure : secondFailure;
-            }, 250);
+            });
             const rejection = expect(failing).rejects.toBe(firstFailure);
             await vi.advanceTimersByTimeAsync(250);
             await rejection;
@@ -116,8 +116,10 @@ describe('lazy chunk reload', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
 
-        const LazySilent = lazyWithSilentRetry(() => Promise.resolve({ default: () => null }), 0);
+    it('wraps a silently retried loader in a React.lazy component', () => {
+        const LazySilent = lazyWithSilentRetry(() => Promise.resolve({ default: () => null }));
         expect((LazySilent as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for('react.lazy'));
     });
 });

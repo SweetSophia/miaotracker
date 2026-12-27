@@ -17,7 +17,7 @@ const LazyCompanionCatArt = lazyWithSilentRetry(loadCompanionCatArt);
  * Empty SVG matching CompanionCatArt's viewBox, width, height, and responsive
  * classes so Suspense loading and error fallback preserve identical layout.
  */
-const CatPlaceholder: React.FC<CatPlaceholderProps> = ({ size, className = '' }) => (
+export const CatPlaceholder: React.FC<CatPlaceholderProps> = ({ size, className = '' }) => (
     <svg
         viewBox={`0 0 ${CAT_VIEW_W} ${CAT_VIEW_H}`}
         width={size}
@@ -41,7 +41,7 @@ export interface CompanionCatViewProps {
  * between the responsive SVG placeholder and the lazy art chunk, isolating
  * load/render errors behind ErrorBoundary without triggering a page reload.
  */
-export function CompanionCatView({ pose, state, style, size, className = '' }: CompanionCatViewProps) {
+export default function CompanionCatView({ pose, state, style, size, className = '' }: CompanionCatViewProps) {
     const placeholder = <CatPlaceholder size={size} className={className} />;
     return (
         <ErrorBoundary fallback={placeholder}>
@@ -51,5 +51,3 @@ export function CompanionCatView({ pose, state, style, size, className = '' }: C
         </ErrorBoundary>
     );
 }
-
-export default CatPlaceholder;

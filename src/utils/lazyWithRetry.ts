@@ -76,7 +76,7 @@ export async function importWithSilentRetry<T>(importer: () => Promise<T>, delay
 
 export function lazyWithSilentRetry<P>(
     importer: () => Promise<{ default: ComponentType<P> }>,
-    delayMs = 250,
+    delayMs?: number,
 ): LazyExoticComponent<ComponentType<P>> {
     return lazy(() => importWithSilentRetry(importer, delayMs));
 }
