@@ -54,17 +54,23 @@ export function lazyWithRetry<P>(
 
 /**
  * Retry a dynamic import once after a short backoff without reloading the page
- * or touching `hrt-chunk-reload`. Intended for decorative/non-critical chunks
- * that degrade gracefully behind an ErrorBoundary fallback.
+ * or touching `hrt-chunk-reload`. Intended for decorative/non-critical chunks:
+ * if both attempts fail (including a stale-deploy 404 that would require a page
+ * reload), `React.lazy` caches the rejection and the surrounding `ErrorBoundary`
+ * intentionally degrades to its fallback until the user next reloads.
  */
 export async function importWithSilentRetry<T>(importer: () => Promise<T>, delayMs = 250): Promise<T> {
     try {
         return await importer();
-    } catch {
+    } catch (firstError) {
         if (delayMs > 0) {
             await new Promise(resolve => setTimeout(resolve, delayMs));
         }
-        return await importer();
+        try {
+            return await importer();
+        } catch {
+            throw firstError;
+        }
     }
 }
 

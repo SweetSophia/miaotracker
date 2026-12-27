@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
-import CatPlaceholder, { CompanionCatView } from '../src/components/CatPlaceholder';
+import CatPlaceholder, { CompanionCatView, loadCompanionCatArt } from '../src/components/CompanionCatView';
 import ErrorBoundary from '../src/components/ErrorBoundary';
 import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
@@ -157,7 +157,9 @@ describe('hand-drawn companion cats', () => {
         expect(placeholderHtml).not.toContain('style=');
     });
 
-    it('wraps lazy companion art in ErrorBoundary and Suspense with matching CatPlaceholder geometry', () => {
+    it('wraps lazy companion art in ErrorBoundary and Suspense with matching CatPlaceholder geometry', async () => {
+        expect((await loadCompanionCatArt()).default).toBe(CompanionCatArt);
+
         const tree = CompanionCatView({
             pose: 'loaf',
             state: 'asleep',

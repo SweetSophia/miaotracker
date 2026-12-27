@@ -1,6 +1,6 @@
 import React from 'react';
 import { usePixelCats, CatState } from '../contexts/PixelCatContext';
-import { CompanionCatView } from './CatPlaceholder';
+import { CompanionCatView } from './CompanionCatView';
 import type { CatPose } from './CompanionCatArt';
 
 export type { CatPose };

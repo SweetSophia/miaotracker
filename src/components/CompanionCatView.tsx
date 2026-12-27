@@ -9,7 +9,9 @@ interface CatPlaceholderProps {
     className?: string;
 }
 
-const LazyCompanionCatArt = lazyWithSilentRetry(() => import('./CompanionCatArt'));
+export const loadCompanionCatArt = () => import('./CompanionCatArt');
+
+const LazyCompanionCatArt = lazyWithSilentRetry(loadCompanionCatArt);
 
 /**
  * Empty SVG matching CompanionCatArt's viewBox, width, height, and responsive
