@@ -55,7 +55,8 @@ For an offline walkthrough with screenshots in all ten app languages, open **Set
 ### Interface and appearance
 
 - **Atmospheric Glass.** Frosted cards and soft background lighting adapt to light and dark mode.
-- **Appearance controls.** Preview Light, Dark, System, and Black & white in **Settings → Appearance**. Choose Terracotta, Plum, or Teal, and turn on **Reduce transparency** for solid cards. Complete backups include your saved palette. Hand-drawn companion cats on Overview and Onboarding can be switched between Flag, Blue, Pink, and a **Theme** style that follows your active palette, or turned off in **Settings → General**.
+- **Appearance controls.** Preview Light, Dark, System, and Black & white in **Settings → Appearance**. Choose Terracotta, Plum, or Teal, and turn on **Reduce transparency** for solid cards. Complete backups include your saved palette.
+- **Companion cats.** Hand-drawn companion cats on Overview and Onboarding follow your device clock through nine daily states. Switch between Flag, Blue, Pink, and a **Theme** style that adapts to your active palette, or turn them off in **Settings → General → Companion cats**.
 - **Quick logging and easier browsing.** Tap **+** in the bottom bar or **Quick log dose** in the landscape sidebar to log a dose and return to the same screen. In **History**, filter records by administration route. In **Supplies**, see how much stock remains on each progress bar.
 
 ### Using the app

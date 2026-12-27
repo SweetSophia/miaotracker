@@ -16,7 +16,8 @@ An Android 17 emulator (`Medium_Phone_API_37.0`, API 37) had Wi-Fi and mobile da
 ## Companion cats and UI verification
 
 - Unit tests (`tests/companionCats.test.ts`, `tests/lazyWithRetry.test.ts`, and `tests/translations.test.ts`) verified 24-hour schedule coverage across all 9 states, unique per-instance SVG `clipPath` IDs across both poses and all 4 styles, `PixelCat` visibility/force gating, matching `CatPlaceholder` / `CompanionCatArt` geometry, `ErrorBoundary` isolation, 250 ms silent retry backoff and error handling, reduced-motion CSS gating, forced-colors tokens, and 10-language parity.
-- Browser E2E (`e2e/atmospheric-glass.spec.ts`) and live Chromium checks verified lazy chunk splitting (0 art chunk requests when cats are disabled), transient-failure 250 ms retry recovery, persistent-failure placeholder isolation without app crash or reload, `Theme` swatch persistence, dark plum contrast, `prefers-reduced-motion: reduce`, `forced-colors: active`, and narrow 320 px / landscape layouts.
+- Automated Browser E2E (`e2e/atmospheric-glass.spec.ts`) verified the `Companion cats` toggle in **Settings → General** and mobile FAB clearance over the `Pink` and `Theme` cat swatches.
+- Manual Chromium verification against the built `dist/` bundle (Playwright Chromium 160) verified lazy chunk splitting (0 `CompanionCatArt` requests when cats are disabled), transient-failure 250 ms retry recovery, persistent-failure placeholder isolation without app crash or reload, dark plum `Theme` contrast, `prefers-reduced-motion: reduce`, `forced-colors: active`, and 320 px / landscape layouts.
 
 ## Offline notices and source
 
