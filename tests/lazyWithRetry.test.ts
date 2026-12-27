@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+    SILENT_RETRY_DELAY_MS,
+    createSilentRetryLoader,
     importWithSilentRetry,
     lazyWithRetry,
     lazyWithSilentRetry,
@@ -88,19 +90,22 @@ describe('lazy chunk reload', () => {
 
     it('retries a failed dynamic import once silently after default backoff and preserves the first error', async () => {
         vi.useFakeTimers();
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
             let attempts = 0;
-            const pending = importWithSilentRetry(async () => {
+            const loader = createSilentRetryLoader(async () => {
                 attempts += 1;
                 if (attempts === 1) throw new Error('transient fetch error');
                 return 'ok';
             });
+            const pending = loader();
 
-            await vi.advanceTimersByTimeAsync(249);
+            await vi.advanceTimersByTimeAsync(SILENT_RETRY_DELAY_MS - 1);
             expect(attempts).toBe(1);
             await vi.advanceTimersByTimeAsync(1);
             await expect(pending).resolves.toBe('ok');
             expect(attempts).toBe(2);
+            expect(warnSpy).not.toHaveBeenCalled();
 
             let failingAttempts = 0;
             const firstFailure = new Error('initial fetch error');
@@ -110,10 +115,22 @@ describe('lazy chunk reload', () => {
                 throw failingAttempts === 1 ? firstFailure : secondFailure;
             });
             const rejection = expect(failing).rejects.toBe(firstFailure);
-            await vi.advanceTimersByTimeAsync(250);
+            await vi.advanceTimersByTimeAsync(SILENT_RETRY_DELAY_MS);
             await rejection;
             expect(failingAttempts).toBe(2);
+            expect(warnSpy).toHaveBeenCalledTimes(1);
+            expect(warnSpy).toHaveBeenCalledWith('Lazy chunk retry failed:', secondFailure);
+
+            warnSpy.mockClear();
+            const sameFailure = importWithSilentRetry(async () => {
+                throw firstFailure;
+            });
+            const sameRejection = expect(sameFailure).rejects.toBe(firstFailure);
+            await vi.advanceTimersByTimeAsync(SILENT_RETRY_DELAY_MS);
+            await sameRejection;
+            expect(warnSpy).not.toHaveBeenCalled();
         } finally {
+            warnSpy.mockRestore();
             vi.useRealTimers();
         }
     });

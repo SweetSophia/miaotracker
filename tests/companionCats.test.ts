@@ -1,13 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
 import CompanionCatView, { CatPlaceholder, loadCompanionCatArt } from '../src/components/CompanionCatView';
+import PixelCat from '../src/components/PixelCat';
 import ErrorBoundary from '../src/components/ErrorBoundary';
 import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
+
+const mockCatContext = vi.hoisted(() => ({
+    showCats: true,
+    catStyle: 'flag' as CatStyle,
+    catState: 'alert' as CatState,
+}));
+
+vi.mock('../src/contexts/PixelCatContext', () => ({
+    usePixelCats: () => ({
+        showCats: mockCatContext.showCats,
+        setShowCats: () => {},
+        catStyle: mockCatContext.catStyle,
+        setCatStyle: () => {},
+        catState: mockCatContext.catState,
+    }),
+}));
 
 const ALL_STATES: CatState[] = [
     'waking',
@@ -111,9 +128,16 @@ describe('hand-drawn companion cats', () => {
 
     it('gates companion cat animations behind prefers-reduced-motion: no-preference and provides forced-colors tokens', () => {
         const motionCss = readFileSync(resolve(process.cwd(), 'src/styles/motion.css'), 'utf8');
-        expect(motionCss).toContain('@media (prefers-reduced-motion: no-preference)');
-        expect(motionCss).toContain('.cat-blink');
-        expect(motionCss).toContain('.cat-tail-sway');
+        const noPrefMatches = [
+            ...motionCss.matchAll(/@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{([\s\S]*?)\n\}/g),
+        ];
+        const catMotionBlock = noPrefMatches.map(m => m[1]).find(block => block.includes('.cat-blink'));
+        expect(
+            catMotionBlock,
+            'companion cat animations must be inside @media (prefers-reduced-motion: no-preference)',
+        ).toBeTruthy();
+        expect(catMotionBlock).toContain('.cat-tail-sway');
+        expect(catMotionBlock).toContain('.cat-breathe');
         expect(motionCss).not.toContain('.px-blink');
 
         const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/oyama-tokens.css'), 'utf8');
@@ -201,5 +225,50 @@ describe('hand-drawn companion cats', () => {
         const withNull = new ErrorBoundary({ fallback: null, children: null });
         withNull.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
         expect(withNull.render()).toBeNull();
+    });
+
+    it('gates PixelCat rendering on showCats unless force is set and forwards context state/style', () => {
+        const assertElement = (node: React.ReactNode): React.ReactElement => {
+            if (!React.isValidElement(node)) {
+                throw new Error(`Expected React element, got: ${String(node)}`);
+            }
+            return node;
+        };
+
+        mockCatContext.showCats = false;
+        mockCatContext.catStyle = 'ink';
+        mockCatContext.catState = 'winding';
+
+        const hidden = PixelCat({ pose: 'donut', size: 44 });
+        expect(hidden).toBeNull();
+
+        const forced = assertElement(
+            PixelCat({
+                pose: 'loaf',
+                size: 132,
+                state: 'napping',
+                className: 'max-w-full h-auto',
+                force: true,
+            }),
+        );
+        expect(forced.type).toBe(CompanionCatView);
+        expect(forced.props).toEqual({
+            pose: 'loaf',
+            state: 'napping',
+            style: 'ink',
+            size: 132,
+            className: 'max-w-full h-auto',
+        });
+
+        mockCatContext.showCats = true;
+        const visible = assertElement(PixelCat({ size: 68 }));
+        expect(visible.type).toBe(CompanionCatView);
+        expect(visible.props).toEqual({
+            pose: 'donut',
+            state: 'winding',
+            style: 'ink',
+            size: 68,
+            className: '',
+        });
     });
 });

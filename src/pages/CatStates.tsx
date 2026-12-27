@@ -18,7 +18,7 @@ const pad = (h: number) => String(h).padStart(2, '0');
  *
  * The windows come from CAT_STATE_WINDOWS rather than a list written out again
  * here, so a label can never claim hours the schedule no longer covers. The
- * cats render with `force` so the gallery still works with pixel cats switched
+ * cats render with `force` so the gallery still works with companion cats switched
  * off — you opened it to look at the art, not to check the setting.
  */
 const CatStates: React.FC<CatStatesProps> = ({ onBack }) => {
@@ -43,7 +43,13 @@ const CatStates: React.FC<CatStatesProps> = ({ onBack }) => {
                                         key={state}
                                         className={`rounded-md px-2 py-2 ${isNow ? 'bg-[var(--accent-subtle)]' : ''}`}
                                     >
-                                        <PixelCat pose={pose} state={state} size={132} force />
+                                        <PixelCat
+                                            pose={pose}
+                                            state={state}
+                                            size={132}
+                                            className="max-w-full h-auto"
+                                            force
+                                        />
                                         <p className="mt-1 text-xs text-body">{t(`cat.state.${state}`)}</p>
                                         <p className="text-xs tabular-nums text-muted">
                                             {pad(from)}:00 – {pad(to)}:00
