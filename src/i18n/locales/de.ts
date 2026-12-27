@@ -186,8 +186,9 @@ export const DE = {
     'settings.cat_style.flag': 'Flagge',
     'settings.cat_style.blue': 'Blau',
     'settings.cat_style.pink': 'Rosa',
-    'settings.pixel_cats': 'Pixelkatzen',
-    'settings.pixel_cats_desc': 'Pixelkatzen auf der Übersicht und auf leeren Seiten anzeigen',
+    'settings.cat_style.ink': 'Design',
+    'settings.pixel_cats': 'Begleitkatzen',
+    'settings.pixel_cats_desc': 'Handgezeichnete Begleitkatzen auf der Übersicht und beim Start anzeigen',
     'settings.prediction': 'Vorhersagekurve',
     'settings.prediction_desc':
         'Die Grafik auf der Übersicht über jetzt hinaus als gestrichelte Linie fortsetzen, nach deinem Medikationsplan',

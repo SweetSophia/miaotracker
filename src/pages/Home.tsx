@@ -277,9 +277,9 @@ const Home: React.FC<HomeProps> = ({
     // number rather than shoving the second reading off the edge.
     const cats =
         showCats && (events.length > 0 || labResults.length > 0) ? (
-            <span className="flex shrink-0 items-end gap-1 self-end pb-1">
-                {events.length > 0 && <PixelCat pose="donut" size={32} />}
-                {labResults.length > 0 && <PixelCat pose="loaf" size={32} />}
+            <span className="flex shrink-0 items-end gap-1.5 self-end pb-0.5">
+                {events.length > 0 && <PixelCat pose="donut" size={44} />}
+                {labResults.length > 0 && <PixelCat pose="loaf" size={44} />}
             </span>
         ) : null;
 
@@ -394,9 +394,9 @@ const Home: React.FC<HomeProps> = ({
                   <ModelBoundary status={modelStatus} snapshot={modelSnapshot}>
                       <div className="px-[1.375rem] pb-5">
                           {showCats && (
-                              <span className="mb-3 flex items-end gap-1.5">
-                                  {events.length > 0 && <PixelCat pose="donut" size={64} />}
-                                  {labResults.length > 0 && <PixelCat pose="loaf" size={64} />}
+                              <span className="mb-3 flex items-end gap-2">
+                                  {events.length > 0 && <PixelCat pose="donut" size={68} />}
+                                  {labResults.length > 0 && <PixelCat pose="loaf" size={68} />}
                               </span>
                           )}
                           <p className={`text-xs font-medium ${muted}`}>{primary.label}</p>

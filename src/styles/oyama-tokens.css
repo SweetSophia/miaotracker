@@ -134,24 +134,29 @@
     --neutral-950: #0b1326;
     --neutral-1000: #060e20;
 
-    /* PixelCat light palette */
-    --pixel-blue: #9fd4ee;
-    --pixel-pink: #f6bfce;
-    --pixel-white: #ffffff;
-    --pixel-blue-shade: #7fb8d6;
-    --pixel-pink-shade: #dfa1b3;
-    --pixel-white-shade: #e2d6da;
-    --pixel-blue-edge: #6fa8c9;
-    --pixel-pink-edge: #d191a5;
-    --pixel-white-edge: #cfbfc4;
-    --pixel-eye: #3f3238;
-    --pixel-nose: #e58ba4;
-    --pixel-quilt: #e8c0ac;
-    --pixel-quilt-shade: #d2a28c;
-    --pixel-quilt-edge: #b27f68;
-    --pixel-fish: #f2a868;
-    --pixel-fish-fin: #d4813f;
-    --pixel-zzz: #64748b;
+    /* Companion cat light palette (Daylight Mist) */
+    --cat-ink: #382c32;
+    --cat-feature: #382c32;
+    --cat-ambient-ink: #64748b;
+    --cat-ground: rgba(56, 44, 50, 0.24);
+    --cat-blue: #b8e0f7;
+    --cat-pink: #fad0df;
+    --cat-white: #ffffff;
+    --cat-blue-shade: #8ec5e8;
+    --cat-pink-shade: #eca8bf;
+    --cat-blush: #ef9cb5;
+    --cat-highlight: rgba(255, 255, 255, 0.9);
+    --cat-quilt: #efe0d5;
+    --cat-quilt-fold: #dfc8b9;
+    --cat-yarn: #d98268;
+    --cat-fish: #f5b97d;
+    --cat-fish-fin: #de924c;
+    --cat-zzz: #64748b;
+    --cat-theme-ink: var(--accent-ink);
+    --cat-theme-wash: color-mix(in oklab, var(--accent) 16%, var(--surface-solid) 84%);
+    --cat-theme-shade: color-mix(in oklab, var(--accent) 28%, var(--surface-solid) 72%);
+    --cat-theme-quilt: color-mix(in oklab, var(--accent) 26%, var(--surface-solid) 74%);
+    --cat-theme-quilt-fold: color-mix(in oklab, var(--accent) 38%, var(--surface-solid) 62%);
 
     /* Daylight Atmosphere Orbs (default: Aurora Mist / Terracotta) */
     --orb-1: rgba(147, 197, 253, 0.56);
@@ -418,24 +423,32 @@
     --illustration-deep: rgba(240, 161, 136, 0.48);
     --illustration-shine: rgba(255, 255, 255, 0.72);
 
-    /* PixelCat dark palette */
-    --pixel-blue: #8ec5e6;
-    --pixel-pink: #eca8bc;
-    --pixel-white: #f4eef0;
-    --pixel-blue-shade: #6da3c4;
-    --pixel-pink-shade: #c9869b;
-    --pixel-white-shade: #d4c8cc;
-    --pixel-blue-edge: #537f9c;
-    --pixel-pink-edge: #a3677b;
-    --pixel-white-edge: #ab9ea3;
-    --pixel-eye: #211a1e;
-    --pixel-nose: #e07c98;
-    --pixel-quilt: #a9806b;
-    --pixel-quilt-shade: #8c6857;
-    --pixel-quilt-edge: #6b4e40;
-    --pixel-fish: #e39b5c;
-    --pixel-fish-fin: #b96f33;
-    --pixel-zzz: #9eb0cf;
+    /* Companion cat dark palette (Twilight Aurora)
+       Luminous warm outline keeps ears, whiskers, tail, and duvet crisp against
+       dark aurora glass; deeper twilight-pastel fills keep both the luminous
+       outline and dark face features cleanly legible. */
+    --cat-ink: #f3e8f0;
+    --cat-feature: #231a1f;
+    --cat-ambient-ink: #d4def0;
+    --cat-ground: rgba(243, 232, 240, 0.32);
+    --cat-blue: #6aaad4;
+    --cat-pink: #d489a6;
+    --cat-white: #d4d7e6;
+    --cat-blue-shade: #4e8cb8;
+    --cat-pink-shade: #b66b89;
+    --cat-blush: #e58ca8;
+    --cat-highlight: rgba(255, 255, 255, 0.9);
+    --cat-quilt: #7e6778;
+    --cat-quilt-fold: #655060;
+    --cat-yarn: #d9826c;
+    --cat-fish: #e0a062;
+    --cat-fish-fin: #c27c3d;
+    --cat-zzz: #c8d5eb;
+    --cat-theme-ink: var(--accent-ink);
+    --cat-theme-wash: color-mix(in oklab, var(--accent) 22%, var(--surface-solid) 78%);
+    --cat-theme-shade: color-mix(in oklab, var(--accent) 34%, var(--surface-solid) 66%);
+    --cat-theme-quilt: color-mix(in oklab, var(--accent) 32%, var(--surface-solid) 68%);
+    --cat-theme-quilt-fold: color-mix(in oklab, var(--accent) 44%, var(--surface-solid) 56%);
 
     /* Dark Atmosphere Orbs (default: Twilight Aurora / Terracotta) */
     --orb-1: rgba(37, 99, 235, 0.42);
@@ -491,6 +504,34 @@
         --track-filter: none;
         --scrim-filter: none;
         --atmosphere-display: none;
+    }
+}
+
+@media (forced-colors: active) {
+    :root,
+    .dark {
+        --cat-ink: CanvasText;
+        --cat-feature: CanvasText;
+        --cat-ambient-ink: CanvasText;
+        --cat-ground: CanvasText;
+        --cat-blue: Canvas;
+        --cat-pink: Canvas;
+        --cat-white: Canvas;
+        --cat-blue-shade: Canvas;
+        --cat-pink-shade: Canvas;
+        --cat-blush: Canvas;
+        --cat-highlight: Canvas;
+        --cat-quilt: Canvas;
+        --cat-quilt-fold: Canvas;
+        --cat-yarn: Canvas;
+        --cat-fish: Canvas;
+        --cat-fish-fin: Canvas;
+        --cat-zzz: CanvasText;
+        --cat-theme-ink: CanvasText;
+        --cat-theme-wash: Canvas;
+        --cat-theme-shade: Canvas;
+        --cat-theme-quilt: Canvas;
+        --cat-theme-quilt-fold: Canvas;
     }
 }
 

@@ -129,7 +129,10 @@ test('chart readings keep text contrast on the elevated surface in all six palet
     }
 });
 
-test('floating Quick Log button clears the Pink cat swatch at max scroll on mobile', async ({ context, page }) => {
+test('floating Quick Log button clears the Pink and Theme cat swatches at max scroll on mobile', async ({
+    context,
+    page,
+}) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await seedStorage(context, baseStorage());
     await gotoApp(page);
@@ -139,17 +142,19 @@ test('floating Quick Log button clears the Pink cat swatch at max scroll on mobi
     await main.evaluate(el => {
         el.scrollTop = el.scrollHeight;
     });
-    const pink = main.getByRole('button', { name: 'Pink', exact: true });
-    await expect(pink).toBeVisible();
-    const hitSelf = await pink.evaluate(el => {
-        const rect = el.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        return !!hit && el.contains(hit);
-    });
-    expect(hitSelf).toBe(true);
-    await pink.click();
-    await expect(pink).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    for (const swatchName of ['Pink', 'Theme']) {
+        const swatch = main.getByRole('button', { name: swatchName, exact: true });
+        await expect(swatch).toBeVisible();
+        const hitSelf = await swatch.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            return !!hit && el.contains(hit);
+        });
+        expect(hitSelf).toBe(true);
+        await swatch.click();
+        await expect(swatch).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
 });
 
 test('narrow Plan delete confirmation anchors directly under the first medication row', async ({ context, page }) => {
@@ -344,7 +349,7 @@ test.describe('enlarged text in Settings on a touch screen', () => {
                 ),
             )
             .toEqual([]);
-        const switches = main.getByRole('switch', { name: /Age adjustment|Prediction curve|Pixel cats/ });
+        const switches = main.getByRole('switch', { name: /Age adjustment|Prediction curve|Companion cats/ });
         await expect(switches).toHaveCount(3);
         await expect
             .poll(() =>

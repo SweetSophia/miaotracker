@@ -303,7 +303,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
         // The cat is the welcome, so it gets the room. Whatever it happens to be
         // doing at this hour is the greeting — the schedule is the point, and a
         // pose reserved for first-timers would be the one cat in the app that
-        // isn't living out its day. It obeys the "show pixel cats" preference
+        // isn't living out its day. It obeys the "companion cats" preference
         // like every other cat: someone replaying the intro with them switched
         // off asked not to see one.
         // `h-full` only where it earns its keep. On a phone it is what lets the
@@ -322,7 +322,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 explaining what is being chosen. */}
             <div className="shrink-0">
                 <div className="flex justify-center">
-                    <PixelCat pose="donut" size={176} className="short:h-auto short:w-32" />
+                    <PixelCat pose="donut" size={184} className="short:h-auto short:w-36" />
                 </div>
                 <h1 className="mt-6 text-[1.625rem] font-semibold text-body short:mt-4">
                     {t('onboarding.welcome_title')}
