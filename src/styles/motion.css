@@ -672,301 +672,197 @@ path.ink-draw {
     animation: ud-leap 600ms var(--ease-out) both;
 }
 
-/* ── the pixel cats ──────────────────────────────────────────────────────────
-   Steps, not tweens: they move a whole pixel at a time, and only the parts a
-   real cat would move. Periods share no factor, so the cat never does two
-   things on the same beat twice running. */
-@keyframes px-blink {
+/* ── companion cats ──────────────────────────────────────────────────────────
+   Smooth, compositor-only (transform + opacity) motions for the hand-drawn
+   companion cats. Periods share no common factor so blinking, ear flicks,
+   tail sways, and paw motions never lock into a mechanical loop.
+   Default state is static; motion is opted in under prefers-reduced-motion:
+   no-preference so reduced-motion users always see a calm resting pose. */
+@keyframes cat-blink {
     0%,
+    90%,
+    97%,
+    100% {
+        transform: scaleY(1);
+    }
+    93.5% {
+        transform: scaleY(0.12);
+    }
+}
+@keyframes cat-ear-twitch {
+    0%,
+    84%,
+    96%,
+    100% {
+        transform: rotate(0deg);
+    }
+    88% {
+        transform: rotate(-8deg);
+    }
     92% {
-        opacity: 0;
-    }
-    92.01%,
-    96% {
-        opacity: 1;
-    }
-    96.01%,
-    100% {
-        opacity: 0;
+        transform: rotate(2deg);
     }
 }
-/* Tail: still for most of the loop, then two quick swishes. */
-@keyframes px-tail-rest {
+@keyframes cat-tail-sway {
     0%,
+    56%,
+    100% {
+        transform: rotate(0deg);
+    }
     68% {
-        opacity: 1;
+        transform: rotate(-7deg);
     }
-    68.01%,
-    74% {
-        opacity: 0;
-    }
-    74.01%,
     80% {
-        opacity: 1;
+        transform: rotate(3deg);
     }
-    80.01%,
-    86% {
-        opacity: 0;
-    }
-    86.01%,
-    100% {
-        opacity: 1;
-    }
-}
-@keyframes px-tail-flick {
-    0%,
-    68% {
-        opacity: 0;
-    }
-    68.01%,
-    74% {
-        opacity: 1;
-    }
-    74.01%,
-    80% {
-        opacity: 0;
-    }
-    80.01%,
-    86% {
-        opacity: 1;
-    }
-    86.01%,
-    100% {
-        opacity: 0;
-    }
-}
-/* Making biscuits: four alternating beats, then the paws settle again. */
-@keyframes px-paw-rest {
-    0%,
-    58% {
-        opacity: 1;
-    }
-    58.01%,
     90% {
-        opacity: 0;
-    }
-    90.01%,
-    100% {
-        opacity: 1;
+        transform: rotate(-4deg);
     }
 }
-@keyframes px-paw-left {
+@keyframes cat-breathe {
     0%,
-    58% {
-        opacity: 0;
+    100% {
+        transform: scaleY(1);
     }
-    58.01%,
-    66% {
-        opacity: 1;
+    50% {
+        transform: scaleY(1.024);
     }
-    66.01%,
-    74% {
-        opacity: 0;
+}
+@keyframes cat-paw-left {
+    0%,
+    56%,
+    74%,
+    92%,
+    100% {
+        transform: translateY(0);
     }
-    74.01%,
+    64%,
     82% {
-        opacity: 1;
-    }
-    82.01%,
-    100% {
-        opacity: 0;
+        transform: translateY(-2.4px);
     }
 }
-@keyframes px-paw-right {
+@keyframes cat-paw-right {
     0%,
-    66% {
-        opacity: 0;
-    }
-    66.01%,
-    74% {
-        opacity: 1;
-    }
-    74.01%,
-    82% {
-        opacity: 0;
-    }
-    82.01%,
-    90% {
-        opacity: 1;
-    }
-    90.01%,
-    100% {
-        opacity: 0;
-    }
-}
-/* The loaf has one paw to push out: a slow two-beat stretch. */
-@keyframes px-paw-still {
-    0%,
-    62% {
-        opacity: 1;
-    }
-    62.01%,
-    78% {
-        opacity: 0;
-    }
-    78.01%,
-    100% {
-        opacity: 1;
-    }
-}
-@keyframes px-paw-stretch {
-    0%,
-    62% {
-        opacity: 0;
-    }
-    62.01%,
-    78% {
-        opacity: 1;
-    }
-    78.01%,
-    100% {
-        opacity: 0;
-    }
-}
-/* Ear flick: mostly at rest, one quick step out and back. */
-@keyframes px-ear-rest {
-    0%,
-    88% {
-        opacity: 1;
-    }
-    88.01%,
-    94% {
-        opacity: 0;
-    }
-    94.01%,
-    100% {
-        opacity: 1;
-    }
-}
-@keyframes px-ear-twitch {
-    0%,
-    88% {
-        opacity: 0;
-    }
-    88.01%,
-    94% {
-        opacity: 1;
-    }
-    94.01%,
-    100% {
-        opacity: 0;
-    }
-}
-/* Grooming: the paw to the face and back, twice a second. */
-@keyframes px-lick-a {
-    0%,
-    49.99% {
-        opacity: 1;
-    }
-    50%,
-    100% {
-        opacity: 0;
-    }
-}
-@keyframes px-lick-b {
-    0%,
-    49.99% {
-        opacity: 0;
-    }
-    50%,
-    100% {
-        opacity: 1;
-    }
-}
-/* Chewing: held down slightly longer than up, so it isn't a metronome. */
-@keyframes px-chew {
-    0%,
-    44% {
-        opacity: 0;
-    }
-    44.01%,
-    100% {
-        opacity: 1;
-    }
-}
-/* The fish a waiting cat is thinking about: two frames a pixel apart. */
-@keyframes px-float-a {
-    0%,
-    53.99% {
-        opacity: 1;
-    }
-    54%,
-    100% {
-        opacity: 0;
-    }
-}
-@keyframes px-float-b {
-    0%,
-    53.99% {
-        opacity: 0;
-    }
-    54%,
-    100% {
-        opacity: 1;
-    }
-}
-/* Sleep marks: a slow swell and fade, with a long gap between. */
-@keyframes px-zzz {
-    0%,
-    6% {
-        opacity: 0;
-    }
-    22%,
-    62% {
-        opacity: 1;
-    }
+    64%,
     82%,
     100% {
-        opacity: 0;
+        transform: translateY(0);
+    }
+    72%,
+    90% {
+        transform: translateY(-2.4px);
     }
 }
-.px-ear-rest {
-    animation: px-ear-rest 3.4s steps(1) infinite;
+@keyframes cat-paw-stretch {
+    0%,
+    58%,
+    84%,
+    100% {
+        transform: translateX(0);
+    }
+    68%,
+    76% {
+        transform: translateX(-4px);
+    }
 }
-.px-ear-twitch {
-    animation: px-ear-twitch 3.4s steps(1) infinite;
+@keyframes cat-paw-bat {
+    0%,
+    52%,
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    64% {
+        transform: translate(-3.5px, -2px) rotate(-10deg);
+    }
+    74% {
+        transform: translate(-1px, 0) rotate(-3deg);
+    }
+    84% {
+        transform: translate(-3px, -1.5px) rotate(-8deg);
+    }
 }
-.px-blink {
-    animation: px-blink 4.8s steps(1) infinite;
+@keyframes cat-groom-paw {
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate(1.8px, -3.5px) rotate(12deg);
+    }
 }
-.px-tail-rest {
-    animation: px-tail-rest 5.6s steps(1) infinite;
+@keyframes cat-fish-float {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-3.2px);
+    }
 }
-.px-tail-flick {
-    animation: px-tail-flick 5.6s steps(1) infinite;
+@keyframes cat-chew {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    45% {
+        transform: translateY(1.5px);
+    }
 }
-.px-paw-rest {
-    animation: px-paw-rest 6.4s steps(1) infinite;
+@keyframes cat-zzz-drift {
+    0% {
+        opacity: 0;
+        transform: translate(0, 2px) scale(0.92);
+    }
+    25%,
+    62% {
+        opacity: 1;
+        transform: translate(2px, -2px) scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(4px, -6px) scale(1.04);
+    }
 }
-.px-paw-left {
-    animation: px-paw-left 6.4s steps(1) infinite;
-}
-.px-paw-right {
-    animation: px-paw-right 6.4s steps(1) infinite;
-}
-.px-paw-still {
-    animation: px-paw-still 7.1s steps(1) infinite;
-}
-.px-paw-stretch {
-    animation: px-paw-stretch 7.1s steps(1) infinite;
-}
-.px-lick-a {
-    animation: px-lick-a 0.5s steps(1) infinite;
-}
-.px-lick-b {
-    animation: px-lick-b 0.5s steps(1) infinite;
-}
-.px-chew {
-    animation: px-chew 0.62s steps(1) infinite;
-}
-.px-float-a {
-    animation: px-float-a 2.9s steps(1) infinite;
-}
-.px-float-b {
-    animation: px-float-b 2.9s steps(1) infinite;
-}
-.px-zzz {
-    animation: px-zzz 4.6s ease-in-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+    .cat-blink {
+        animation: cat-blink 5.1s ease-in-out infinite;
+    }
+    .cat-ear-twitch {
+        animation: cat-ear-twitch 4.3s ease-in-out infinite;
+    }
+    .cat-tail-sway {
+        animation: cat-tail-sway 5.7s ease-in-out infinite;
+    }
+    .cat-breathe {
+        animation: cat-breathe 4.6s ease-in-out infinite;
+    }
+    .cat-paw-left {
+        animation: cat-paw-left 6.3s ease-in-out infinite;
+    }
+    .cat-paw-right {
+        animation: cat-paw-right 6.3s ease-in-out infinite;
+    }
+    .cat-paw-stretch {
+        animation: cat-paw-stretch 7.1s ease-in-out infinite;
+    }
+    .cat-paw-bat {
+        animation: cat-paw-bat 3.3s ease-in-out infinite;
+    }
+    .cat-groom-paw {
+        animation: cat-groom-paw 1.25s ease-in-out infinite;
+    }
+    .cat-fish-float {
+        animation: cat-fish-float 3.1s ease-in-out infinite;
+    }
+    .cat-chew {
+        animation: cat-chew 0.88s ease-in-out infinite;
+    }
+    .cat-zzz-1 {
+        animation: cat-zzz-drift 4.4s ease-in-out infinite;
+    }
+    .cat-zzz-2 {
+        animation: cat-zzz-drift 4.4s ease-in-out 1.45s infinite;
+    }
 }
 
 /* ── reduced motion ─────────────────────────────────────────────────────────
@@ -1009,36 +905,6 @@ path.ink-draw {
     /* A still arc says "waiting" without turning. */
     .ink-icon.animate-spin {
         animation: fade-in 1ms linear 300ms both;
-    }
-    /* Hold a single resting pose instead of flicking between frames. */
-    .px-ear-rest,
-    .px-ear-twitch,
-    .px-blink,
-    .px-tail-rest,
-    .px-tail-flick,
-    .px-paw-rest,
-    .px-paw-left,
-    .px-paw-right,
-    .px-paw-still,
-    .px-paw-stretch,
-    .px-lick-a,
-    .px-lick-b,
-    .px-chew,
-    .px-float-a,
-    .px-float-b,
-    .px-zzz {
-        animation: none;
-    }
-    .px-ear-twitch,
-    .px-blink,
-    .px-tail-flick,
-    .px-paw-left,
-    .px-paw-right,
-    .px-paw-stretch,
-    .px-lick-b,
-    .px-chew,
-    .px-float-b {
-        opacity: 0;
     }
     a,
     button,

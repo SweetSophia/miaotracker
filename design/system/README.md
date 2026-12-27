@@ -152,4 +152,4 @@ settle, don't bounce; reduced motion lands everything on its final frame.
   turns into a cross (`.chev`) as its label becomes "Cancel"; a copy mark
   becomes a tick (`CopyTick`).
 - **Waiting**: a busy mark only appears after 300ms and turns slowly.
-- Nothing else loops, except the pixel cats.
+- Nothing else loops, except the companion cats.

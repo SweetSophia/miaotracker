@@ -322,7 +322,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 explaining what is being chosen. */}
             <div className="shrink-0">
                 <div className="flex justify-center">
-                    <PixelCat pose="donut" size={176} className="short:h-auto short:w-32" />
+                    <PixelCat pose="donut" size={184} className="short:h-auto short:w-36" />
                 </div>
                 <h1 className="mt-6 text-[1.625rem] font-semibold text-body short:mt-4">
                     {t('onboarding.welcome_title')}

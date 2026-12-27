@@ -272,15 +272,20 @@ const DoseReminderSection = ({ reminders, t }: { reminders: AndroidDoseReminders
 };
 
 // Hard stops rather than a smooth blend, in equal fifths — the flag's stripes
-// are even, and anything else reads as a lopsided swatch.
+// are even, and anything else reads as a lopsided swatch. The fourth swatch
+// adapts to the active Atmospheric Glass palette (terracotta, plum, or teal).
 const CAT_STYLE_SWATCHES: { id: CatStyle; background: string }[] = [
     {
         id: 'flag',
         background:
-            'linear-gradient(180deg, var(--pixel-blue) 0 20%, var(--pixel-pink) 20% 40%, var(--pixel-white) 40% 60%, var(--pixel-pink) 60% 80%, var(--pixel-blue) 80% 100%)',
+            'linear-gradient(180deg, var(--cat-blue) 0 20%, var(--cat-pink) 20% 40%, var(--cat-white) 40% 60%, var(--cat-pink) 60% 80%, var(--cat-blue) 80% 100%)',
     },
-    { id: 'blue', background: 'var(--pixel-blue)' },
-    { id: 'pink', background: 'var(--pixel-pink)' },
+    { id: 'blue', background: 'var(--cat-blue)' },
+    { id: 'pink', background: 'var(--cat-pink)' },
+    {
+        id: 'ink',
+        background: 'linear-gradient(135deg, var(--cat-theme-wash) 0 50%, var(--cat-theme-ink) 50% 100%)',
+    },
 ];
 
 const CAT_ORDER: readonly SettingsCat[] = ['general', 'data', 'about', 'help'];

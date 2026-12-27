@@ -193,8 +193,9 @@ export const TR = {
     'settings.cat_style.flag': 'Bayrak',
     'settings.cat_style.blue': 'Mavi',
     'settings.cat_style.pink': 'Pembe',
-    'settings.pixel_cats': 'Piksel kediler',
-    'settings.pixel_cats_desc': 'Genel bakışta ve boş sayfalarda piksel kedileri göster',
+    'settings.cat_style.ink': 'Tema',
+    'settings.pixel_cats': 'Yoldaş kediler',
+    'settings.pixel_cats_desc': 'Genel bakışta ve karşılama ekranında el çizimi kedileri göster',
     'settings.prediction': 'Tahmin eğrisi',
     'settings.prediction_desc':
         'Genel bakış grafiğini, ilaç planınıza göre şu andan sonrası için kesikli çizgiyle sürdürür',

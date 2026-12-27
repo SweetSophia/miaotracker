@@ -26,7 +26,7 @@ const CatStates: React.FC<CatStatesProps> = ({ onBack }) => {
     const { catState } = usePixelCats();
 
     return (
-        <div className="relative md:pb-32">
+        <div className="relative pb-28 md:pb-32">
             <PageHeader onBack={onBack} title={t('settings.cat_states')} />
 
             <div className={PAGE_COLUMN}>
@@ -43,7 +43,7 @@ const CatStates: React.FC<CatStatesProps> = ({ onBack }) => {
                                         key={state}
                                         className={`rounded-md px-2 py-2 ${isNow ? 'bg-[var(--accent-subtle)]' : ''}`}
                                     >
-                                        <PixelCat pose={pose} state={state} size={128} force />
+                                        <PixelCat pose={pose} state={state} size={132} force />
                                         <p className="mt-1 text-xs text-body">{t(`cat.state.${state}`)}</p>
                                         <p className="text-xs tabular-nums text-muted">
                                             {pad(from)}:00 – {pad(to)}:00
