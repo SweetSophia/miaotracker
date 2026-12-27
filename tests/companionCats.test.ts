@@ -4,14 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import CompanionCatArt, { type CatPose } from '../src/components/CompanionCatArt';
-import {
-    CAT_STATE_WINDOWS,
-    CAT_VIEW_H,
-    CAT_VIEW_W,
-    catStateForHour,
-    type CatState,
-    type CatStyle,
-} from '../src/utils/catSchedule';
+import CatPlaceholder from '../src/components/CatPlaceholder';
+import ErrorBoundary from '../src/components/ErrorBoundary';
+import { CAT_STATE_WINDOWS, catStateForHour, type CatState, type CatStyle } from '../src/utils/catSchedule';
 import { TRANSLATIONS } from '../src/i18n/translations';
 
 const ALL_STATES: CatState[] = [
@@ -129,13 +124,40 @@ describe('hand-drawn companion cats', () => {
         expect(tokensCss).toContain('@media (forced-colors: active)');
         expect(tokensCss).not.toContain('--pixel-blue:');
         expect(tokensCss).not.toContain('--cat-white-shade:');
+    });
 
-        const pixelCatSrc = readFileSync(resolve(process.cwd(), 'src/components/PixelCat.tsx'), 'utf8');
-        expect(pixelCatSrc).toContain('CatArtBoundary');
-        expect(pixelCatSrc).toContain('CAT_VIEW_W');
-        expect(pixelCatSrc).toContain('CAT_VIEW_H');
-        expect(pixelCatSrc).not.toContain('style={{ width:');
-        expect(CAT_VIEW_W).toBe(104);
-        expect(CAT_VIEW_H).toBe(68);
+    it('renders CatPlaceholder with identical SVG geometry and responsive classes as CompanionCatArt', () => {
+        const responsiveClass = 'short:h-auto short:w-36';
+        const placeholderHtml = renderToStaticMarkup(
+            React.createElement(CatPlaceholder, { size: 184, className: responsiveClass }),
+        );
+        const artHtml = renderToStaticMarkup(
+            React.createElement(CompanionCatArt, {
+                pose: 'donut',
+                state: 'alert',
+                style: 'flag',
+                size: 184,
+                className: responsiveClass,
+            }),
+        );
+
+        const attr = (html: string, name: string) => html.match(new RegExp(`${name}="([^"]+)"`))?.[1];
+        expect(attr(placeholderHtml, 'viewBox')).toBe(attr(artHtml, 'viewBox'));
+        expect(attr(placeholderHtml, 'width')).toBe(attr(artHtml, 'width'));
+        expect(attr(placeholderHtml, 'height')).toBe(attr(artHtml, 'height'));
+        expect(attr(placeholderHtml, 'aria-hidden')).toBe('true');
+        expect(placeholderHtml).toContain(responsiveClass);
+        expect(placeholderHtml).not.toContain('style=');
+    });
+
+    it('preserves explicit ErrorBoundary fallbacks including null and CatPlaceholder', () => {
+        const placeholder = React.createElement(CatPlaceholder, { size: 44 });
+        const withPlaceholder = new ErrorBoundary({ fallback: placeholder, children: null });
+        withPlaceholder.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
+        expect(withPlaceholder.render()).toBe(placeholder);
+
+        const withNull = new ErrorBoundary({ fallback: null, children: null });
+        withNull.state = ErrorBoundary.getDerivedStateFromError(new Error('chunk failed'));
+        expect(withNull.render()).toBeNull();
     });
 });

@@ -1,25 +1,14 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { usePixelCats, CatState } from '../contexts/PixelCatContext';
-import { CAT_VIEW_H, CAT_VIEW_W } from '../utils/catSchedule';
-import { lazyWithRetry } from '../utils/lazyWithRetry';
+import CatPlaceholder from './CatPlaceholder';
+import ErrorBoundary from './ErrorBoundary';
 import type { CatPose } from './CompanionCatArt';
 
 export type { CatPose };
 
-const CompanionCatArt = lazyWithRetry(() => import('./CompanionCatArt'), 'CompanionCatArt');
-
-/** Isolates decorative cat chunk failures so they degrade to null instead of crashing the app. */
-export class CatArtBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
-    state = { failed: false };
-
-    static getDerivedStateFromError(): { failed: boolean } {
-        return { failed: true };
-    }
-
-    render() {
-        return this.state.failed ? null : this.props.children;
-    }
-}
+// Plain React.lazy rather than lazyWithRetry: decorative art must never force a
+// full-page reload or consume the shared hrt-chunk-reload budget for route chunks.
+const CompanionCatArt = lazy(() => import('./CompanionCatArt'));
 
 interface PixelCatProps {
     pose?: CatPose;
@@ -40,21 +29,10 @@ const PixelCat: React.FC<PixelCatProps> = ({ pose = 'donut', size = 150, classNa
     const { showCats, catStyle, catState } = usePixelCats();
     if (!showCats && !force) return null;
 
-    const height = Math.round((size * CAT_VIEW_H) / CAT_VIEW_W);
+    const placeholder = <CatPlaceholder size={size} className={className} />;
     return (
-        <CatArtBoundary>
-            <Suspense
-                fallback={
-                    <svg
-                        viewBox={`0 0 ${CAT_VIEW_W} ${CAT_VIEW_H}`}
-                        width={size}
-                        height={height}
-                        aria-hidden="true"
-                        focusable="false"
-                        className={`shrink-0 ${className}`}
-                    />
-                }
-            >
+        <ErrorBoundary fallback={placeholder}>
+            <Suspense fallback={placeholder}>
                 <CompanionCatArt
                     pose={pose}
                     state={state ?? catState}
@@ -63,7 +41,7 @@ const PixelCat: React.FC<PixelCatProps> = ({ pose = 'donut', size = 150, classNa
                     className={className}
                 />
             </Suspense>
-        </CatArtBoundary>
+        </ErrorBoundary>
     );
 };
 
