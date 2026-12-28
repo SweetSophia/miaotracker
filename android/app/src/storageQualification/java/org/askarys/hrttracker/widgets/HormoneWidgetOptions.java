@@ -52,10 +52,16 @@ final class HormoneWidgetOptions {
 
     final Source source;
     final String theme;
+    final boolean showCat;
 
     HormoneWidgetOptions(Source source, String theme) {
+        this(source, theme, false);
+    }
+
+    HormoneWidgetOptions(Source source, String theme, boolean showCat) {
         this.source = source;
         this.theme = normalizeTheme(theme);
+        this.showCat = showCat;
     }
 
     private static SharedPreferences preferences(Context context) {
@@ -74,21 +80,51 @@ final class HormoneWidgetOptions {
         return true;
     }
 
+    static String palette(Context context) {
+        return DoseWidgetAppearance.normalizePalette(preferences(context).getString("palette", null));
+    }
+
+    static boolean setPalette(Context context, String rawPalette) {
+        String next = DoseWidgetAppearance.normalizePalette(rawPalette);
+        if (next.equals(palette(context))) return false;
+        preferences(context).edit().putString("palette", next).apply();
+        return true;
+    }
+
+    static String catStyle(Context context) {
+        return WidgetCompanionCat.normalizeStyle(preferences(context).getString("cat_style", null));
+    }
+
+    static boolean setCatStyle(Context context, String rawStyle) {
+        String next = WidgetCompanionCat.normalizeStyle(rawStyle);
+        if (next.equals(catStyle(context))) return false;
+        preferences(context).edit().putString("cat_style", next).apply();
+        return true;
+    }
+
     static HormoneWidgetOptions readSaved(Context context, int id) {
         SharedPreferences options = preferences(context);
         String key = options.getString("source-" + id, null);
         Source source = Source.read(key);
         if (!source.key.equals(key)) return null;
-        return new HormoneWidgetOptions(source, options.getString("theme-" + id, DEFAULT_THEME));
+        return new HormoneWidgetOptions(
+            source,
+            options.getString("theme-" + id, DEFAULT_THEME),
+            options.getBoolean("cat-" + id, false)
+        );
     }
 
     void save(Context context, int id) {
-        preferences(context).edit().putString("source-" + id, source.key).putString("theme-" + id, theme).apply();
+        preferences(context).edit()
+            .putString("source-" + id, source.key)
+            .putString("theme-" + id, theme)
+            .putBoolean("cat-" + id, showCat)
+            .apply();
     }
 
     static void remove(Context context, int[] ids) {
         SharedPreferences.Editor editor = preferences(context).edit();
-        for (int id : ids) editor.remove("source-" + id).remove("theme-" + id);
+        for (int id : ids) editor.remove("source-" + id).remove("theme-" + id).remove("cat-" + id);
         editor.apply();
     }
 

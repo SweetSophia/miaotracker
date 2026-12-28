@@ -2,7 +2,10 @@ package org.askarys.hrttracker.widgets;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import java.util.Locale;
 import org.junit.Test;
 
 public final class HormoneWidgetTest {
@@ -55,5 +58,57 @@ public final class HormoneWidgetTest {
             assertEquals(theme, HormoneWidgetOptions.normalizeTheme(theme));
         }
         assertEquals(HormoneWidgetOptions.DEFAULT_THEME, HormoneWidgetOptions.normalizeTheme("invalid"));
+    }
+
+    @Test public void paletteAndCompanionCatStyleNormalizeSafely() {
+        assertEquals(DoseWidgetAppearance.PALETTE_PLUM, DoseWidgetAppearance.normalizePalette("plum"));
+        assertEquals(DoseWidgetAppearance.PALETTE_TEAL, DoseWidgetAppearance.normalizePalette("teal"));
+        assertEquals(DoseWidgetAppearance.PALETTE_TERRACOTTA, DoseWidgetAppearance.normalizePalette("unknown"));
+        assertEquals(WidgetCompanionCat.STYLE_INK, WidgetCompanionCat.normalizeStyle("ink"));
+        assertEquals(WidgetCompanionCat.STYLE_PINK, WidgetCompanionCat.normalizeStyle("pink"));
+        assertEquals(WidgetCompanionCat.STYLE_FLAG, WidgetCompanionCat.normalizeStyle("bogus"));
+    }
+
+    @Test public void multiDayForecastInterpolatesSlidesWindowAndSchedulesThirtyMinuteUpdates() {
+        long step = HormoneWidgetForecast.UPDATE_STEP_MS;
+        long publishedAt = 48 * 3_600_000L;
+        long startMs = publishedAt - 24 * 3_600_000L;
+        // 24h past + 48h ahead on 30-min grid = 145 points, decaying linearly from 200 to 56 pg/mL.
+        double[] values = new double[145];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = 200.0 - i;
+        }
+
+        assertTrue(HormoneWidgetForecast.validSpec(startMs, step, values, "pg/mL", 1, 20.0, publishedAt));
+        // 12h15m after publishing (well past the legacy 60-minute expiry): index 72.5 -> 127.5 pg/mL
+        long later = publishedAt + 12 * 3_600_000L + 15 * 60_000L;
+        HormoneWidgetForecast.ResolvedValues resolved = HormoneWidgetForecast.resolveValues(
+            startMs, step, values, "pg/mL", 1, 20.0, later, Locale.GERMANY
+        );
+        assertNotNull(resolved);
+        assertEquals("127,5 pg/mL", resolved.reading());
+        assertEquals(later, resolved.asOf());
+        assertEquals(-1, resolved.trend());
+        assertEquals(startMs + 73 * step, resolved.nextRefresh());
+        assertNotNull(resolved.series());
+        assertTrue(resolved.series().length >= 48);
+        assertEquals(1.0, resolved.series()[resolved.series().length - 1][0], 1e-6);
+
+        // Past the 48h horizon, forecast expires cleanly so the widget falls back to Tap to refresh.
+        long expired = startMs + 144 * step + 1L;
+        assertNull(HormoneWidgetForecast.resolveValues(
+            startMs, step, values, "pg/mL", 1, 20.0, expired, Locale.US
+        ));
+    }
+
+    @Test public void forecastValidationRejectsExcessiveHorizonOrInvalidValues() {
+        long publishedAt = 100 * 3_600_000L;
+        double[] tooFar = new double[80]; // 79h > 72h cap
+        assertFalse(HormoneWidgetForecast.validSpec(publishedAt, 3_600_000L, tooFar, "pg/mL", 1, 20.0, publishedAt));
+
+        double[] negative = new double[] { 100.0, -1.0 };
+        assertFalse(HormoneWidgetForecast.validSpec(
+            publishedAt - 3_600_000L, 3_600_000L, negative, "pg/mL", 1, 20.0, publishedAt
+        ));
     }
 }

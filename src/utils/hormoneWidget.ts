@@ -20,12 +20,27 @@ const analytes = {
 // mid-height when the observed range is smaller.
 const MIN_RELATIVE_SPAN = 0.5;
 
+export const HORMONE_WIDGET_FORECAST_PAST_H = 24;
+export const HORMONE_WIDGET_FORECAST_AHEAD_H = 72;
+export const HORMONE_WIDGET_FORECAST_STEP_MS = 30 * 60_000;
+
 export type WidgetAnalyte = keyof typeof analytes;
 export type HormoneWidgetSource = WidgetAnalyte | 'estradiol-lab' | 'testosterone-lab';
+
+export interface HormoneWidgetForecast {
+    startMs: number;
+    stepMs: number;
+    values: number[];
+    unit: string;
+    digits: number;
+    minSpan: number;
+}
+
 export interface HormoneWidgetReading {
     reading: string;
     asOf: number;
     series?: [number, number][];
+    forecast?: HormoneWidgetForecast;
 }
 
 export function hormoneWidgetReading(analyte: WidgetAnalyte, value: number, locale: string): string | null {
@@ -102,4 +117,94 @@ export function hormoneWidgetSeries(
         const raw = actualSpan >= minSpan ? (values[index] - low) / actualSpan : 0.5 + (values[index] - mid) / minSpan;
         return [(hour - start) / 24, Math.min(1, Math.max(0, raw))];
     });
+}
+
+/**
+ * Evaluate a calibrated analyte concentration at any timestamp inside
+ * `simulation.timeH` while calling `calibrationFactor` strictly on exact
+ * `simulation.timeH` knots (or `exactAsOfH`), matching Android's worker-backed
+ * `screenModelView` lookup contract.
+ */
+function calibratedConcentrationAt(
+    simulation: SimulationResult,
+    analyte: WidgetAnalyte,
+    hour: number,
+    exactAsOfH: number,
+    calibrationFactor: (hour: number) => number,
+): number {
+    const spec = analytes[analyte];
+    if (analyte !== 'estradiol') {
+        return spec.interpolate(simulation, hour) ?? NaN;
+    }
+    if (hour === exactAsOfH) {
+        const value = spec.interpolate(simulation, hour) ?? NaN;
+        return value * calibrationFactor(exactAsOfH);
+    }
+    const times = simulation.timeH;
+    const hi = firstAtOrAfter(times, hour);
+    if (hi < times.length && times[hi] === hour) {
+        const value = spec.interpolate(simulation, times[hi]) ?? NaN;
+        return value * calibrationFactor(times[hi]);
+    }
+    if (hi <= 0 || hi >= times.length) {
+        const clamped = times[Math.min(times.length - 1, Math.max(0, hi))];
+        const value = spec.interpolate(simulation, clamped) ?? NaN;
+        return value * calibrationFactor(clamped);
+    }
+    const t0 = times[hi - 1];
+    const t1 = times[hi];
+    const v0 = (spec.interpolate(simulation, t0) ?? NaN) * calibrationFactor(t0);
+    const v1 = (spec.interpolate(simulation, t1) ?? NaN) * calibrationFactor(t1);
+    const span = t1 - t0;
+    if (!(span > 0)) return v0;
+    const frac = (hour - t0) / span;
+    return v0 + frac * (v1 - v0);
+}
+
+/**
+ * Compact deterministic concentration timeline spanning [-24h, +72h] around
+ * `asOf` on a 30-minute grid so the native Android widget can keep interpolating
+ * live estimates and sliding its 24-hour sparkline without launching the WebView.
+ */
+export function hormoneWidgetForecast(
+    simulation: SimulationResult,
+    analyte: WidgetAnalyte,
+    asOf: number,
+    calibrationFactor: (hour: number) => number,
+): HormoneWidgetForecast | undefined {
+    const asOfH = asOf / 3_600_000;
+    const simStartH = simulation.timeH[0];
+    const simEndH = simulation.timeH.at(-1) ?? -Infinity;
+    if (!Number.isFinite(simStartH) || !Number.isFinite(simEndH) || asOfH < simStartH || asOfH > simEndH) {
+        return undefined;
+    }
+
+    const stepH = HORMONE_WIDGET_FORECAST_STEP_MS / 3_600_000;
+    const pastSteps = Math.round(HORMONE_WIDGET_FORECAST_PAST_H / stepH);
+    const aheadSteps = Math.round(HORMONE_WIDGET_FORECAST_AHEAD_H / stepH);
+    const minK = Math.max(-pastSteps, Math.ceil((simStartH - asOfH) / stepH));
+    const maxK = Math.min(aheadSteps, Math.floor((simEndH - asOfH) / stepH));
+    if (minK > 0 || maxK < 0 || maxK - minK < 1) return undefined;
+
+    const spec = analytes[analyte];
+    const scale = 10 ** Math.max(spec.digits + 1, 1);
+    const values: number[] = [];
+    for (let k = minK; k <= maxK; k++) {
+        const hour = k === 0 ? asOfH : asOfH + k * stepH;
+        const calibrated = calibratedConcentrationAt(simulation, analyte, hour, asOfH, calibrationFactor);
+        if (!Number.isFinite(calibrated) || calibrated < 0) return undefined;
+        values.push(Math.round(calibrated * scale) / scale);
+    }
+    if (values.length < 2) return undefined;
+    const currentIndex = -minK;
+    if (values[currentIndex] <= 0) return undefined;
+
+    return {
+        startMs: Math.round(asOf + minK * HORMONE_WIDGET_FORECAST_STEP_MS),
+        stepMs: HORMONE_WIDGET_FORECAST_STEP_MS,
+        values,
+        unit: spec.unit,
+        digits: spec.digits,
+        minSpan: spec.minSpan,
+    };
 }

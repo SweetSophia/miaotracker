@@ -13,7 +13,7 @@
         android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="top"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
@@ -28,6 +28,15 @@
             android:text="@string/widget_name"
             android:textColor="@color/dose_widget_light_name"
             android:textSize="15sp" />
+
+        <ImageView
+            android:id="@+id/widget_cat"
+            android:layout_width="32dp"
+            android:layout_height="21dp"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_time"

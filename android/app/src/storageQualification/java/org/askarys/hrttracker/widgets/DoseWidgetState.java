@@ -62,10 +62,14 @@ final class DoseWidgetState {
         return value == null ? new JSONObject() : new JSONObject(value);
     }
     void bind(int id, String key, String time) throws Exception {
-        bind(id, key, time, DoseWidgetAppearance.LIGHT);
+        bind(id, key, time, DoseWidgetAppearance.LIGHT, false);
     }
     void bind(int id, String key, String time, String theme) throws Exception {
+        bind(id, key, time, theme, false);
+    }
+    void bind(int id, String key, String time, String theme, boolean showCat) throws Exception {
         JSONObject binding = new JSONObject().put("key", key).put("theme", DoseWidgetAppearance.normalizeTheme(theme))
+            .put("showCat", showCat)
             .put("generation", UUID.randomUUID().toString());
         if (QUICK_LOG.equals(time)) binding.put("quickLog", true);
         else binding.put("time", time);
@@ -76,6 +80,9 @@ final class DoseWidgetState {
     }
     static String theme(JSONObject binding) {
         return DoseWidgetAppearance.normalizeTheme(binding == null ? null : binding.optString("theme"));
+    }
+    static boolean showCat(JSONObject binding) {
+        return binding != null && binding.optBoolean("showCat", false);
     }
     void remove(int id) throws Exception {
         files.remove("tile-" + id);

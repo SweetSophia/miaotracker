@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { useEffect } from 'react';
 import { useRecordController } from '../contexts/RecordsContext';
 import { useTranslation } from '../contexts/LanguageContext';
+import { usePixelCats } from '../contexts/PixelCatContext';
 import { appLocale } from '../i18n/locale';
 import { PREFERENCES_NAMESPACE, recordNamespace } from '../records/scope';
 import { getBuildTarget } from '../platform/runtime';
@@ -11,6 +12,7 @@ import { publishHormoneWidget, setHormoneWidgetLocale } from '../platform/capaci
 import { NATIVE_STORAGE_PLUGIN } from '../platform/capacitor/bridge';
 import { CPA_MIN_NGML } from '../domain/simulation/interpolate';
 import {
+    hormoneWidgetForecast,
     hormoneWidgetLab,
     hormoneWidgetReading,
     hormoneWidgetSeries,
@@ -32,6 +34,7 @@ export function useHormoneWidget(
 ) {
     const { state } = useRecordController();
     const { lang } = useTranslation();
+    const { catStyle } = usePixelCats();
     const locale = appLocale() ?? lang;
     const widgetAvailable =
         getBuildTarget() === 'mobile' &&
@@ -65,6 +68,7 @@ export function useHormoneWidget(
                         reading,
                         asOf,
                         series: hormoneWidgetSeries(simulation, analyte, asOf, calibrationFactor),
+                        forecast: hormoneWidgetForecast(simulation, analyte, asOf, calibrationFactor),
                     };
             };
             if (mode === 'transmasc') add('testosterone', testosterone);
@@ -73,9 +77,12 @@ export function useHormoneWidget(
                 if (cyproterone >= CPA_MIN_NGML) add('cyproterone', cyproterone);
             }
         }
+        const palette = state.snapshots[PREFERENCES_NAMESPACE]?.entries['app-palette'];
         void publishHormoneWidget({
             mode,
             locale,
+            palette,
+            catStyle,
             modelReady: asOf !== undefined,
             publishedAt,
             readings,
@@ -93,6 +100,7 @@ export function useHormoneWidget(
         calibrationFactor,
         state,
         locale,
+        catStyle,
         widgetAvailable,
     ]);
 }

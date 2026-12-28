@@ -72,6 +72,15 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         });
     }
 
+    public static void refreshAsync(Context context) {
+        Context app = context.getApplicationContext();
+        DoseWidgetState.IO.execute(() -> {
+            try {
+                refresh(app);
+            } catch (Exception ignored) { /* Another system update can retry an unavailable Keystore. */ }
+        });
+    }
+
     static void refresh(Context context) throws Exception {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, DoseWidgetProvider.class));
@@ -102,6 +111,8 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         long now = clock.getAsLong();
         TimeZone zone = TimeZone.getDefault();
         long next = ReminderSchedule.atTime(ReminderSchedule.dayAt(now, zone) + 1, 0, zone);
+        String palette = HormoneWidgetOptions.palette(context);
+        String catStyle = HormoneWidgetOptions.catStyle(context);
         for (int id : ids) {
             JSONObject binding = state.binding(id);
             JSONObject item = DoseWidgetState.item(snap, binding.optString("key"));
@@ -110,8 +121,8 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
             JSONObject row = item == null ? null : DoseWidgetState.row(item, time, now);
             boolean configured = row != null || DoseWidgetState.hasTime(item, time)
                 || (DoseWidgetState.QUICK_LOG.equals(time) && DoseWidgetState.hasQuickLog(item));
-            DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(context, DoseWidgetState.theme(binding));
-            updateWidget(context, manager, id, binding, item, time, configured, row, snap, now, style);
+            DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(context, DoseWidgetState.theme(binding), palette);
+            updateWidget(context, manager, id, binding, item, time, configured, row, snap, now, style, palette, catStyle);
             if (row != null)
                 next = nextRefreshAt(row, now, next);
         }
@@ -129,13 +140,13 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
 
     private static void updateWidget(Context context, AppWidgetManager manager, int id, JSONObject binding,
         JSONObject item, String time, boolean configured, JSONObject row, JSONObject snap, long now,
-        DoseWidgetAppearance.Style style) {
+        DoseWidgetAppearance.Style style, String palette, String catStyle) {
         Function<DoseWidgetAppearance.LayoutMode, RemoteViews> viewFor = mode ->
-            render(context, id, binding, item, time, configured, row, snap, now, style, mode,
+            render(context, id, binding, item, time, configured, row, snap, now, style, palette, catStyle, mode,
                 DoseWidgetAppearance.layoutResource(mode));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RemoteViews wideTall = render(context, id, binding, item, time, configured, row, snap, now, style,
-                DoseWidgetAppearance.LayoutMode.TALL, R.layout.dose_widget_wide_tall);
+                palette, catStyle, DoseWidgetAppearance.LayoutMode.TALL, R.layout.dose_widget_wide_tall);
             manager.updateAppWidget(id, responsiveLayouts(viewFor.apply(DoseWidgetAppearance.LayoutMode.COMPACT),
                 viewFor.apply(DoseWidgetAppearance.LayoutMode.WIDE), viewFor.apply(DoseWidgetAppearance.LayoutMode.TALL),
                 wideTall));
@@ -169,13 +180,23 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews render(Context context, int id, JSONObject binding, JSONObject item, String time,
         boolean configured, JSONObject row, JSONObject snap, long now, DoseWidgetAppearance.Style style,
-        DoseWidgetAppearance.LayoutMode mode, int layoutId) {
+        String palette, String catStyle, DoseWidgetAppearance.LayoutMode mode, int layoutId) {
         RemoteViews view = new RemoteViews(context.getPackageName(), layoutId);
         view.setInt(R.id.widget_root, "setBackgroundResource", style.backgroundRes);
 
         String name = configured ? item.optString("label") : context.getString(R.string.widget_name);
         view.setTextViewText(R.id.widget_name, name);
         view.setTextColor(R.id.widget_name, style.nameColor);
+
+        if (mode != DoseWidgetAppearance.LayoutMode.COMPACT) {
+            if (DoseWidgetState.showCat(binding)) {
+                view.setImageViewBitmap(R.id.widget_cat,
+                    WidgetCompanionCat.draw(catStyle, palette, style.dark, now));
+                view.setViewVisibility(R.id.widget_cat, View.VISIBLE);
+            } else {
+                view.setViewVisibility(R.id.widget_cat, View.GONE);
+            }
+        }
 
         PendingIntent reconfigure = configure(context, id);
         view.setOnClickPendingIntent(R.id.widget_name, reconfigure);

@@ -376,6 +376,50 @@ public final class HormoneWidgetHostTest {
             HormoneWidgetProvider.emptyState(snapshot, source, expiresAt - 1));
     }
 
+    @Test public void forecastLayoutShowsTrendOptionalCatAndStaleRefreshHint() throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context base = instrumentation.getTargetContext();
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.setLocale(Locale.ENGLISH);
+        Context context = base.createConfigurationContext(config);
+
+        JSONObject forecastReading = new JSONObject()
+            .put("reading", "148.0 pg/mL")
+            .put("asOf", MODEL_TIME)
+            .put("forecastBased", true)
+            .put("trend", 1);
+        DoseWidgetAppearance.Style plumDark = DoseWidgetAppearance.styleOf(
+            context, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_PLUM
+        );
+
+        RemoteViews live = HormoneWidgetProvider.layout(context, false, HormoneWidgetOptions.Source.ESTRADIOL,
+            forecastReading, R.string.hormone_widget_refresh, plumDark, null, null,
+            false, true, DoseWidgetAppearance.PALETTE_PLUM, WidgetCompanionCat.STYLE_INK, MODEL_TIME);
+        RemoteViews stale = HormoneWidgetProvider.layout(context, false, HormoneWidgetOptions.Source.ESTRADIOL,
+            forecastReading, R.string.hormone_widget_refresh, plumDark, null, null,
+            true, false, DoseWidgetAppearance.PALETTE_PLUM, WidgetCompanionCat.STYLE_INK, MODEL_TIME);
+
+        instrumentation.runOnMainSync(() -> {
+            View host = live.apply(context, new FrameLayout(context));
+            measureCompact(context, host);
+            TextView reading = host.findViewById(R.id.hormone_widget_reading);
+            TextView trend = host.findViewById(R.id.hormone_widget_trend);
+            TextView time = host.findViewById(R.id.hormone_widget_time);
+            ImageView cat = host.findViewById(R.id.hormone_widget_cat);
+            assertEquals("148.0 pg/mL", reading.getText().toString());
+            assertEquals(View.VISIBLE, trend.getVisibility());
+            assertEquals("\u2197", trend.getText().toString());
+            assertEquals(View.VISIBLE, cat.getVisibility());
+            assertNotNull(cat.getDrawable());
+            assertTrue(time.getText().toString().startsWith("Updated "));
+
+            stale.reapply(context, host);
+            assertEquals("148.0 pg/mL", reading.getText().toString());
+            assertEquals(context.getString(R.string.hormone_widget_refresh), time.getText().toString());
+            assertEquals(View.GONE, cat.getVisibility());
+        });
+    }
+
     private static JSONObject update(long time, boolean ready, JSONObject readings) throws Exception {
         return new JSONObject().put("mode", "transfem").put("locale", "en").put("publishedAt", time)
             .put("recordRevision", 1).put("preferencesRevision", 1).put("modelReady", ready).put("readings", readings);

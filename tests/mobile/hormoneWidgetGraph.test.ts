@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Ester, ExtraKey, Route, runSimulation } from '../../src/domain/engine';
 import type { SimulationResult } from '../../src/domain/types';
-import { hormoneWidgetSeries } from '../../src/utils/hormoneWidget';
+import {
+    HORMONE_WIDGET_FORECAST_AHEAD_H,
+    HORMONE_WIDGET_FORECAST_PAST_H,
+    HORMONE_WIDGET_FORECAST_STEP_MS,
+    hormoneWidgetForecast,
+    hormoneWidgetSeries,
+} from '../../src/utils/hormoneWidget';
 
 const simulation = {
     timeH: [0, 6, 12, 18, 30, 42],
@@ -108,5 +114,70 @@ describe('Android hormone widget graph', () => {
         expect(points.length).toBeLessThanOrEqual(97);
         expect(points[0]).toEqual([0, 0.5]);
         expect(points.at(-1)).toEqual([1, 0.5]);
+    });
+
+    it('builds a compact 30-minute forecast spanning [-24h, +72h] around asOf for native widget updates', () => {
+        const endH = 490_000;
+        const injSim = runSimulation(
+            [
+                {
+                    id: 'inj-ev',
+                    route: Route.injection,
+                    ester: Ester.EV,
+                    timeH: endH - 48,
+                    doseMG: 4,
+                    extras: {},
+                },
+            ],
+            65,
+        )!;
+        const forecast = hormoneWidgetForecast(injSim, 'estradiol', endH * 3_600_000, () => 1.2);
+        expect(forecast).toBeDefined();
+        expect(forecast!.stepMs).toBe(HORMONE_WIDGET_FORECAST_STEP_MS);
+        expect(forecast!.unit).toBe('pg/mL');
+        expect(forecast!.digits).toBe(1);
+        expect(forecast!.minSpan).toBe(20);
+        expect(forecast!.startMs).toBe((endH - HORMONE_WIDGET_FORECAST_PAST_H) * 3_600_000);
+        const expectedCount =
+            ((HORMONE_WIDGET_FORECAST_PAST_H + HORMONE_WIDGET_FORECAST_AHEAD_H) * 3_600_000) /
+                HORMONE_WIDGET_FORECAST_STEP_MS +
+            1;
+        expect(forecast!.values).toHaveLength(expectedCount);
+        expect(forecast!.values.every(v => Number.isFinite(v) && v >= 0)).toBe(true);
+        // Post-peak EV injection decays monotonically over the 72h ahead window
+        const nowIdx = (HORMONE_WIDGET_FORECAST_PAST_H * 3_600_000) / HORMONE_WIDGET_FORECAST_STEP_MS;
+        expect(forecast!.values[nowIdx]).toBeGreaterThan(forecast!.values.at(-1)!);
+    });
+
+    it('evaluates calibrationFactor strictly on simulation.timeH knots and asOf (matching Android screenModelView)', () => {
+        const endH = 490_000.123;
+        const injSim = runSimulation(
+            [
+                {
+                    id: 'inj-ev-strict',
+                    route: Route.injection,
+                    ester: Ester.EV,
+                    timeH: endH - 24,
+                    doseMG: 4,
+                    extras: {},
+                },
+            ],
+            65,
+        )!;
+        const exactAsOfMs = Math.round(endH * 3_600_000);
+        const allowed = new Set<number>([...injSim.timeH, exactAsOfMs / 3_600_000]);
+        const strictFactor = (hour: number) => {
+            if (!allowed.has(hour)) throw new Error('Model sample unavailable.');
+            return 1.15;
+        };
+        const forecast = hormoneWidgetForecast(injSim, 'estradiol', exactAsOfMs, strictFactor);
+        expect(forecast).toBeDefined();
+        expect(forecast!.values.length).toBeGreaterThan(48);
+    });
+
+    it('returns undefined forecast when asOf is outside the simulation or current value is zero', () => {
+        expect(hormoneWidgetForecast(simulation, 'estradiol', 999 * 3_600_000, () => 1)).toBeUndefined();
+        const zeroAtNow = { ...simulation, concPGmL_E2: [10, 10, 10, 10, 0, 0] };
+        expect(hormoneWidgetForecast(zeroAtNow, 'estradiol', asOf, () => 1)).toBeUndefined();
     });
 });
