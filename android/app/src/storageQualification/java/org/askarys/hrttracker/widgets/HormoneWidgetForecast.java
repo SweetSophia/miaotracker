@@ -10,8 +10,9 @@ import org.json.JSONObject;
 
 /**
  * Pure native interpolator for compact multi-day hormone concentration forecasts.
- * Keeps the home-screen widget live across 30-minute intervals for up to 72 hours
- * without launching the WebView or reading raw health records.
+ * Keeps the home-screen widget live across 30-minute intervals for a 72-hour forecast
+ * horizon (validated up to 73 hours to tolerate minor clock skew) without launching the
+ * WebView or reading raw health records.
  */
 final class HormoneWidgetForecast {
     static final long UPDATE_STEP_MS = 30 * 60_000L;

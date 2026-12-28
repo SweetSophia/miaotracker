@@ -132,10 +132,6 @@ final class DoseWidgetAppearance {
         return dark ? R.drawable.dose_widget_cta_dark : R.drawable.dose_widget_cta_light;
     }
 
-    static Style styleOf(Context context, String rawTheme) {
-        return styleOf(context, rawTheme, PALETTE_TERRACOTTA);
-    }
-
     static Style styleOf(Context context, String rawTheme, String rawPalette) {
         String theme = normalizeTheme(rawTheme);
         String palette = normalizePalette(rawPalette);

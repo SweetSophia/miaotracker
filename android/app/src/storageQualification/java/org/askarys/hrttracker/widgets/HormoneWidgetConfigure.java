@@ -240,6 +240,7 @@ public final class HormoneWidgetConfigure extends AppCompatActivity {
         } else {
             previewTrend.setVisibility(View.VISIBLE);
             previewTrend.setText("\u2197");
+            previewTrend.setContentDescription(getText(R.string.hormone_widget_history_higher));
             previewTrend.setTextColor(accent);
             previewTrend.setBackgroundResource(style != null ? style.trendBgRes
                 : (darkSurface ? R.drawable.hormone_widget_trend_bg_dark

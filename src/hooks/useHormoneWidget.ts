@@ -39,7 +39,12 @@ export function useHormoneWidget(
     const { state } = useRecordController();
     const { lang } = useTranslation();
     const { catStyle } = usePixelCats();
-    const lastPublishRef = useRef<{ signature: string; publishedAt: number } | null>(null);
+    const lastPublishRef = useRef<{
+        baseKey: string;
+        readyKey: string;
+        modelReady: boolean;
+        publishedAt: number;
+    } | null>(null);
     const locale = appLocale() ?? lang;
     const widgetAvailable =
         getBuildTarget() === 'mobile' &&
@@ -68,13 +73,19 @@ export function useHormoneWidget(
         const hasSimulation = Boolean(modelReady && simulation);
         const cpaActive = mode !== 'transmasc' && cyproterone >= CPA_MIN_NGML;
         const primaryActive = mode === 'transmasc' ? testosterone > 0 : estradiol > 0;
-        const signature = `${mode}|${locale}|${palette}|${catStyle}|${recordRevision}|${preferencesRevision}|${modelReady ? 1 : 0}|${hasSimulation ? 1 : 0}|${primaryActive ? 1 : 0}|${cpaActive ? 1 : 0}|${labs.length}`;
+        // useWorkerAppModel briefly enters pending (modelReady=false) on every 60-second clock tick.
+        // Once a model-ready forecast has been published for the current baseKey, skip both the transient
+        // pending tick and subsequent idle model-ready ticks for IDLE_REPUBLISH_MS unless analyte presence flips.
+        const baseKey = `${mode}|${locale}|${palette}|${catStyle}|${recordRevision}|${preferencesRevision}|${labs.length}`;
+        const readyKey = `${baseKey}|${hasSimulation ? 1 : 0}|${primaryActive ? 1 : 0}|${cpaActive ? 1 : 0}`;
         const prev = lastPublishRef.current;
         if (
             prev &&
-            prev.signature === signature &&
+            prev.modelReady &&
+            prev.baseKey === baseKey &&
             publishedAt >= prev.publishedAt &&
-            publishedAt - prev.publishedAt < IDLE_REPUBLISH_MS
+            publishedAt - prev.publishedAt < IDLE_REPUBLISH_MS &&
+            (!modelReady || prev.readyKey === readyKey)
         ) {
             return;
         }
@@ -99,7 +110,7 @@ export function useHormoneWidget(
                 if (cyproterone >= CPA_MIN_NGML) add('cyproterone', cyproterone);
             }
         }
-        const token = { signature, publishedAt };
+        const token = { baseKey, readyKey, modelReady, publishedAt };
         lastPublishRef.current = token;
         void publishHormoneWidget({
             mode,

@@ -217,11 +217,14 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         boolean completedQuickLog = quickLog && logged && !undoable;
         boolean upcomingWithUndo = quickLog && undoable && "upcoming".equals(primary);
         boolean compactDone = compact && logged && !completedQuickLog;
-        if (catBitmap != null && !(compact && upcomingWithUndo)) {
-            view.setImageViewBitmap(R.id.widget_cat, catBitmap);
-            view.setViewVisibility(R.id.widget_cat, View.VISIBLE);
-        } else {
-            view.setViewVisibility(R.id.widget_cat, View.GONE);
+        // Compact 110x56dp tiles reserve header width for the medication name and time.
+        if (!compact) {
+            if (catBitmap != null) {
+                view.setImageViewBitmap(R.id.widget_cat, catBitmap);
+                view.setViewVisibility(R.id.widget_cat, View.VISIBLE);
+            } else {
+                view.setViewVisibility(R.id.widget_cat, View.GONE);
+            }
         }
         if (compact) {
             view.setViewVisibility(R.id.widget_status_header, upcomingWithUndo ? View.VISIBLE : View.GONE);

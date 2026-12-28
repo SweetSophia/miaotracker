@@ -43,11 +43,11 @@ final class WidgetCompanionCat {
         String style = normalizeStyle(rawStyle);
         String palette = DoseWidgetAppearance.normalizePalette(rawPalette);
         int h = ((hour % 24) + 24) % 24;
-        // Mirrors src/utils/catSchedule.ts hour boundaries:
-        // waking [6,8), napping [12,15), winding [20,21), asleep [21,6); grooming [15,17) and other daytime windows are awake.
+        // Mirrors src/utils/catSchedule.ts + CompanionCatArt.tsx closed/droopy eye windows:
+        // waking [6,8), napping [12,15), grooming [15,17), winding [20,21), asleep [21,6).
         boolean waking = h >= 6 && h < 8;
         boolean asleep = h >= 21 || h < 6;
-        boolean eyesClosed = waking || asleep || (h >= 12 && h < 15) || (h >= 20 && h < 21);
+        boolean eyesClosed = waking || asleep || (h >= 12 && h < 17) || (h >= 20 && h < 21);
 
         int ink = darkSurface ? Color.parseColor("#F3E8F0") : Color.parseColor("#33252A");
         int feature = darkSurface ? Color.parseColor("#251D2B") : ink;

@@ -146,7 +146,8 @@ public final class HormoneWidgetHostTest {
         JSONObject lab = reading("1234.5 pmol/L", MODEL_TIME);
         RemoteViews populated = HormoneWidgetProvider.layout(context, false,
             HormoneWidgetOptions.Source.ESTRADIOL_LAB, lab, R.string.hormone_widget_no_lab,
-            DoseWidgetAppearance.styleOf(context, DoseWidgetAppearance.DARK), null, null);
+            DoseWidgetAppearance.styleOf(context, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_TERRACOTTA),
+            null, null);
         RemoteViews refresh = HormoneWidgetProvider.layout(context, false,
             HormoneWidgetOptions.Source.ESTRADIOL, null, R.string.hormone_widget_refresh, null, null, null);
         instrumentation.runOnMainSync(() -> {
@@ -220,7 +221,8 @@ public final class HormoneWidgetHostTest {
         RemoteViews wide = HormoneWidgetProvider.layout(day, true, HormoneWidgetOptions.Source.ESTRADIOL,
             estimate, R.string.hormone_widget_refresh, null, null, null);
         HormoneWidgetProvider.bindGraph(day, wide, HormoneWidgetGraph.draw(points, Color.WHITE), points, null);
-        DoseWidgetAppearance.Style dark = DoseWidgetAppearance.styleOf(day, DoseWidgetAppearance.DARK);
+        DoseWidgetAppearance.Style dark = DoseWidgetAppearance.styleOf(
+            day, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_TERRACOTTA);
         RemoteViews themed = HormoneWidgetProvider.layout(day, true, HormoneWidgetOptions.Source.ESTRADIOL,
             estimate, R.string.hormone_widget_refresh, dark, null, null);
         HormoneWidgetProvider.bindGraph(day, themed, HormoneWidgetGraph.draw(points, dark.nameColor), points, dark);

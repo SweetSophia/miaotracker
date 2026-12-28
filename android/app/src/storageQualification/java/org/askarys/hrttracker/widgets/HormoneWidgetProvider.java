@@ -368,7 +368,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
 
             DoseWidgetAppearance.Style style = HormoneWidgetOptions.DEFAULT_THEME.equals(options.theme)
                 ? null : DoseWidgetAppearance.styleOf(context, options.theme, palette);
-            EmptyState empty = emptyState(staleHint && source.lab ? null : estimate, source, now);
+            EmptyState empty = emptyState(staleHint && (source.lab || displayReading == null) ? null : estimate, source, now);
             if (displayReading == null) {
                 next = Math.min(next, empty.nextRefresh());
             }

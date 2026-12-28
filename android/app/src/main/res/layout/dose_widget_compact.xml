@@ -29,15 +29,6 @@
             android:text="@string/widget_name"
             android:textColor="@color/dose_widget_light_name" />
 
-        <ImageView
-            android:id="@+id/widget_cat"
-            android:layout_width="22dp"
-            android:layout_height="14dp"
-            android:layout_marginStart="4dp"
-            android:importantForAccessibility="no"
-            android:scaleType="fitCenter"
-            android:visibility="gone" />
-
         <TextView
             android:id="@+id/widget_time"
             style="@style/DoseWidgetFittedLabel"
