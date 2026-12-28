@@ -27,7 +27,7 @@ interface HormoneWidgetEstimate {
 
 interface HrtNativeStoragePlugin {
     execute(request: NativeStorageRequest): Promise<NativeStorageResponse>;
-    publishHormoneWidget(options: HormoneWidgetEstimate): Promise<void>;
+    publishHormoneWidget(options: HormoneWidgetEstimate): Promise<{ stored?: boolean } | void>;
     setHormoneWidgetLocale(options: { locale: string }): Promise<void>;
 }
 

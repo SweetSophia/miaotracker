@@ -465,6 +465,40 @@ public final class HormoneWidgetHostTest {
             assertNotNull(HormoneWidgetProvider.visibleLabReading(lab, false, MODEL_TIME));
             assertNull(HormoneWidgetProvider.visibleLabReading(lab, true, MODEL_TIME));
 
+            // Stale emptyState keeps mode-unavailable and missing-lab labels accurate while forcing
+            // refresh prompts for superseded lab readings and stale estimates.
+            JSONObject transfemSnapshot = update(MODEL_TIME, true, new JSONObject());
+            assertEquals(R.string.hormone_widget_unavailable,
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.TESTOSTERONE, MODEL_TIME, true).label());
+            assertEquals(R.string.hormone_widget_no_lab,
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.ESTRADIOL_LAB, MODEL_TIME, true).label());
+            assertEquals(new HormoneWidgetProvider.EmptyState(R.string.hormone_widget_refresh, Long.MAX_VALUE),
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.CYPROTERONE, MODEL_TIME, true));
+            transfemSnapshot.getJSONObject("readings").put(HormoneWidgetOptions.Source.ESTRADIOL_LAB.key, lab);
+            assertEquals(new HormoneWidgetProvider.EmptyState(R.string.hormone_widget_refresh, Long.MAX_VALUE),
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.ESTRADIOL_LAB, MODEL_TIME, true));
+
+            // Post-horizon stale forecast retains the terminal reading and 24h curve instead of blanking.
+            long step = HormoneWidgetForecast.UPDATE_STEP_MS;
+            long startMs = MODEL_TIME - 24 * 3_600_000L;
+            JSONArray grid = new JSONArray();
+            for (int i = 0; i < 193; i++) grid.put(220.0 - i);
+            JSONObject forecast = new JSONObject()
+                .put("startMs", startMs)
+                .put("stepMs", step)
+                .put("values", grid)
+                .put("unit", "pg/mL")
+                .put("digits", 1)
+                .put("minSpan", 20.0);
+            long pastHorizon = startMs + 192 * step + 12 * 3_600_000L;
+            assertNull(HormoneWidgetForecast.resolve(forecast, pastHorizon, Locale.US));
+            HormoneWidgetForecast.Resolved staleResolved = HormoneWidgetForecast.resolveStale(forecast, pastHorizon, Locale.US);
+            assertNotNull(staleResolved);
+            assertEquals("28.0 pg/mL", staleResolved.reading());
+            assertEquals(Long.MAX_VALUE, staleResolved.nextRefresh());
+            assertNotNull(staleResolved.series());
+            assertTrue(staleResolved.series().length() >= 48);
+
             // Preferences change -> hard-clear (false).
             store.commit(List.of(new RecordProtocol.Change(
                 prefsNs, 1, Map.of("app-palette", "teal"), Collections.emptyList()

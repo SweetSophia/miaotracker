@@ -10,6 +10,9 @@ import type { AppModelInput, AppModelState } from './appModelTypes';
 
 const REPORT_MAX_AGE_MS = 2 * 60_000;
 const HOUR_MS = 3_600_000;
+const UNAVAILABLE_FACTOR = (): number => {
+    throw new Error('Model sample unavailable.');
+};
 
 function recentReportView(view: AppModelView | undefined, nowMs: number): AppModelView | undefined {
     if (view?.modelNowMs === undefined) return undefined;
@@ -220,9 +223,7 @@ export function useWorkerAppModel(props: AppModelInput): AppModelState {
             n: 0,
             fitErrPct: null,
             points: [],
-            factorFn: () => {
-                throw new Error('Model sample unavailable.');
-            },
+            factorFn: UNAVAILABLE_FACTOR,
         },
         modelStatus,
         projectionStatus: projectionRegimens === null ? undefined : modelStatus,

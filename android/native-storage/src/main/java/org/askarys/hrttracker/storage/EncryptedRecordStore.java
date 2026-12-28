@@ -178,15 +178,13 @@ public final class EncryptedRecordStore implements AutoCloseable {
             ready();
             String quotedKey = RecordProtocol.quote(key);
             try (Cursor cursor = database.rawQuery(
-                "SELECT substr(value, 1, 64), length(value) FROM entries WHERE namespace=? AND key=?",
+                "SELECT substr(value, 1, 64) FROM entries WHERE namespace=? AND key=?",
                 new String[] { namespace, quotedKey }
             )) {
                 if (!cursor.moveToFirst()) return false;
                 String prefix = cursor.getString(0);
-                int totalLen = cursor.getInt(1);
                 int check = inspectQuotedJsonArrayPrefix(prefix);
                 if (check != 0) return check > 0;
-                if (totalLen <= 64) return false;
             }
             try (Cursor full = database.rawQuery(
                 "SELECT value FROM entries WHERE namespace=? AND key=?",

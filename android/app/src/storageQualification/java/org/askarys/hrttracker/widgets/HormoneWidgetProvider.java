@@ -124,6 +124,21 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         );
     }
 
+    static boolean allowStaleForecast(
+        String cachedMode,
+        long cachedRecordRev,
+        long cachedPrefsRev,
+        String currentMode,
+        long currentRecordRev,
+        long currentPrefsRev,
+        boolean hasDoses
+    ) {
+        if (cachedMode == null || currentMode == null || !currentMode.equals(cachedMode)) return false;
+        if (cachedPrefsRev != currentPrefsRev) return false;
+        if (currentRecordRev <= cachedRecordRev) return false;
+        return hasDoses;
+    }
+
     static boolean canShowStaleForecast(
         JSONObject cached,
         String mode,
@@ -131,9 +146,13 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         long prefsRev,
         EncryptedRecordStore records
     ) throws Exception {
-        if (cached == null || !mode.equals(cached.optString("mode"))) return false;
-        if (cached.optLong("preferencesRevision", -1) != prefsRev) return false;
-        if (recordRev <= cached.optLong("recordRevision", -1)) return false;
+        if (cached == null) return false;
+        String cachedMode = cached.optString("mode");
+        long cachedRecordRev = cached.optLong("recordRevision", -1);
+        long cachedPrefsRev = cached.optLong("preferencesRevision", -1);
+        if (!allowStaleForecast(cachedMode, cachedRecordRev, cachedPrefsRev, mode, recordRev, prefsRev, true)) {
+            return false;
+        }
         return hasDosesForMode(records, mode);
     }
 
@@ -167,7 +186,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         return changed;
     }
 
-    public static void publish(Context context, JSONObject estimate, EncryptedRecordStore records) throws Exception {
+    public static boolean publish(Context context, JSONObject estimate, EncryptedRecordStore records) throws Exception {
         boolean styleChanged = syncDisplayPreferences(context, estimate, records);
         if (styleChanged) {
             DoseWidgetProvider.refreshAsync(context.getApplicationContext());
@@ -177,17 +196,17 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         long now = System.currentTimeMillis();
         String locale = estimate.optString("locale");
         int[] ids = widgets(context);
-        if (ids.length == 0 || HormoneWidgetLocale.resourceTag(locale).isEmpty()) return;
+        if (ids.length == 0 || HormoneWidgetLocale.resourceTag(locale).isEmpty()) return false;
         if ((!mode.equals("transfem") && !mode.equals("transmasc"))
             || !fresh(publishedAt, now)
             || estimate.toString().length() > MAX_PAYLOAD_BYTES || !matches(estimate, records))
-            return;
+            return false;
 
         NativeSecretStore store = cache(context);
         String previous = store.get(ESTIMATE);
         JSONObject old = previous == null ? null : new JSONObject(previous);
         if (old != null && old.optLong("publishedAt") > publishedAt
-            && fresh(old.optLong("publishedAt"), now) && matches(old, records) && !styleChanged) return;
+            && fresh(old.optLong("publishedAt"), now) && matches(old, records) && !styleChanged) return true;
 
         String legacyLocale = "";
         if (old != null && !old.has("locale") && !estimate.optBoolean("modelReady", true)) {
@@ -204,6 +223,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
             .put("locale", locale).put("readings", readings);
         store.set(ESTIMATE, projection.toString());
         render(context, ids, projection, false);
+        return true;
     }
 
     static JSONObject projectReadings(JSONObject update, JSONObject old, long now, String legacyLocale) throws Exception {
@@ -303,9 +323,19 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
     }
 
     static EmptyState emptyState(JSONObject projection, HormoneWidgetOptions.Source source, long now) {
+        return emptyState(projection, source, now, false);
+    }
+
+    static EmptyState emptyState(JSONObject projection, HormoneWidgetOptions.Source source, long now, boolean staleHint) {
         if (projection == null) return new EmptyState(R.string.hormone_widget_refresh);
         if (!source.availableIn(projection.optString("mode"))) return new EmptyState(R.string.hormone_widget_unavailable);
-        if (source.lab) return new EmptyState(R.string.hormone_widget_no_lab);
+        if (source.lab) {
+            if (staleHint && readingFor(projection, source) != null) {
+                return new EmptyState(R.string.hormone_widget_refresh);
+            }
+            return new EmptyState(R.string.hormone_widget_no_lab);
+        }
+        if (staleHint) return new EmptyState(R.string.hormone_widget_refresh);
         if (projection.optBoolean("modelReady") && readingFor(projection, source) == null) {
             long expiry = expiryFor(projection.optLong("publishedAt"), now, false);
             if (expiry != Long.MAX_VALUE) return new EmptyState(R.string.hormone_widget_no_estimate, expiry);
@@ -344,7 +374,9 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
                     displayReading = visibleLabReading(rawReading, staleHint, now);
                 } else {
                     JSONObject forecast = rawReading.optJSONObject("forecast");
-                    HormoneWidgetForecast.Resolved resolved = HormoneWidgetForecast.resolve(forecast, now, displayLocale);
+                    HormoneWidgetForecast.Resolved resolved = staleHint
+                        ? HormoneWidgetForecast.resolveStale(forecast, now, displayLocale)
+                        : HormoneWidgetForecast.resolve(forecast, now, displayLocale);
                     if (resolved != null) {
                         try {
                             displayReading = new JSONObject()
@@ -361,6 +393,9 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
                             displayReading = rawReading;
                             series = rawReading.optJSONArray("series");
                             next = Math.min(next, expiryFor(asOf, now, false));
+                        } else if (staleHint && asOf > 0 && !rawReading.optString("reading").isEmpty()) {
+                            displayReading = rawReading;
+                            series = rawReading.optJSONArray("series");
                         }
                     }
                 }
@@ -368,7 +403,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
 
             DoseWidgetAppearance.Style style = HormoneWidgetOptions.DEFAULT_THEME.equals(options.theme)
                 ? null : DoseWidgetAppearance.styleOf(context, options.theme, palette);
-            EmptyState empty = emptyState(staleHint && (source.lab || displayReading == null) ? null : estimate, source, now);
+            EmptyState empty = emptyState(estimate, source, now, staleHint);
             if (displayReading == null) {
                 next = Math.min(next, empty.nextRefresh());
             }

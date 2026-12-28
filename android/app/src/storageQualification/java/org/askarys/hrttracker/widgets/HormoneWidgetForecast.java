@@ -86,24 +86,68 @@ final class HormoneWidgetForecast {
         long now,
         Locale locale
     ) {
+        return resolveValues(start, step, values, unit, digits, minSpan, now, locale, false);
+    }
+
+    static ResolvedValues resolveValuesAtOrBeforeEnd(
+        long start,
+        long step,
+        double[] values,
+        String unit,
+        int digits,
+        double minSpan,
+        long now,
+        Locale locale
+    ) {
+        return resolveValues(start, step, values, unit, digits, minSpan, now, locale, true);
+    }
+
+    private static ResolvedValues resolveValues(
+        long start,
+        long step,
+        double[] values,
+        String unit,
+        int digits,
+        double minSpan,
+        long now,
+        Locale locale,
+        boolean clampPastEnd
+    ) {
         if (start <= 0 || step <= 0 || values == null || values.length < 2) return null;
         long end = start + (values.length - 1L) * step;
-        if (now < start || now >= end) return null;
-        double current = interpolate(values, start, step, now);
+        if (now < start || (!clampPastEnd && now >= end)) return null;
+        long evalTime = clampPastEnd ? Math.min(now, end) : now;
+        double current = interpolate(values, start, step, evalTime);
         if (!Double.isFinite(current) || current <= 0) return null;
 
         String formatted = formatReading(current, digits, unit, locale);
-        double[][] series = buildSeriesArray(values, start, step, now, current, minSpan);
+        double[][] series = buildSeriesArray(values, start, step, evalTime, current, minSpan);
         int trend = 0;
         if (series != null && series.length >= 2) {
             trend = HormoneWidgetGraph.trend(series[0][1], series[series.length - 1][1]);
         }
-        long nextRefresh = nextRefreshAt(start, now, end);
-        return new ResolvedValues(formatted, now, end, nextRefresh, series, trend);
+        long nextRefresh = now < end ? nextRefreshAt(start, now, end) : Long.MAX_VALUE;
+        return new ResolvedValues(formatted, evalTime, end, nextRefresh, series, trend);
     }
 
     static Resolved resolve(JSONObject forecast, long now, Locale locale) {
         if (!active(forecast, now)) return null;
+        return resolveInternal(forecast, now, locale, false);
+    }
+
+    /**
+     * Resolves a stale forecast after a record revision change, clamping at the terminal grid point
+     * once wall-clock time passes endMs so the cached curve stays visible with "Tap to refresh".
+     */
+    static Resolved resolveStale(JSONObject forecast, long now, Locale locale) {
+        if (forecast == null) return null;
+        long start = forecast.optLong("startMs", -1L);
+        long end = endMs(forecast);
+        if (start <= 0 || end <= start || now < start) return null;
+        return resolveInternal(forecast, now, locale, true);
+    }
+
+    private static Resolved resolveInternal(JSONObject forecast, long now, Locale locale, boolean clampPastEnd) {
         double[] values = readValues(forecast.optJSONArray("values"));
         ResolvedValues rv = resolveValues(
             forecast.optLong("startMs"),
@@ -113,7 +157,8 @@ final class HormoneWidgetForecast {
             forecast.optInt("digits", 1),
             forecast.optDouble("minSpan", 20.0),
             now,
-            locale
+            locale,
+            clampPastEnd
         );
         if (rv == null) return null;
         return new Resolved(rv.reading(), rv.asOf(), rv.expiresAt(), rv.nextRefresh(), toJsonSeries(rv.series()), rv.trend());

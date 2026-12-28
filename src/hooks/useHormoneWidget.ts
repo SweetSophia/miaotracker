@@ -69,29 +69,32 @@ export function useHormoneWidget(
         const preferencesRevision = state.snapshots[PREFERENCES_NAMESPACE].revision;
         const palette = state.snapshots[PREFERENCES_NAMESPACE]?.entries['app-palette'] ?? 'terracotta';
         const publishedAt = Date.now();
+        const estradiolLab = hormoneWidgetLab(labs, 'estradiol', publishedAt, locale);
+        const testosteroneLab = hormoneWidgetLab(labs, 'testosterone', publishedAt, locale);
         const modelReady = asOf !== undefined;
         const hasSimulation = Boolean(modelReady && simulation);
         const cpaActive = mode !== 'transmasc' && cyproterone >= CPA_MIN_NGML;
         const primaryActive = mode === 'transmasc' ? testosterone > 0 : estradiol > 0;
         // useWorkerAppModel briefly enters pending (modelReady=false) on every 60-second clock tick.
-        // Once a model-ready forecast has been published for the current baseKey, skip both the transient
-        // pending tick and subsequent idle model-ready ticks for IDLE_REPUBLISH_MS unless analyte presence flips.
-        const baseKey = `${mode}|${locale}|${palette}|${catStyle}|${recordRevision}|${preferencesRevision}|${labs.length}`;
+        // Skip duplicate pending ticks and idle model-ready ticks for IDLE_REPUBLISH_MS while the
+        // revision, display prefs, and selected lab readings stay unchanged, but always publish
+        // immediately on the first model-ready transition or any revision/display/lab change.
+        const labKey = `${estradiolLab?.reading ?? ''}|${estradiolLab?.asOf ?? ''}|${testosteroneLab?.reading ?? ''}|${testosteroneLab?.asOf ?? ''}`;
+        const baseKey = `${mode}|${locale}|${palette}|${catStyle}|${recordRevision}|${preferencesRevision}|${labKey}`;
         const readyKey = `${baseKey}|${hasSimulation ? 1 : 0}|${primaryActive ? 1 : 0}|${cpaActive ? 1 : 0}`;
         const prev = lastPublishRef.current;
         if (
             prev &&
-            prev.modelReady &&
             prev.baseKey === baseKey &&
             publishedAt >= prev.publishedAt &&
             publishedAt - prev.publishedAt < IDLE_REPUBLISH_MS &&
-            (!modelReady || prev.readyKey === readyKey)
+            (!modelReady || (prev.modelReady && prev.readyKey === readyKey))
         ) {
             return;
         }
         const readings: Partial<Record<HormoneWidgetSource, HormoneWidgetReading>> = {
-            'estradiol-lab': hormoneWidgetLab(labs, 'estradiol', publishedAt, locale),
-            'testosterone-lab': hormoneWidgetLab(labs, 'testosterone', publishedAt, locale),
+            'estradiol-lab': estradiolLab,
+            'testosterone-lab': testosteroneLab,
         };
         if (asOf !== undefined && simulation) {
             const add = (analyte: WidgetAnalyte, value: number) => {
@@ -122,9 +125,16 @@ export function useHormoneWidget(
             readings,
             recordRevision,
             preferencesRevision,
-        }).catch(() => {
-            if (lastPublishRef.current === token) lastPublishRef.current = null;
-        }); // The launcher will show a refresh prompt when the estimate expires.
+        })
+            .then(result => {
+                // If native skipped storing (e.g. no widget pinned yet or stale revision), allow immediate retry.
+                if (result && result.stored === false && lastPublishRef.current === token) {
+                    lastPublishRef.current = null;
+                }
+            })
+            .catch(() => {
+                if (lastPublishRef.current === token) lastPublishRef.current = null;
+            }); // The launcher will show a refresh prompt when the estimate expires.
     }, [
         ready,
         asOf,

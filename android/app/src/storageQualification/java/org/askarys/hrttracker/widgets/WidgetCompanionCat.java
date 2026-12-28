@@ -43,11 +43,12 @@ final class WidgetCompanionCat {
         String style = normalizeStyle(rawStyle);
         String palette = DoseWidgetAppearance.normalizePalette(rawPalette);
         int h = ((hour % 24) + 24) % 24;
-        // Mirrors src/utils/catSchedule.ts + CompanionCatArt.tsx closed/droopy eye windows:
-        // waking [6,8), napping [12,15), grooming [15,17), winding [20,21), asleep [21,6).
+        // Mirrors src/utils/catSchedule.ts + CompanionCatArt.tsx eye states:
+        // droopy (waking [6,8), winding [20,21)), closed (napping [12,15), grooming [15,17), asleep [21,6)), open otherwise.
         boolean waking = h >= 6 && h < 8;
         boolean asleep = h >= 21 || h < 6;
-        boolean eyesClosed = waking || asleep || (h >= 12 && h < 17) || (h >= 20 && h < 21);
+        boolean droopy = waking || (h >= 20 && h < 21);
+        boolean eyesClosed = asleep || (h >= 12 && h < 17);
 
         int ink = darkSurface ? Color.parseColor("#F3E8F0") : Color.parseColor("#33252A");
         int feature = darkSurface ? Color.parseColor("#251D2B") : ink;
@@ -149,6 +150,12 @@ final class WidgetCompanionCat {
         if (eyesClosed) {
             canvas.drawArc(new RectF(34f, 34f, 42.5f, 40.5f), 15f, 150f, false, face);
             canvas.drawArc(new RectF(55.5f, 34f, 64f, 40.5f), 15f, 150f, false, face);
+        } else if (droopy) {
+            fill.setColor(face.getColor());
+            canvas.drawCircle(38.2f, 38.0f, 2.1f, fill);
+            canvas.drawCircle(59.8f, 38.0f, 2.1f, fill);
+            canvas.drawLine(34.5f, 35.6f, 42.0f, 35.6f, face);
+            canvas.drawLine(56.0f, 35.6f, 63.5f, 35.6f, face);
         } else {
             fill.setColor(face.getColor());
             canvas.drawCircle(38.2f, 36.8f, 2.5f, fill);

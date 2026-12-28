@@ -96,8 +96,8 @@ public final class HrtNativeStoragePlugin extends Plugin {
 
     @PluginMethod public void publishHormoneWidget(PluginCall call) {
         runOnBundledHost(call, () -> {
-            HormoneWidgetProvider.publish(getContext(), call.getData(), records);
-            call.resolve();
+            boolean stored = HormoneWidgetProvider.publish(getContext(), call.getData(), records);
+            call.resolve(new JSObject().put("stored", stored));
         });
     }
 

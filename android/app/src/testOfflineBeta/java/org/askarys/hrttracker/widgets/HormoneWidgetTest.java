@@ -97,7 +97,7 @@ public final class HormoneWidgetTest {
         assertTrue(resolved.series().length >= 48);
         assertEquals(1.0, resolved.series()[resolved.series().length - 1][0], 1e-6);
 
-        // Exactly at endMs and past endMs, the horizon is exclusive so the widget transitions cleanly to Tap to refresh
+        // Exactly at endMs and past endMs, the normal horizon is exclusive so the widget transitions cleanly to Tap to refresh
         // instead of stranding with a cancelled alarm.
         long endMs = startMs + 192 * step;
         assertNull(HormoneWidgetForecast.resolveValues(
@@ -107,6 +107,27 @@ public final class HormoneWidgetTest {
             startMs, step, values, "pg/mL", 1, 20.0, endMs + 1L, Locale.US
         ));
         assertEquals(Long.MAX_VALUE, HormoneWidgetForecast.nextRefreshAt(startMs, endMs, endMs));
+
+        // Stale-forecast fallback after a Dose widget tap clamps past endMs so the cached curve stays visible
+        // with "Tap to refresh" and no alarm loop instead of blanking out.
+        HormoneWidgetForecast.ResolvedValues stalePastEnd = HormoneWidgetForecast.resolveValuesAtOrBeforeEnd(
+            startMs, step, values, "pg/mL", 1, 20.0, endMs + 24 * 3_600_000L, Locale.US
+        );
+        assertNotNull(stalePastEnd);
+        assertEquals("58.0 pg/mL", stalePastEnd.reading());
+        assertEquals(endMs, stalePastEnd.asOf());
+        assertEquals(Long.MAX_VALUE, stalePastEnd.nextRefresh());
+        assertNotNull(stalePastEnd.series());
+        assertTrue(stalePastEnd.series().length >= 48);
+    }
+
+    @Test public void staleForecastGateEnforcesModePreferencesRevisionAndDosePresence() {
+        assertTrue(HormoneWidgetProvider.allowStaleForecast("transfem", 1, 2, "transfem", 2, 2, true));
+        assertFalse(HormoneWidgetProvider.allowStaleForecast("transfem", 1, 2, "transmasc", 2, 2, true));
+        assertFalse(HormoneWidgetProvider.allowStaleForecast("transfem", 1, 2, "transfem", 2, 3, true));
+        assertFalse(HormoneWidgetProvider.allowStaleForecast("transfem", 2, 2, "transfem", 2, 2, true));
+        assertFalse(HormoneWidgetProvider.allowStaleForecast("transfem", 2, 2, "transfem", 1, 2, true));
+        assertFalse(HormoneWidgetProvider.allowStaleForecast("transfem", 1, 2, "transfem", 2, 2, false));
     }
 
     @Test public void forecastValidationRejectsExcessiveHorizonOrInvalidValues() {

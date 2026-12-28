@@ -352,7 +352,7 @@ public final class DoseWidgetConfigure extends Activity {
         previewName.setText(chosen != null ? chosen.label : getString(R.string.widget_name));
         previewName.setTextColor(style.nameColor);
         if (previewCat != null) {
-            if (selectedShowCat) {
+            if (selectedShowCat && !isCompactTile()) {
                 previewCat.setImageBitmap(
                     WidgetCompanionCat.draw(catStyle, palette, style.dark, System.currentTimeMillis()));
                 previewCat.setVisibility(View.VISIBLE);
@@ -373,7 +373,27 @@ public final class DoseWidgetConfigure extends Activity {
         previewPrimary.setTextColor(style.ctaTextColor);
     }
 
+    private boolean isCompactTile() {
+        Bundle options = AppWidgetManager.getInstance(this).getAppWidgetOptions(id);
+        if (options == null) return false;
+        int maxW = Math.max(
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+        );
+        int maxH = Math.max(
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        );
+        if (maxW <= 0 && maxH <= 0) return false;
+        return DoseWidgetAppearance.layoutModeForSize(maxW, maxH) == DoseWidgetAppearance.LayoutMode.COMPACT;
+    }
+
     private void renderCatToggle() {
+        if (isCompactTile()) {
+            catToggleRow.setVisibility(View.GONE);
+            return;
+        }
+        catToggleRow.setVisibility(View.VISIBLE);
         catToggleRow.removeAllViews();
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));

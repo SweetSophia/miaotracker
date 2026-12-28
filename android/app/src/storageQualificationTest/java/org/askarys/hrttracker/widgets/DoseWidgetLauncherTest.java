@@ -786,7 +786,7 @@ public class DoseWidgetLauncherTest {
                         .put("time", "08:00")
                         .put("ms", now - 60_000L)
                         .put("reviewAt", now + 3_600_000L)
-                        .put("state", "due")
+                        .put("state", "pending")
                         .put("undoable", false)))));
             tile.publish(snapshot);
             DoseWidgetProvider.renderWidgets(tile.context, tile.manager, new int[] {tile.id}, () -> now);
@@ -796,18 +796,23 @@ public class DoseWidgetLauncherTest {
                 host.setPadding(0, 0, 0, 0);
 
                 resize(tile.context, host, 260, 64);
+                assertEquals(LinearLayout.HORIZONTAL, root(host).getOrientation());
+                assertEquals("Log dose", ((TextView) host.findViewById(R.id.widget_primary)).getText().toString());
                 ImageView wideCat = host.findViewById(R.id.widget_cat);
                 assertNotNull(wideCat);
                 assertEquals(View.VISIBLE, wideCat.getVisibility());
                 assertNotNull(wideCat.getDrawable());
 
                 resize(tile.context, host, 150, 140);
+                assertEquals(LinearLayout.VERTICAL, root(host).getOrientation());
+                assertEquals("Log dose", ((TextView) host.findViewById(R.id.widget_primary)).getText().toString());
                 ImageView tallCat = host.findViewById(R.id.widget_cat);
                 assertNotNull(tallCat);
                 assertEquals(View.VISIBLE, tallCat.getVisibility());
                 assertNotNull(tallCat.getDrawable());
 
                 resize(tile.context, host, 110, 56);
+                assertNull("Compact tile layout must not inflate widget_cat", host.findViewById(R.id.widget_cat));
                 int headerWidth = host.findViewById(R.id.widget_header).getWidth();
                 View name = host.findViewById(R.id.widget_name);
                 assertTrue("Compact tile must preserve half the header for the medication name",
