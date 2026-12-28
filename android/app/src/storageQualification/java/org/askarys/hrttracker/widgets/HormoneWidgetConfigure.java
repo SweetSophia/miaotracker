@@ -5,6 +5,7 @@ package org.askarys.hrttracker.widgets;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -216,7 +217,7 @@ public final class HormoneWidgetConfigure extends AppCompatActivity {
         int titleRes = source == HormoneWidgetOptions.Source.AUTOMATIC ? R.string.hormone_widget_name : source.label;
         previewTitle.setText(titleRes);
         previewTitle.setTextColor(nameColor);
-        previewSettings.setColorFilter(nameColor);
+        previewSettings.setImageTintList(ColorStateList.valueOf(nameColor));
 
         if (showCat) {
             previewCat.setImageBitmap(WidgetCompanionCat.draw(catStyle, palette, darkSurface, System.currentTimeMillis()));
@@ -240,9 +241,9 @@ public final class HormoneWidgetConfigure extends AppCompatActivity {
             previewTrend.setVisibility(View.VISIBLE);
             previewTrend.setText("\u2197");
             previewTrend.setTextColor(accent);
-            previewTrend.setBackgroundResource(darkSurface
-                ? R.drawable.hormone_widget_trend_bg_dark
-                : R.drawable.hormone_widget_trend_bg_light);
+            previewTrend.setBackgroundResource(style != null ? style.trendBgRes
+                : (darkSurface ? R.drawable.hormone_widget_trend_bg_dark
+                    : R.drawable.hormone_widget_trend_bg_light));
             try {
                 JSONArray sample = new JSONArray(SAMPLE_SERIES);
                 previewGraph.setImageBitmap(HormoneWidgetGraph.draw(sample, accent));
@@ -253,7 +254,7 @@ public final class HormoneWidgetConfigure extends AppCompatActivity {
                 previewGraph.setVisibility(View.GONE);
                 previewHistory.setVisibility(View.GONE);
             }
-            previewTime.setText(getString(R.string.hormone_widget_updated,
+            previewTime.setText(getString(R.string.hormone_widget_as_of,
                 HormoneWidgetLocale.timestamp(this, System.currentTimeMillis())));
         }
         previewTime.setVisibility(View.VISIBLE);
@@ -323,7 +324,7 @@ public final class HormoneWidgetConfigure extends AppCompatActivity {
         }
         View swatch = new View(this);
         DoseWidgetAppearance.Style style = HormoneWidgetOptions.DEFAULT_THEME.equals(choice)
-            ? null : DoseWidgetAppearance.styleOf(this, choice);
+            ? null : DoseWidgetAppearance.styleOf(this, choice, HormoneWidgetOptions.palette(this));
         swatch.setBackgroundResource(style == null ? R.drawable.hormone_widget_background : style.backgroundRes);
         swatchFrame.addView(swatch,
             new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

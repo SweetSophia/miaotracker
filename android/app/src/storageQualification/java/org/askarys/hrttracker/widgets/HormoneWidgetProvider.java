@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -92,10 +93,19 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    private static boolean matches(JSONObject estimate, String mode, long recordRev, long prefsRev) throws Exception {
+        return estimate.getLong("recordRevision") == recordRev
+            && estimate.getLong("preferencesRevision") == prefsRev
+            && estimate.getString("mode").equals(mode);
+    }
+
     private static boolean matches(JSONObject estimate, EncryptedRecordStore records) throws Exception {
-        return estimate.getLong("recordRevision") == records.revision(RECORDS)
-            && estimate.getLong("preferencesRevision") == records.revision(PREFERENCES)
-            && estimate.getString("mode").equals(records.read(DEVICE).entries.getOrDefault("hrt-mode", "transfem"));
+        return matches(
+            estimate,
+            records.read(DEVICE).entries.getOrDefault("hrt-mode", "transfem"),
+            records.revision(RECORDS),
+            records.revision(PREFERENCES)
+        );
     }
 
     /**
@@ -104,39 +114,55 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
      * with a "Tap to refresh" note instead of blanking the widget. Mode switches, cleared records,
      * and preference changes still hard-clear the cached projection.
      */
-    private static boolean canShowStaleForecast(JSONObject cached, EncryptedRecordStore records) throws Exception {
-        String mode = records.read(DEVICE).entries.getOrDefault("hrt-mode", "transfem");
-        if (!mode.equals(cached.optString("mode"))) return false;
-        if (cached.optLong("preferencesRevision", -1) != records.revision(PREFERENCES)) return false;
-        if (records.revision(RECORDS) <= cached.optLong("recordRevision", -1)) return false;
+    static boolean canShowStaleForecast(JSONObject cached, EncryptedRecordStore records) throws Exception {
+        return canShowStaleForecast(
+            cached,
+            records.read(DEVICE).entries.getOrDefault("hrt-mode", "transfem"),
+            records.revision(RECORDS),
+            records.revision(PREFERENCES),
+            records
+        );
+    }
+
+    static boolean canShowStaleForecast(
+        JSONObject cached,
+        String mode,
+        long recordRev,
+        long prefsRev,
+        EncryptedRecordStore records
+    ) throws Exception {
+        if (cached == null || !mode.equals(cached.optString("mode"))) return false;
+        if (cached.optLong("preferencesRevision", -1) != prefsRev) return false;
+        if (recordRev <= cached.optLong("recordRevision", -1)) return false;
         return hasDosesForMode(records, mode);
     }
 
     private static boolean hasDosesForMode(EncryptedRecordStore records, String mode) throws Exception {
         String key = "transmasc".equals(mode) ? "hrt-masc-events" : "hrt-events";
-        String raw = records.read(RECORDS).entries.get(key);
-        if (raw == null || raw.isEmpty()) return false;
-        try {
-            return new JSONArray(raw).length() > 0;
-        } catch (Exception malformed) {
-            return false;
-        }
+        return records.hasNonEmptyArrayEntry(RECORDS, key);
     }
 
     private static boolean syncDisplayPreferences(Context context, JSONObject estimate, EncryptedRecordStore records) {
         boolean changed = false;
-        String palette = estimate == null ? "" : estimate.optString("palette", "");
-        if (palette.isEmpty() && records != null) {
+        boolean hasPalette = false;
+        String palette = "";
+        if (estimate != null && estimate.has("palette")) {
+            hasPalette = true;
+            palette = estimate.optString("palette", "");
+        } else if (records != null) {
             try {
                 palette = records.read(PREFERENCES).entries.getOrDefault("app-palette", "");
+                hasPalette = true;
             } catch (Exception ignored) { /* Keep cached display palette if unavailable. */ }
         }
-        if (!palette.isEmpty() && HormoneWidgetOptions.setPalette(context, palette)) {
+        if (hasPalette && HormoneWidgetOptions.setPalette(context, palette)) {
             changed = true;
         }
-        String catStyle = estimate == null ? "" : estimate.optString("catStyle", "");
-        if (!catStyle.isEmpty() && HormoneWidgetOptions.setCatStyle(context, catStyle)) {
-            changed = true;
+        if (estimate != null && estimate.has("catStyle")) {
+            String catStyle = estimate.optString("catStyle", "");
+            if (HormoneWidgetOptions.setCatStyle(context, catStyle)) {
+                changed = true;
+            }
         }
         return changed;
     }
@@ -237,10 +263,13 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
             String saved = cache(context).get(ESTIMATE);
             if (saved != null) {
                 JSONObject cached = new JSONObject(saved);
+                String mode = records.read(DEVICE).entries.getOrDefault("hrt-mode", "transfem");
+                long recordRev = records.revision(RECORDS);
+                long prefsRev = records.revision(PREFERENCES);
                 // The old single-estimate cache has the same revision fields and is read as Automatic.
-                if (matches(cached, records)) {
+                if (matches(cached, mode, recordRev, prefsRev)) {
                     visible = cached;
-                } else if (canShowStaleForecast(cached, records)) {
+                } else if (canShowStaleForecast(cached, mode, recordRev, prefsRev, records)) {
                     visible = cached;
                     staleHint = true;
                 }
@@ -260,6 +289,13 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         if (readings != null) return readings.optJSONObject(source.key);
         if (source == HormoneWidgetOptions.Source.AUTOMATIC.resolve(mode) && estimate.has("reading")) return estimate;
         return null;
+    }
+
+    /** Lab readings never reuse a superseded record revision so edits or deletions clear immediately. */
+    static JSONObject visibleLabReading(JSONObject rawReading, boolean staleHint, long now) {
+        if (rawReading == null || staleHint) return null;
+        long asOf = rawReading.optLong("asOf");
+        return asOf > 0 && asOf <= now ? rawReading : null;
     }
 
     record EmptyState(int label, long nextRefresh) {
@@ -289,6 +325,8 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         PendingIntent target = PendingIntent.getActivity(context, 0, open, FLAGS);
         final long now = System.currentTimeMillis();
         long next = Long.MAX_VALUE;
+        Bitmap catLight = null;
+        Bitmap catDark = null;
         for (int id : ids) {
             PendingIntent settings = PendingIntent.getActivity(context, id,
                 configure(context, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK), FLAGS);
@@ -303,8 +341,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
             JSONArray series = null;
             if (rawReading != null) {
                 if (source.lab) {
-                    long asOf = rawReading.optLong("asOf");
-                    if (asOf > 0 && asOf <= now) displayReading = rawReading;
+                    displayReading = visibleLabReading(rawReading, staleHint, now);
                 } else {
                     JSONObject forecast = rawReading.optJSONObject("forecast");
                     HormoneWidgetForecast.Resolved resolved = HormoneWidgetForecast.resolve(forecast, now, displayLocale);
@@ -331,12 +368,23 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
 
             DoseWidgetAppearance.Style style = HormoneWidgetOptions.DEFAULT_THEME.equals(options.theme)
                 ? null : DoseWidgetAppearance.styleOf(context, options.theme, palette);
-            EmptyState empty = emptyState(estimate, source, now);
+            EmptyState empty = emptyState(staleHint && source.lab ? null : estimate, source, now);
             if (displayReading == null) {
                 next = Math.min(next, empty.nextRefresh());
             }
-            RemoteViews compact = layout(localized, false, source, displayReading, empty.label(), style, target, settings,
-                staleHint && displayReading != null && !source.lab, options.showCat, palette, catStyle, now);
+            Bitmap catBitmap = null;
+            if (options.showCat) {
+                boolean dark = isDarkSurface(localized, style);
+                if (dark) {
+                    if (catDark == null) catDark = WidgetCompanionCat.draw(catStyle, palette, true, now);
+                    catBitmap = catDark;
+                } else {
+                    if (catLight == null) catLight = WidgetCompanionCat.draw(catStyle, palette, false, now);
+                    catBitmap = catLight;
+                }
+            }
+            RemoteViews compact = layoutWithCat(localized, false, source, displayReading, empty.label(), style, target,
+                settings, staleHint && displayReading != null && !source.lab, catBitmap);
             int graphColor = followsHostTheme(style) ? Color.WHITE
                 : style == null ? context.getColor(R.color.hormone_widget_line) : style.accentColor;
             Bitmap graph = source.lab || displayReading == null ? null : HormoneWidgetGraph.draw(series, graphColor);
@@ -344,8 +392,8 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
                 manager.updateAppWidget(id, compact);
                 continue;
             }
-            RemoteViews wide = layout(localized, true, source, displayReading, empty.label(), style, target, settings,
-                staleHint && !source.lab, options.showCat, palette, catStyle, now);
+            RemoteViews wide = layoutWithCat(localized, true, source, displayReading, empty.label(), style, target,
+                settings, staleHint && !source.lab, catBitmap);
             bindGraph(localized, wide, graph, series, style);
             // Full updates let the launcher release the previous graph bitmap.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -410,11 +458,9 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
     private static void setSettingsIconTint(RemoteViews view, int color, DoseWidgetAppearance.Style style) {
         if (followsHostTheme(style)) {
             view.setColorStateList(R.id.hormone_widget_settings, "setImageTintList", R.color.hormone_widget_text);
-            view.setInt(R.id.hormone_widget_settings, "setColorFilter", 0);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            view.setColorStateList(R.id.hormone_widget_settings, "setImageTintList", ColorStateList.valueOf(color));
         } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                view.setColorStateList(R.id.hormone_widget_settings, "setImageTintList", 0);
-            }
             view.setInt(R.id.hormone_widget_settings, "setColorFilter", color);
         }
     }
@@ -435,7 +481,11 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
                 return;
             } catch (SecurityException revoked) { /* Exact-alarm access changed since the check. */ }
         }
-        alarms.set(AlarmManager.RTC, next, expiry);
+        try {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC, next, expiry);
+        } catch (SecurityException unavailable) {
+            alarms.set(AlarmManager.RTC, next, expiry);
+        }
     }
 
     static RemoteViews layout(Context context, boolean wide, HormoneWidgetOptions.Source source,
@@ -448,6 +498,13 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
     static RemoteViews layout(Context context, boolean wide, HormoneWidgetOptions.Source source,
         JSONObject reading, int emptyLabel, DoseWidgetAppearance.Style style, PendingIntent open,
         PendingIntent settings, boolean staleHint, boolean showCat, String palette, String catStyle, long now) {
+        Bitmap cat = showCat ? WidgetCompanionCat.draw(catStyle, palette, isDarkSurface(context, style), now) : null;
+        return layoutWithCat(context, wide, source, reading, emptyLabel, style, open, settings, staleHint, cat);
+    }
+
+    private static RemoteViews layoutWithCat(Context context, boolean wide, HormoneWidgetOptions.Source source,
+        JSONObject reading, int emptyLabel, DoseWidgetAppearance.Style style, PendingIntent open,
+        PendingIntent settings, boolean staleHint, Bitmap cat) {
         RemoteViews view = new RemoteViews(context.getPackageName(),
             wide ? R.layout.hormone_widget_wide : R.layout.hormone_widget_compact);
         view.setOnClickPendingIntent(R.id.hormone_widget_root, open);
@@ -475,8 +532,7 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
             view.setTextViewText(R.id.hormone_widget_history, context.getText(R.string.hormone_widget_history));
         }
 
-        if (showCat) {
-            Bitmap cat = WidgetCompanionCat.draw(catStyle, palette, isDarkSurface(context, style), now);
+        if (cat != null) {
             view.setImageViewBitmap(R.id.hormone_widget_cat, cat);
             view.setViewVisibility(R.id.hormone_widget_cat, View.VISIBLE);
         } else {
@@ -489,19 +545,24 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
         view.setViewVisibility(R.id.hormone_widget_status, reading == null ? View.VISIBLE : View.GONE);
 
         boolean forecastBased = reading != null && !source.lab && reading.optBoolean("forecastBased", false);
-        if (forecastBased) {
+        if (forecastBased && !staleHint) {
             int trend = reading.optInt("trend", 0);
             String arrow = trend > 0 ? "\u2197" : trend < 0 ? "\u2198" : "\u2192";
+            int trendDesc = trend > 0 ? R.string.hormone_widget_history_higher
+                : trend < 0 ? R.string.hormone_widget_history_lower
+                : R.string.hormone_widget_history_same;
             view.setTextViewText(R.id.hormone_widget_trend, arrow);
+            view.setContentDescription(R.id.hormone_widget_trend, context.getText(trendDesc));
             if (followsHostTheme(style)) {
                 view.setColor(R.id.hormone_widget_trend, "setTextColor", R.color.hormone_widget_line);
             } else {
                 view.setTextColor(R.id.hormone_widget_trend, style == null
                     ? context.getColor(R.color.hormone_widget_line) : style.accentColor);
             }
-            view.setInt(R.id.hormone_widget_trend, "setBackgroundResource",
-                isDarkSurface(context, style) ? R.drawable.hormone_widget_trend_bg_dark
+            int trendBg = style != null ? style.trendBgRes
+                : (isDarkSurface(context, style) ? R.drawable.hormone_widget_trend_bg_dark
                     : R.drawable.hormone_widget_trend_bg_light);
+            view.setInt(R.id.hormone_widget_trend, "setBackgroundResource", trendBg);
             view.setViewVisibility(R.id.hormone_widget_trend, View.VISIBLE);
         } else {
             view.setViewVisibility(R.id.hormone_widget_trend, View.GONE);
@@ -520,10 +581,10 @@ public final class HormoneWidgetProvider extends AppWidgetProvider {
                 view.setTextViewText(R.id.hormone_widget_time, refreshPrompt);
                 view.setContentDescription(R.id.hormone_widget_time, refreshPrompt);
             } else if (forecastBased) {
-                String updated = context.getString(R.string.hormone_widget_updated,
+                String asOfLabel = context.getString(R.string.hormone_widget_as_of,
                     HormoneWidgetLocale.timestamp(context, asOf));
-                view.setTextViewText(R.id.hormone_widget_time, updated);
-                view.setContentDescription(R.id.hormone_widget_time, updated);
+                view.setTextViewText(R.id.hormone_widget_time, asOfLabel);
+                view.setContentDescription(R.id.hormone_widget_time, asOfLabel);
             } else {
                 String deadline = context.getString(R.string.hormone_widget_refresh_after,
                     HormoneWidgetLocale.estimateTimestamp(context, asOf + MAX_AGE_MS));

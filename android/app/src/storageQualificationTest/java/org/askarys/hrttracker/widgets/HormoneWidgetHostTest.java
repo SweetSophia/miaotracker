@@ -23,9 +23,16 @@ import android.widget.ImageView;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import org.askarys.hrttracker.spike.R;
+import org.askarys.hrttracker.storage.EncryptedRecordStore;
+import org.askarys.hrttracker.storage.RecordProtocol;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -409,15 +416,82 @@ public final class HormoneWidgetHostTest {
             assertEquals("148.0 pg/mL", reading.getText().toString());
             assertEquals(View.VISIBLE, trend.getVisibility());
             assertEquals("\u2197", trend.getText().toString());
+            assertEquals(context.getText(R.string.hormone_widget_history_higher), trend.getContentDescription());
             assertEquals(View.VISIBLE, cat.getVisibility());
             assertNotNull(cat.getDrawable());
-            assertTrue(time.getText().toString().startsWith("Updated "));
+            assertTrue(time.getText().toString().startsWith("As of "));
 
             stale.reapply(context, host);
             assertEquals("148.0 pg/mL", reading.getText().toString());
+            assertEquals(View.GONE, trend.getVisibility());
             assertEquals(context.getString(R.string.hormone_widget_refresh), time.getText().toString());
             assertEquals(View.GONE, cat.getVisibility());
         });
+    }
+
+    @Test public void staleForecastGateChecksModePrefsRevisionDosesAndExcludesLabs() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String recordsNs = "records:v1:[\"offline\",\"local\"]";
+        String prefsNs = "preferences:v1";
+        String deviceNs = "device-preferences:v1";
+        String storeId = "widget-stale-test-" + UUID.randomUUID().toString().substring(0, 8);
+        try (EncryptedRecordStore store = new EncryptedRecordStore(context, storeId, "offline")) {
+            store.initialize();
+            // Seed transfem mode, prefs rev 1, and records rev 1 with one dose.
+            store.commit(List.of(
+                new RecordProtocol.Change(deviceNs, 0, Map.of("hrt-mode", "transfem"), Collections.emptyList()),
+                new RecordProtocol.Change(prefsNs, 0, Map.of("app-palette", "plum"), Collections.emptyList()),
+                new RecordProtocol.Change(recordsNs, 0, Map.of("hrt-events", "[{\"id\":\"d1\"}]"), Collections.emptyList())
+            ));
+            JSONObject cached = new JSONObject()
+                .put("mode", "transfem")
+                .put("recordRevision", 1)
+                .put("preferencesRevision", 1);
+
+            // Same record revision -> not stale (handled by matches).
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Advance record revision with doses still present -> stale forecast allowed.
+            store.commit(List.of(new RecordProtocol.Change(
+                recordsNs, 1, Map.of("hrt-events", "[{\"id\":\"d1\"},{\"id\":\"d2\"}]"), Collections.emptyList()
+            )));
+            assertTrue(store.hasNonEmptyArrayEntry(recordsNs, "hrt-events"));
+            assertTrue(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Lab readings must never render from a stale revision.
+            JSONObject lab = reading("120.0 pg/mL", MODEL_TIME - 3_600_000L);
+            assertNotNull(HormoneWidgetProvider.visibleLabReading(lab, false, MODEL_TIME));
+            assertNull(HormoneWidgetProvider.visibleLabReading(lab, true, MODEL_TIME));
+
+            // Preferences change -> hard-clear (false).
+            store.commit(List.of(new RecordProtocol.Change(
+                prefsNs, 1, Map.of("app-palette", "teal"), Collections.emptyList()
+            )));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+            cached.put("preferencesRevision", 2);
+            assertTrue(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Clearing doses to [] -> hard-clear (false).
+            store.commit(List.of(new RecordProtocol.Change(
+                recordsNs, 2, Map.of("hrt-events", "[]"), Collections.emptyList()
+            )));
+            assertFalse(store.hasNonEmptyArrayEntry(recordsNs, "hrt-events"));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Restore doses then switch mode -> hard-clear (false).
+            store.commit(List.of(
+                new RecordProtocol.Change(recordsNs, 3, Map.of("hrt-events", "[{\"id\":\"d1\"}]"), Collections.emptyList()),
+                new RecordProtocol.Change(deviceNs, 1, Map.of("hrt-mode", "transmasc"), Collections.emptyList())
+            ));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+        } finally {
+            File dir = new File(context.getNoBackupFilesDir(), "native-records/" + storeId);
+            File[] children = dir.listFiles();
+            if (children != null) {
+                for (File child : children) child.delete();
+            }
+            dir.delete();
+        }
     }
 
     private static JSONObject update(long time, boolean ready, JSONObject readings) throws Exception {

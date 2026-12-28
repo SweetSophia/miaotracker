@@ -133,7 +133,7 @@ final class DoseWidgetAppearance {
     }
 
     static Style styleOf(Context context, String rawTheme) {
-        return styleOf(context, rawTheme, HormoneWidgetOptions.palette(context));
+        return styleOf(context, rawTheme, PALETTE_TERRACOTTA);
     }
 
     static Style styleOf(Context context, String rawTheme, String rawPalette) {

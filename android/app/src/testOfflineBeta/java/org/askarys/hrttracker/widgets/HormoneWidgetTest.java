@@ -73,20 +73,23 @@ public final class HormoneWidgetTest {
         long step = HormoneWidgetForecast.UPDATE_STEP_MS;
         long publishedAt = 48 * 3_600_000L;
         long startMs = publishedAt - 24 * 3_600_000L;
-        // 24h past + 48h ahead on 30-min grid = 145 points, decaying linearly from 200 to 56 pg/mL.
-        double[] values = new double[145];
+        // Production-shaped grid: 24h past + 72h ahead on 30-min grid = 193 points, decaying linearly.
+        double[] values = new double[193];
         for (int i = 0; i < values.length; i++) {
-            values[i] = 200.0 - i;
+            values[i] = 250.0 - i;
         }
 
         assertTrue(HormoneWidgetForecast.validSpec(startMs, step, values, "pg/mL", 1, 20.0, publishedAt));
-        // 12h15m after publishing (well past the legacy 60-minute expiry): index 72.5 -> 127.5 pg/mL
+        // Minor clock skew between asOf and publishedAt (e.g. 5 minutes) stays within MAX_HORIZON_MS headroom.
+        assertTrue(HormoneWidgetForecast.validSpec(startMs + 5 * 60_000L, step, values, "pg/mL", 1, 20.0, publishedAt));
+
+        // 12h15m after publishing (well past the legacy 60-minute expiry): index 72.5 -> 177.5 pg/mL
         long later = publishedAt + 12 * 3_600_000L + 15 * 60_000L;
         HormoneWidgetForecast.ResolvedValues resolved = HormoneWidgetForecast.resolveValues(
             startMs, step, values, "pg/mL", 1, 20.0, later, Locale.GERMANY
         );
         assertNotNull(resolved);
-        assertEquals("127,5 pg/mL", resolved.reading());
+        assertEquals("177,5 pg/mL", resolved.reading());
         assertEquals(later, resolved.asOf());
         assertEquals(-1, resolved.trend());
         assertEquals(startMs + 73 * step, resolved.nextRefresh());
@@ -94,17 +97,27 @@ public final class HormoneWidgetTest {
         assertTrue(resolved.series().length >= 48);
         assertEquals(1.0, resolved.series()[resolved.series().length - 1][0], 1e-6);
 
-        // Past the 48h horizon, forecast expires cleanly so the widget falls back to Tap to refresh.
-        long expired = startMs + 144 * step + 1L;
+        // Exactly at endMs and past endMs, the horizon is exclusive so the widget transitions cleanly to Tap to refresh
+        // instead of stranding with a cancelled alarm.
+        long endMs = startMs + 192 * step;
         assertNull(HormoneWidgetForecast.resolveValues(
-            startMs, step, values, "pg/mL", 1, 20.0, expired, Locale.US
+            startMs, step, values, "pg/mL", 1, 20.0, endMs, Locale.US
         ));
+        assertNull(HormoneWidgetForecast.resolveValues(
+            startMs, step, values, "pg/mL", 1, 20.0, endMs + 1L, Locale.US
+        ));
+        assertEquals(Long.MAX_VALUE, HormoneWidgetForecast.nextRefreshAt(startMs, endMs, endMs));
     }
 
     @Test public void forecastValidationRejectsExcessiveHorizonOrInvalidValues() {
         long publishedAt = 100 * 3_600_000L;
-        double[] tooFar = new double[80]; // 79h > 72h cap
+        double[] tooFar = new double[80]; // 79h > 73h cap
         assertFalse(HormoneWidgetForecast.validSpec(publishedAt, 3_600_000L, tooFar, "pg/mL", 1, 20.0, publishedAt));
+
+        double[] exactLimit = new double[74]; // 73h == MAX_HORIZON_MS
+        assertTrue(HormoneWidgetForecast.validSpec(publishedAt, 3_600_000L, exactLimit, "pg/mL", 1, 20.0, publishedAt));
+        // 1ms beyond MAX_HORIZON_MS is rejected.
+        assertFalse(HormoneWidgetForecast.validSpec(publishedAt, 3_600_000L, exactLimit, "pg/mL", 1, 20.0, publishedAt - 1L));
 
         double[] negative = new double[] { 100.0, -1.0 };
         assertFalse(HormoneWidgetForecast.validSpec(

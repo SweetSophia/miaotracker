@@ -46,7 +46,8 @@
             android:contentDescription="@string/hormone_widget_settings"
             android:padding="13dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_widget_settings" />
+            android:src="@drawable/ic_widget_settings"
+            android:tint="@color/hormone_widget_text" />
     </LinearLayout>
 
     <LinearLayout
@@ -79,7 +80,6 @@
             android:layout_marginStart="6dp"
             android:background="@drawable/hormone_widget_trend_bg_light"
             android:fontFamily="sans-serif-medium"
-            android:importantForAccessibility="no"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:paddingStart="7dp"

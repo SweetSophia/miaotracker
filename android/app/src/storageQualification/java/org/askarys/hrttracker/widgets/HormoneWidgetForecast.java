@@ -15,7 +15,7 @@ import org.json.JSONObject;
  */
 final class HormoneWidgetForecast {
     static final long UPDATE_STEP_MS = 30 * 60_000L;
-    static final long MAX_HORIZON_MS = 72 * 3_600_000L;
+    static final long MAX_HORIZON_MS = 73 * 3_600_000L;
     static final long WINDOW_MS = 24 * 3_600_000L;
     private static final double MIN_RELATIVE_SPAN = 0.5;
     private static final int MAX_SAMPLES = 240;
@@ -72,7 +72,7 @@ final class HormoneWidgetForecast {
         if (forecast == null) return false;
         long start = forecast.optLong("startMs", -1L);
         long end = endMs(forecast);
-        return start > 0 && end >= start && now >= start && now <= end;
+        return start > 0 && end > start && now >= start && now < end;
     }
 
     static ResolvedValues resolveValues(
@@ -87,7 +87,7 @@ final class HormoneWidgetForecast {
     ) {
         if (start <= 0 || step <= 0 || values == null || values.length < 2) return null;
         long end = start + (values.length - 1L) * step;
-        if (now < start || now > end) return null;
+        if (now < start || now >= end) return null;
         double current = interpolate(values, start, step, now);
         if (!Double.isFinite(current) || current <= 0) return null;
 

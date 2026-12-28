@@ -13,7 +13,6 @@
     <color name="hormone_widget_line">#734694</color>
     <string name="hormone_widget_settings">Widget settings</string>
     <string name="widget_show_cat">Show companion cat</string>
-    <string name="hormone_widget_updated">Updated %1$s</string>
     <string name="hormone_widget_data">Reading</string>
     <string name="hormone_widget_data_hint">Estimates follow the active tracker mode. If an estimate has history, make the widget taller to see its graph. Lab tiles show the latest measurement without a graph.</string>
     <string name="hormone_widget_auto">Automatic (Overview)</string>

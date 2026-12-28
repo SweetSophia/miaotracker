@@ -12,8 +12,10 @@ import java.util.Calendar;
 
 /**
  * Renders a mini hand-drawn Atmospheric Glass companion cat for opt-in widget
- * tiles. Mirrors the 104x68 proportions, time-of-day states, dark outlines, and
- * four colour styles (flag, blue, pink, ink/Theme) of CompanionCatArt.
+ * tiles. Uses the 104x68 proportions, dark/light outlines, and four colour
+ * styles (flag, blue, pink, ink/Theme) of CompanionCatArt, mapping the nine
+ * hour windows in src/utils/catSchedule.ts onto compact widget poses (awake,
+ * eyes-closed rest, and duvet asleep/waking).
  */
 final class WidgetCompanionCat {
     static final String STYLE_FLAG = "flag";
@@ -41,9 +43,11 @@ final class WidgetCompanionCat {
         String style = normalizeStyle(rawStyle);
         String palette = DoseWidgetAppearance.normalizePalette(rawPalette);
         int h = ((hour % 24) + 24) % 24;
+        // Mirrors src/utils/catSchedule.ts hour boundaries:
+        // waking [6,8), napping [12,15), winding [20,21), asleep [21,6); grooming [15,17) and other daytime windows are awake.
         boolean waking = h >= 6 && h < 8;
         boolean asleep = h >= 21 || h < 6;
-        boolean eyesClosed = waking || asleep || (h >= 12 && h < 17) || (h >= 20 && h < 21);
+        boolean eyesClosed = waking || asleep || (h >= 12 && h < 15) || (h >= 20 && h < 21);
 
         int ink = darkSurface ? Color.parseColor("#F3E8F0") : Color.parseColor("#33252A");
         int feature = darkSurface ? Color.parseColor("#251D2B") : ink;
