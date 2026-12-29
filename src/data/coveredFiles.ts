@@ -82,11 +82,13 @@ export const coveredFiles = [
     `${widgetSourceRoot}DoseWidgetState.java`,
     `${widgetSourceRoot}DoseWidgetTap.java`,
     `${widgetSourceRoot}HormoneWidgetConfigure.java`,
+    `${widgetSourceRoot}HormoneWidgetForecast.java`,
     `${widgetSourceRoot}HormoneWidgetGraph.java`,
     `${widgetSourceRoot}HormoneWidgetLocale.java`,
     `${widgetSourceRoot}HormoneWidgetOptions.java`,
     `${widgetSourceRoot}HormoneWidgetProvider.java`,
     `${widgetSourceRoot}HrtDoseWidgetsPlugin.java`,
     `${widgetSourceRoot}QuickDoseWidgetAgenda.java`,
+    `${widgetSourceRoot}WidgetCompanionCat.java`,
     'tests/mobile/sourceBundle.test.ts',
 ] as const;

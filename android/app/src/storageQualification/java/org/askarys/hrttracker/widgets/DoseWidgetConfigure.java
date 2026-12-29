@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -36,6 +37,8 @@ public final class DoseWidgetConfigure extends Activity {
     private static final String STATE_THEME = "selected_theme";
     private static final String STATE_CHOSE_TIME = "chose_time";
     private static final String STATE_CHOSE_THEME = "chose_theme";
+    private static final String STATE_SHOW_CAT = "selected_show_cat";
+    private static final String STATE_CHOSE_CAT = "chose_cat";
 
     private static final class Choice {
         final String key;
@@ -54,6 +57,8 @@ public final class DoseWidgetConfigure extends Activity {
     private boolean saving;
     private boolean choseTime;
     private boolean choseTheme;
+    private boolean choseCat;
+    private boolean selectedShowCat;
     private String selectedKey;
     private String selectedTime;
     private String selectedTheme = DoseWidgetAppearance.LIGHT;
@@ -66,9 +71,11 @@ public final class DoseWidgetConfigure extends Activity {
     private TextView saveButton;
     private View previewTile;
     private TextView previewName;
+    private ImageView previewCat;
     private TextView previewTime;
     private TextView previewPrimary;
     private LinearLayout themeGrid;
+    private LinearLayout catToggleRow;
     private LinearLayout medList;
     private TextView headingView;
     private TextView themeHeadingView;
@@ -88,6 +95,8 @@ public final class DoseWidgetConfigure extends Activity {
             selectedTheme = DoseWidgetAppearance.normalizeTheme(state.getString(STATE_THEME));
             choseTime = state.getBoolean(STATE_CHOSE_TIME);
             choseTheme = state.getBoolean(STATE_CHOSE_THEME);
+            selectedShowCat = state.getBoolean(STATE_SHOW_CAT, false);
+            choseCat = state.getBoolean(STATE_CHOSE_CAT, false);
         }
         night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
@@ -103,6 +112,8 @@ public final class DoseWidgetConfigure extends Activity {
         outState.putString(STATE_THEME, selectedTheme);
         outState.putBoolean(STATE_CHOSE_TIME, choseTime);
         outState.putBoolean(STATE_CHOSE_THEME, choseTheme);
+        outState.putBoolean(STATE_SHOW_CAT, selectedShowCat);
+        outState.putBoolean(STATE_CHOSE_CAT, choseCat);
     }
 
     @Override
@@ -170,6 +181,7 @@ public final class DoseWidgetConfigure extends Activity {
             new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(82), Gravity.CENTER);
         previewFrame.addView(previewTile, tileLp);
         previewName = previewTile.findViewById(R.id.widget_name);
+        previewCat = previewTile.findViewById(R.id.widget_cat);
         previewTime = previewTile.findViewById(R.id.widget_time);
         previewPrimary = previewTile.findViewById(R.id.widget_primary);
 
@@ -186,8 +198,18 @@ public final class DoseWidgetConfigure extends Activity {
         themeGrid.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams gridLp =
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        gridLp.bottomMargin = dp(22);
+        gridLp.bottomMargin = dp(12);
         content.addView(themeGrid, gridLp);
+
+        catToggleRow = new LinearLayout(this);
+        catToggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        catToggleRow.setGravity(Gravity.CENTER_VERTICAL);
+        catToggleRow.setPadding(dp(14), dp(12), dp(14), dp(12));
+        catToggleRow.setMinimumHeight(dp(54));
+        LinearLayout.LayoutParams catLp =
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        catLp.bottomMargin = dp(20);
+        content.addView(catToggleRow, catLp);
 
         medList = new LinearLayout(this);
         medList.setOrientation(LinearLayout.VERTICAL);
@@ -278,6 +300,8 @@ public final class DoseWidgetConfigure extends Activity {
 
         if (!choseTheme)
             selectedTheme = DoseWidgetState.theme(existingBinding);
+        if (!choseCat)
+            selectedShowCat = DoseWidgetState.showCat(existingBinding);
         String boundKey = existingBinding.optString("key");
         String boundTime = DoseWidgetState.timeChoice(existingBinding);
         if (!choseTime) {
@@ -290,6 +314,7 @@ public final class DoseWidgetConfigure extends Activity {
         }
 
         renderThemeGrid();
+        renderCatToggle();
         renderMedicationList();
         renderPreview();
     }
@@ -319,11 +344,22 @@ public final class DoseWidgetConfigure extends Activity {
     }
 
     private void renderPreview() {
-        DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(this, selectedTheme);
+        String palette = HormoneWidgetOptions.palette(this);
+        String catStyle = HormoneWidgetOptions.catStyle(this);
+        DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(this, selectedTheme, palette);
         previewTile.setBackgroundResource(style.backgroundRes);
         Choice chosen = findChoice(selectedKey, selectedTime);
         previewName.setText(chosen != null ? chosen.label : getString(R.string.widget_name));
         previewName.setTextColor(style.nameColor);
+        if (previewCat != null) {
+            if (selectedShowCat && !isCompactTile()) {
+                previewCat.setImageBitmap(
+                    WidgetCompanionCat.draw(catStyle, palette, style.dark, System.currentTimeMillis()));
+                previewCat.setVisibility(View.VISIBLE);
+            } else {
+                previewCat.setVisibility(View.GONE);
+            }
+        }
         if (chosen != null) {
             previewTime.setVisibility(View.VISIBLE);
             previewTime.setText(choiceLabel(chosen.time));
@@ -335,6 +371,69 @@ public final class DoseWidgetConfigure extends Activity {
             DoseWidgetProvider.text(currentSnapshot, "log", getString(R.string.widget_preview_action)));
         previewPrimary.setBackgroundResource(style.ctaBgRes);
         previewPrimary.setTextColor(style.ctaTextColor);
+    }
+
+    private boolean isCompactTile() {
+        Bundle options = AppWidgetManager.getInstance(this).getAppWidgetOptions(id);
+        if (options == null) return false;
+        int maxW = Math.max(
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+        );
+        int maxH = Math.max(
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        );
+        if (maxW <= 0 && maxH <= 0) return false;
+        return DoseWidgetAppearance.layoutModeForSize(maxW, maxH) == DoseWidgetAppearance.LayoutMode.COMPACT;
+    }
+
+    private void renderCatToggle() {
+        if (isCompactTile()) {
+            catToggleRow.setVisibility(View.GONE);
+            return;
+        }
+        catToggleRow.setVisibility(View.VISIBLE);
+        catToggleRow.removeAllViews();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(selectedShowCat ? selectedRowBg() : cardBg());
+        bg.setStroke(dp(selectedShowCat ? 2 : 1), selectedShowCat ? accentColor() : hairline());
+        catToggleRow.setBackground(bg);
+
+        ImageView icon = new ImageView(this);
+        icon.setImageBitmap(WidgetCompanionCat.draw(
+            HormoneWidgetOptions.catStyle(this),
+            HormoneWidgetOptions.palette(this),
+            night,
+            System.currentTimeMillis()
+        ));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(22));
+        iconLp.rightMargin = dp(10);
+        catToggleRow.addView(icon, iconLp);
+
+        TextView label = new TextView(this);
+        label.setText(R.string.widget_show_cat);
+        label.setTextSize(14);
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setTextColor(inkPrimary());
+        catToggleRow.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView check = new TextView(this);
+        check.setText(selectedShowCat ? "\u2713" : "");
+        check.setTextSize(15);
+        check.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        check.setTextColor(accentColor());
+        check.setGravity(Gravity.CENTER);
+        catToggleRow.addView(check, new LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        catToggleRow.setOnClickListener(v -> {
+            choseCat = true;
+            selectedShowCat = !selectedShowCat;
+            renderCatToggle();
+            renderPreview();
+        });
     }
 
     private void renderThemeGrid() {
@@ -528,7 +627,7 @@ public final class DoseWidgetConfigure extends Activity {
         button.setEnabled(enabled);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(999));
-        bg.setColor(accentColor());
+        bg.setColor(ctaColor());
         button.setBackground(bg);
         return button;
     }
@@ -539,6 +638,7 @@ public final class DoseWidgetConfigure extends Activity {
         final String key = selectedKey;
         final String time = selectedTime;
         final String theme = DoseWidgetAppearance.normalizeTheme(selectedTheme);
+        final boolean showCat = selectedShowCat;
         final boolean selectedByUser = choseTime;
         saving = true;
         saveButton.setEnabled(false);
@@ -558,7 +658,7 @@ public final class DoseWidgetConfigure extends Activity {
                     : DoseWidgetState.hasTime(item, time) || (keepsBinding && hasLocalOccurrence(item, time));
                 if (!selectable)
                     throw new IllegalStateException();
-                state.bind(id, key, time, theme);
+                state.bind(id, key, time, theme, showCat);
                 DoseWidgetProvider.refresh(this);
                 runOnUiThread(() -> {
                     setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
@@ -630,7 +730,11 @@ public final class DoseWidgetConfigure extends Activity {
     }
 
     private int accentColor() {
-        return night ? 0xFFC4684F : 0xFFA8533E;
+        return DoseWidgetAppearance.paletteAccentColor(HormoneWidgetOptions.palette(this), night);
+    }
+
+    private int ctaColor() {
+        return DoseWidgetAppearance.paletteCtaColor(HormoneWidgetOptions.palette(this), night);
     }
 
     private int dp(int value) {

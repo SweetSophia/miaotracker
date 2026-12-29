@@ -25,6 +25,7 @@ import android.text.Layout;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RemoteViews;
 import android.widget.TextView;
@@ -763,6 +764,61 @@ public class DoseWidgetLauncherTest {
             var landscape = (LinearLayout) variants.apply(context.createConfigurationContext(orientation), null);
             assertEquals(LinearLayout.HORIZONTAL, landscape.getOrientation());
         });
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 31)
+    public void companionCatShowsOnWideAndTallWhileCompactPreservesNameWidth() throws Exception {
+        try (WidgetFixture tile = new WidgetFixture()) {
+            tile.bindToProvider();
+            tile.state.bind(tile.id, "ev", "08:00", DoseWidgetAppearance.DARK, true);
+            long now = System.currentTimeMillis();
+            int day = ReminderSchedule.dayAt(now, TimeZone.getDefault());
+            JSONObject snapshot = new JSONObject()
+                .put("version", 2)
+                .put("labels", new JSONObject().put("log", "Log dose").put("open", "Open").put("configure", "Configure"))
+                .put("items", new JSONArray().put(new JSONObject()
+                    .put("key", "ev")
+                    .put("label", "Estradiol valerate")
+                    .put("times", new JSONArray().put("08:00"))
+                    .put("rows", new JSONArray().put(new JSONObject()
+                        .put("slot", LocalDate.ofEpochDay(day) + "T08:00")
+                        .put("time", "08:00")
+                        .put("ms", now - 60_000L)
+                        .put("reviewAt", now + 3_600_000L)
+                        .put("state", "pending")
+                        .put("undoable", false)))));
+            tile.publish(snapshot);
+            DoseWidgetProvider.renderWidgets(tile.context, tile.manager, new int[] {tile.id}, () -> now);
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                AppWidgetHostView host = tile.host.createView(tile.context, tile.id, tile.manager.getAppWidgetInfo(tile.id));
+                host.setPadding(0, 0, 0, 0);
+
+                resize(tile.context, host, 260, 64);
+                assertEquals(LinearLayout.HORIZONTAL, root(host).getOrientation());
+                assertEquals("Log dose", ((TextView) host.findViewById(R.id.widget_primary)).getText().toString());
+                ImageView wideCat = host.findViewById(R.id.widget_cat);
+                assertNotNull(wideCat);
+                assertEquals(View.VISIBLE, wideCat.getVisibility());
+                assertNotNull(wideCat.getDrawable());
+
+                resize(tile.context, host, 150, 140);
+                assertEquals(LinearLayout.VERTICAL, root(host).getOrientation());
+                assertEquals("Log dose", ((TextView) host.findViewById(R.id.widget_primary)).getText().toString());
+                ImageView tallCat = host.findViewById(R.id.widget_cat);
+                assertNotNull(tallCat);
+                assertEquals(View.VISIBLE, tallCat.getVisibility());
+                assertNotNull(tallCat.getDrawable());
+
+                resize(tile.context, host, 110, 56);
+                assertNull("Compact tile layout must not inflate widget_cat", host.findViewById(R.id.widget_cat));
+                int headerWidth = host.findViewById(R.id.widget_header).getWidth();
+                View name = host.findViewById(R.id.widget_name);
+                assertTrue("Compact tile must preserve half the header for the medication name",
+                    name.getWidth() >= (headerWidth - 1) / 2);
+            });
+        }
     }
 
     @Test

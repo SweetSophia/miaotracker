@@ -16,6 +16,8 @@ import type { HormoneWidgetReading, HormoneWidgetSource } from '../../utils/horm
 interface HormoneWidgetEstimate {
     mode: 'transfem' | 'transmasc';
     locale: string;
+    palette?: string;
+    catStyle?: string;
     modelReady: boolean;
     publishedAt: number;
     readings: Partial<Record<HormoneWidgetSource, HormoneWidgetReading>>;
@@ -25,7 +27,7 @@ interface HormoneWidgetEstimate {
 
 interface HrtNativeStoragePlugin {
     execute(request: NativeStorageRequest): Promise<NativeStorageResponse>;
-    publishHormoneWidget(options: HormoneWidgetEstimate): Promise<void>;
+    publishHormoneWidget(options: HormoneWidgetEstimate): Promise<{ stored?: boolean } | void>;
     setHormoneWidgetLocale(options: { locale: string }): Promise<void>;
 }
 

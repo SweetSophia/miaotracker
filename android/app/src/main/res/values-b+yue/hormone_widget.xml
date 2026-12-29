@@ -6,6 +6,7 @@
     <string name="hormone_widget_refresh_after">%1$s 後更新</string>
     <string name="hormone_widget_history">過去 24 小時</string>
     <string name="hormone_widget_settings">小工具設定</string>
+    <string name="widget_show_cat">顯示陪伴貓貓</string>
     <string name="hormone_widget_data">顯示內容</string>
     <string name="hormone_widget_data_hint">估算值會跟目前模式。有估算記錄時，將小工具拉高就睇到曲線。化驗小工具只會顯示最近一次實測結果。</string>
     <string name="hormone_widget_auto">自動（總覽）</string>

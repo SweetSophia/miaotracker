@@ -6,6 +6,7 @@
     <string name="hormone_widget_refresh_after">Nach %1$s aktualisieren</string>
     <string name="hormone_widget_history">Letzte 24 Stunden</string>
     <string name="hormone_widget_settings">Widget-Einstellungen</string>
+    <string name="widget_show_cat">Begleitkatze anzeigen</string>
     <string name="hormone_widget_data">Anzeige</string>
     <string name="hormone_widget_data_hint">Schätzwerte richten sich nach dem aktiven Modus. Wenn ein Verlauf vorliegt, vergrößere die Höhe des Widgets, um das Diagramm zu sehen. Bei Laborwerten zeigt das Widget nur den letzten Messwert.</string>
     <string name="hormone_widget_auto">Automatisch (Übersicht)</string>

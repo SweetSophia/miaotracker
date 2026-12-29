@@ -9,6 +9,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -72,6 +73,15 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         });
     }
 
+    public static void refreshAsync(Context context) {
+        Context app = context.getApplicationContext();
+        DoseWidgetState.IO.execute(() -> {
+            try {
+                refresh(app);
+            } catch (Exception ignored) { /* Another system update can retry an unavailable Keystore. */ }
+        });
+    }
+
     static void refresh(Context context) throws Exception {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, DoseWidgetProvider.class));
@@ -102,6 +112,10 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         long now = clock.getAsLong();
         TimeZone zone = TimeZone.getDefault();
         long next = ReminderSchedule.atTime(ReminderSchedule.dayAt(now, zone) + 1, 0, zone);
+        String palette = HormoneWidgetOptions.palette(context);
+        String catStyle = HormoneWidgetOptions.catStyle(context);
+        Bitmap catLight = null;
+        Bitmap catDark = null;
         for (int id : ids) {
             JSONObject binding = state.binding(id);
             JSONObject item = DoseWidgetState.item(snap, binding.optString("key"));
@@ -110,8 +124,18 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
             JSONObject row = item == null ? null : DoseWidgetState.row(item, time, now);
             boolean configured = row != null || DoseWidgetState.hasTime(item, time)
                 || (DoseWidgetState.QUICK_LOG.equals(time) && DoseWidgetState.hasQuickLog(item));
-            DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(context, DoseWidgetState.theme(binding));
-            updateWidget(context, manager, id, binding, item, time, configured, row, snap, now, style);
+            DoseWidgetAppearance.Style style = DoseWidgetAppearance.styleOf(context, DoseWidgetState.theme(binding), palette);
+            Bitmap catBitmap = null;
+            if (DoseWidgetState.showCat(binding)) {
+                if (style.dark) {
+                    if (catDark == null) catDark = WidgetCompanionCat.draw(catStyle, palette, true, now);
+                    catBitmap = catDark;
+                } else {
+                    if (catLight == null) catLight = WidgetCompanionCat.draw(catStyle, palette, false, now);
+                    catBitmap = catLight;
+                }
+            }
+            updateWidget(context, manager, id, binding, item, time, configured, row, snap, now, style, catBitmap);
             if (row != null)
                 next = nextRefreshAt(row, now, next);
         }
@@ -129,13 +153,13 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
 
     private static void updateWidget(Context context, AppWidgetManager manager, int id, JSONObject binding,
         JSONObject item, String time, boolean configured, JSONObject row, JSONObject snap, long now,
-        DoseWidgetAppearance.Style style) {
+        DoseWidgetAppearance.Style style, Bitmap catBitmap) {
         Function<DoseWidgetAppearance.LayoutMode, RemoteViews> viewFor = mode ->
-            render(context, id, binding, item, time, configured, row, snap, now, style, mode,
+            render(context, id, binding, item, time, configured, row, snap, now, style, catBitmap, mode,
                 DoseWidgetAppearance.layoutResource(mode));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RemoteViews wideTall = render(context, id, binding, item, time, configured, row, snap, now, style,
-                DoseWidgetAppearance.LayoutMode.TALL, R.layout.dose_widget_wide_tall);
+                catBitmap, DoseWidgetAppearance.LayoutMode.TALL, R.layout.dose_widget_wide_tall);
             manager.updateAppWidget(id, responsiveLayouts(viewFor.apply(DoseWidgetAppearance.LayoutMode.COMPACT),
                 viewFor.apply(DoseWidgetAppearance.LayoutMode.WIDE), viewFor.apply(DoseWidgetAppearance.LayoutMode.TALL),
                 wideTall));
@@ -169,7 +193,7 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
 
     private static RemoteViews render(Context context, int id, JSONObject binding, JSONObject item, String time,
         boolean configured, JSONObject row, JSONObject snap, long now, DoseWidgetAppearance.Style style,
-        DoseWidgetAppearance.LayoutMode mode, int layoutId) {
+        Bitmap catBitmap, DoseWidgetAppearance.LayoutMode mode, int layoutId) {
         RemoteViews view = new RemoteViews(context.getPackageName(), layoutId);
         view.setInt(R.id.widget_root, "setBackgroundResource", style.backgroundRes);
 
@@ -193,6 +217,15 @@ public final class DoseWidgetProvider extends AppWidgetProvider {
         boolean completedQuickLog = quickLog && logged && !undoable;
         boolean upcomingWithUndo = quickLog && undoable && "upcoming".equals(primary);
         boolean compactDone = compact && logged && !completedQuickLog;
+        // Compact 110x56dp tiles reserve header width for the medication name and time.
+        if (!compact) {
+            if (catBitmap != null) {
+                view.setImageViewBitmap(R.id.widget_cat, catBitmap);
+                view.setViewVisibility(R.id.widget_cat, View.VISIBLE);
+            } else {
+                view.setViewVisibility(R.id.widget_cat, View.GONE);
+            }
+        }
         if (compact) {
             view.setViewVisibility(R.id.widget_status_header, upcomingWithUndo ? View.VISIBLE : View.GONE);
             if (upcomingWithUndo) {

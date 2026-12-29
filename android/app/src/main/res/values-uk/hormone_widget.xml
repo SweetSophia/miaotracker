@@ -6,6 +6,7 @@
     <string name="hormone_widget_refresh_after">Оновіть після %1$s</string>
     <string name="hormone_widget_history">Останні 24 години</string>
     <string name="hormone_widget_settings">Налаштування віджета</string>
+    <string name="widget_show_cat">Показати котика</string>
     <string name="hormone_widget_data">Показник</string>
     <string name="hormone_widget_data_hint">Оцінки залежать від активного режиму. Якщо є історія оцінок, збільште висоту віджета, щоб побачити графік. Віджет аналізів показує лише останній результат.</string>
     <string name="hormone_widget_auto">Автоматично (огляд)</string>

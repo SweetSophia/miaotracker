@@ -170,6 +170,67 @@ public final class EncryptedRecordStore implements AutoCloseable {
         return StoreGuard.with(root, () -> { ready(); return readRevision(namespace); });
     }
 
+    /** Check whether a JSON-array entry exists and is non-empty without materializing large record payloads. */
+    public boolean hasNonEmptyArrayEntry(String namespace, String key) throws Exception {
+        Set<String> keys = RecordProtocol.allowedKeys(namespace, backend);
+        if (!keys.contains(key)) throw new IllegalArgumentException("Unknown record key");
+        return StoreGuard.with(root, () -> {
+            ready();
+            String quotedKey = RecordProtocol.quote(key);
+            try (Cursor cursor = database.rawQuery(
+                "SELECT substr(value, 1, 64) FROM entries WHERE namespace=? AND key=?",
+                new String[] { namespace, quotedKey }
+            )) {
+                if (!cursor.moveToFirst()) return false;
+                String prefix = cursor.getString(0);
+                int check = inspectQuotedJsonArrayPrefix(prefix);
+                if (check != 0) return check > 0;
+            }
+            try (Cursor full = database.rawQuery(
+                "SELECT value FROM entries WHERE namespace=? AND key=?",
+                new String[] { namespace, quotedKey }
+            )) {
+                if (!full.moveToFirst()) return false;
+                return inspectQuotedJsonArrayPrefix(full.getString(0)) > 0;
+            }
+        });
+    }
+
+    // Returns 1 if non-empty JSON array, -1 if empty or non-array, 0 if prefix was all whitespace before/after '['.
+    private static int inspectQuotedJsonArrayPrefix(String quoted) {
+        if (quoted == null || quoted.length() < 2 || quoted.charAt(0) != '"') return -1;
+        int i = skipQuotedWhitespace(quoted, 1);
+        if (i < 0) return 0;
+        if (quoted.charAt(i) != '[') return -1;
+        i = skipQuotedWhitespace(quoted, i + 1);
+        if (i < 0) return 0;
+        char next = quoted.charAt(i);
+        if (next == ']' || next == '"') return -1;
+        return 1;
+    }
+
+    private static int skipQuotedWhitespace(String quoted, int start) {
+        int i = start;
+        int len = quoted.length();
+        while (i < len) {
+            char c = quoted.charAt(i);
+            if (c == ' ') {
+                i++;
+                continue;
+            }
+            if (c == '\\') {
+                if (i + 1 >= len) return -1;
+                char esc = quoted.charAt(i + 1);
+                if (esc == 'n' || esc == 'r' || esc == 't') {
+                    i += 2;
+                    continue;
+                }
+            }
+            return i;
+        }
+        return -1;
+    }
+
     private Snapshot snapshot(String namespace) throws Exception {
         Set<String> keys = RecordProtocol.allowedKeys(namespace, backend);
         long revision = readRevision(namespace);

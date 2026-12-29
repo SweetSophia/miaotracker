@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.askarys.hrttracker.widgets.DoseWidgetProvider;
 import org.askarys.hrttracker.widgets.HormoneWidgetProvider;
 
 /** Qualified bundled Android UI only. No file, alias, backend, or reset API. */
@@ -83,7 +84,10 @@ public final class HrtNativeStoragePlugin extends Plugin {
             String payload = StorageBridgeProtocol.execute(request, records, secrets);
             if ("commit".equals(request.optString("operation"))) {
                 try {
-                    HormoneWidgetProvider.refresh(getContext(), records, false);
+                    boolean styleChanged = HormoneWidgetProvider.refresh(getContext(), records, false);
+                    if (styleChanged) {
+                        DoseWidgetProvider.refreshAsync(getContext().getApplicationContext());
+                    }
                 } catch (RuntimeException | LinkageError ignored) { /* A launcher failure cannot fail an already committed save. */ }
             }
             call.resolve(new JSObject().put("version", 1).put("payload", payload));
@@ -92,8 +96,8 @@ public final class HrtNativeStoragePlugin extends Plugin {
 
     @PluginMethod public void publishHormoneWidget(PluginCall call) {
         runOnBundledHost(call, () -> {
-            HormoneWidgetProvider.publish(getContext(), call.getData(), records);
-            call.resolve();
+            boolean stored = HormoneWidgetProvider.publish(getContext(), call.getData(), records);
+            call.resolve(new JSObject().put("stored", stored));
         });
     }
 

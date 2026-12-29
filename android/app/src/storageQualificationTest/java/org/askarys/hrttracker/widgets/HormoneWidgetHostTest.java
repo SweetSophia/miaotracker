@@ -23,9 +23,16 @@ import android.widget.ImageView;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import org.askarys.hrttracker.spike.R;
+import org.askarys.hrttracker.storage.EncryptedRecordStore;
+import org.askarys.hrttracker.storage.RecordProtocol;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -139,7 +146,8 @@ public final class HormoneWidgetHostTest {
         JSONObject lab = reading("1234.5 pmol/L", MODEL_TIME);
         RemoteViews populated = HormoneWidgetProvider.layout(context, false,
             HormoneWidgetOptions.Source.ESTRADIOL_LAB, lab, R.string.hormone_widget_no_lab,
-            DoseWidgetAppearance.styleOf(context, DoseWidgetAppearance.DARK), null, null);
+            DoseWidgetAppearance.styleOf(context, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_TERRACOTTA),
+            null, null);
         RemoteViews refresh = HormoneWidgetProvider.layout(context, false,
             HormoneWidgetOptions.Source.ESTRADIOL, null, R.string.hormone_widget_refresh, null, null, null);
         instrumentation.runOnMainSync(() -> {
@@ -213,7 +221,8 @@ public final class HormoneWidgetHostTest {
         RemoteViews wide = HormoneWidgetProvider.layout(day, true, HormoneWidgetOptions.Source.ESTRADIOL,
             estimate, R.string.hormone_widget_refresh, null, null, null);
         HormoneWidgetProvider.bindGraph(day, wide, HormoneWidgetGraph.draw(points, Color.WHITE), points, null);
-        DoseWidgetAppearance.Style dark = DoseWidgetAppearance.styleOf(day, DoseWidgetAppearance.DARK);
+        DoseWidgetAppearance.Style dark = DoseWidgetAppearance.styleOf(
+            day, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_TERRACOTTA);
         RemoteViews themed = HormoneWidgetProvider.layout(day, true, HormoneWidgetOptions.Source.ESTRADIOL,
             estimate, R.string.hormone_widget_refresh, dark, null, null);
         HormoneWidgetProvider.bindGraph(day, themed, HormoneWidgetGraph.draw(points, dark.nameColor), points, dark);
@@ -374,6 +383,151 @@ public final class HormoneWidgetHostTest {
         snapshot.put("mode", "transmasc");
         assertEquals(new HormoneWidgetProvider.EmptyState(R.string.hormone_widget_unavailable, Long.MAX_VALUE),
             HormoneWidgetProvider.emptyState(snapshot, source, expiresAt - 1));
+    }
+
+    @Test public void forecastLayoutShowsTrendOptionalCatAndStaleRefreshHint() throws Exception {
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context base = instrumentation.getTargetContext();
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.setLocale(Locale.ENGLISH);
+        Context context = base.createConfigurationContext(config);
+
+        JSONObject forecastReading = new JSONObject()
+            .put("reading", "148.0 pg/mL")
+            .put("asOf", MODEL_TIME)
+            .put("forecastBased", true)
+            .put("trend", 1);
+        DoseWidgetAppearance.Style plumDark = DoseWidgetAppearance.styleOf(
+            context, DoseWidgetAppearance.DARK, DoseWidgetAppearance.PALETTE_PLUM
+        );
+
+        RemoteViews live = HormoneWidgetProvider.layout(context, false, HormoneWidgetOptions.Source.ESTRADIOL,
+            forecastReading, R.string.hormone_widget_refresh, plumDark, null, null,
+            false, true, DoseWidgetAppearance.PALETTE_PLUM, WidgetCompanionCat.STYLE_INK, MODEL_TIME);
+        RemoteViews stale = HormoneWidgetProvider.layout(context, false, HormoneWidgetOptions.Source.ESTRADIOL,
+            forecastReading, R.string.hormone_widget_refresh, plumDark, null, null,
+            true, false, DoseWidgetAppearance.PALETTE_PLUM, WidgetCompanionCat.STYLE_INK, MODEL_TIME);
+
+        instrumentation.runOnMainSync(() -> {
+            View host = live.apply(context, new FrameLayout(context));
+            measureCompact(context, host);
+            TextView reading = host.findViewById(R.id.hormone_widget_reading);
+            TextView trend = host.findViewById(R.id.hormone_widget_trend);
+            TextView time = host.findViewById(R.id.hormone_widget_time);
+            ImageView cat = host.findViewById(R.id.hormone_widget_cat);
+            assertEquals("148.0 pg/mL", reading.getText().toString());
+            assertEquals(View.VISIBLE, trend.getVisibility());
+            assertEquals("\u2197", trend.getText().toString());
+            assertEquals(context.getText(R.string.hormone_widget_history_higher), trend.getContentDescription());
+            assertEquals(View.VISIBLE, cat.getVisibility());
+            assertNotNull(cat.getDrawable());
+            assertTrue(time.getText().toString().startsWith("As of "));
+
+            stale.reapply(context, host);
+            assertEquals("148.0 pg/mL", reading.getText().toString());
+            assertEquals(View.GONE, trend.getVisibility());
+            assertEquals(context.getString(R.string.hormone_widget_refresh), time.getText().toString());
+            assertEquals(View.GONE, cat.getVisibility());
+        });
+    }
+
+    @Test public void staleForecastGateChecksModePrefsRevisionDosesAndExcludesLabs() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String recordsNs = "records:v1:[\"offline\",\"local\"]";
+        String prefsNs = "preferences:v1";
+        String deviceNs = "device-preferences:v1";
+        String storeId = "widget-stale-test-" + UUID.randomUUID().toString().substring(0, 8);
+        try (EncryptedRecordStore store = new EncryptedRecordStore(context, storeId, "offline")) {
+            store.initialize();
+            // Seed transfem mode, prefs rev 1, and records rev 1 with one dose.
+            store.commit(List.of(
+                new RecordProtocol.Change(deviceNs, 0, Map.of("hrt-mode", "transfem"), Collections.emptyList()),
+                new RecordProtocol.Change(prefsNs, 0, Map.of("app-palette", "plum"), Collections.emptyList()),
+                new RecordProtocol.Change(recordsNs, 0, Map.of("hrt-events", "[{\"id\":\"d1\"}]"), Collections.emptyList())
+            ));
+            JSONObject cached = new JSONObject()
+                .put("mode", "transfem")
+                .put("recordRevision", 1)
+                .put("preferencesRevision", 1);
+
+            // Same record revision -> not stale (handled by matches).
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Advance record revision with doses still present -> stale forecast allowed.
+            store.commit(List.of(new RecordProtocol.Change(
+                recordsNs, 1, Map.of("hrt-events", "[{\"id\":\"d1\"},{\"id\":\"d2\"}]"), Collections.emptyList()
+            )));
+            assertTrue(store.hasNonEmptyArrayEntry(recordsNs, "hrt-events"));
+            assertTrue(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Lab readings must never render from a stale revision.
+            JSONObject lab = reading("120.0 pg/mL", MODEL_TIME - 3_600_000L);
+            assertNotNull(HormoneWidgetProvider.visibleLabReading(lab, false, MODEL_TIME));
+            assertNull(HormoneWidgetProvider.visibleLabReading(lab, true, MODEL_TIME));
+
+            // Stale emptyState keeps mode-unavailable and missing-lab labels accurate while forcing
+            // refresh prompts for superseded lab readings and stale estimates.
+            JSONObject transfemSnapshot = update(MODEL_TIME, true, new JSONObject());
+            assertEquals(R.string.hormone_widget_unavailable,
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.TESTOSTERONE, MODEL_TIME, true).label());
+            assertEquals(R.string.hormone_widget_no_lab,
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.ESTRADIOL_LAB, MODEL_TIME, true).label());
+            assertEquals(new HormoneWidgetProvider.EmptyState(R.string.hormone_widget_refresh, Long.MAX_VALUE),
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.CYPROTERONE, MODEL_TIME, true));
+            transfemSnapshot.getJSONObject("readings").put(HormoneWidgetOptions.Source.ESTRADIOL_LAB.key, lab);
+            assertEquals(new HormoneWidgetProvider.EmptyState(R.string.hormone_widget_refresh, Long.MAX_VALUE),
+                HormoneWidgetProvider.emptyState(transfemSnapshot, HormoneWidgetOptions.Source.ESTRADIOL_LAB, MODEL_TIME, true));
+
+            // Post-horizon stale forecast retains the terminal reading and 24h curve instead of blanking.
+            long step = HormoneWidgetForecast.UPDATE_STEP_MS;
+            long startMs = MODEL_TIME - 24 * 3_600_000L;
+            JSONArray grid = new JSONArray();
+            for (int i = 0; i < 193; i++) grid.put(220.0 - i);
+            JSONObject forecast = new JSONObject()
+                .put("startMs", startMs)
+                .put("stepMs", step)
+                .put("values", grid)
+                .put("unit", "pg/mL")
+                .put("digits", 1)
+                .put("minSpan", 20.0);
+            long pastHorizon = startMs + 192 * step + 12 * 3_600_000L;
+            assertNull(HormoneWidgetForecast.resolve(forecast, pastHorizon, Locale.US));
+            HormoneWidgetForecast.Resolved staleResolved = HormoneWidgetForecast.resolveStale(forecast, pastHorizon, Locale.US);
+            assertNotNull(staleResolved);
+            assertEquals("28.0 pg/mL", staleResolved.reading());
+            assertEquals(Long.MAX_VALUE, staleResolved.nextRefresh());
+            assertNotNull(staleResolved.series());
+            assertTrue(staleResolved.series().length() >= 48);
+
+            // Preferences change -> hard-clear (false).
+            store.commit(List.of(new RecordProtocol.Change(
+                prefsNs, 1, Map.of("app-palette", "teal"), Collections.emptyList()
+            )));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+            cached.put("preferencesRevision", 2);
+            assertTrue(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Clearing doses to [] -> hard-clear (false).
+            store.commit(List.of(new RecordProtocol.Change(
+                recordsNs, 2, Map.of("hrt-events", "[]"), Collections.emptyList()
+            )));
+            assertFalse(store.hasNonEmptyArrayEntry(recordsNs, "hrt-events"));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+
+            // Restore doses then switch mode -> hard-clear (false).
+            store.commit(List.of(
+                new RecordProtocol.Change(recordsNs, 3, Map.of("hrt-events", "[{\"id\":\"d1\"}]"), Collections.emptyList()),
+                new RecordProtocol.Change(deviceNs, 1, Map.of("hrt-mode", "transmasc"), Collections.emptyList())
+            ));
+            assertFalse(HormoneWidgetProvider.canShowStaleForecast(cached, store));
+        } finally {
+            File dir = new File(context.getNoBackupFilesDir(), "native-records/" + storeId);
+            File[] children = dir.listFiles();
+            if (children != null) {
+                for (File child : children) child.delete();
+            }
+            dir.delete();
+        }
     }
 
     private static JSONObject update(long time, boolean ready, JSONObject readings) throws Exception {
