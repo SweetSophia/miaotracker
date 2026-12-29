@@ -32,7 +32,6 @@ const LanguageContext = createContext<{
     systemLanguage?: Lang;
     ready: boolean;
     loadError: boolean;
-    retryLocaleLoad: () => void;
     setLang: (language: LanguageChoice) => void;
     t: (k: string) => string;
 } | null>(null);
@@ -65,7 +64,6 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         isLocaleReady(targetLang) ? targetLang : null,
     );
     const [loadError, setLoadError] = useState(false);
-    const [retryNonce, setRetryNonce] = useState(0);
     const targetReady = isLocaleReady(targetLang);
     if (targetReady && lastReadyLang !== targetLang) {
         setLastReadyLang(targetLang);
@@ -79,25 +77,25 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     const ready = targetReady || lastReadyLang !== null;
     const langRequestIdRef = useRef(0);
     const firstPaintNotifiedRef = useRef(false);
-    const retryLocaleLoad = useCallback(() => {
-        setLoadError(false);
-        setRetryNonce(n => n + 1);
-    }, []);
     const setLang = useCallback(
         (language: LanguageChoice) => {
             const requestId = ++langRequestIdRef.current;
             const target: Lang = language === 'system' ? (systemLanguage ?? 'en') : language;
             const apply = () => {
                 if (langRequestIdRef.current !== requestId) return;
+                setLoadError(false);
                 runtime.setPreference('hrt-lang', language === 'system' ? undefined : language);
             };
             if (isLocaleReady(target)) {
                 apply();
                 return;
             }
+            setLoadError(false);
             // Warm the target locale chunk before switching preference so the UI updates without flicker.
-            // If loading fails, keep the current working language instead of switching into raw keys.
-            void preloadLocale(target).then(apply, () => undefined);
+            // If loading fails, keep the current working language and surface the error state.
+            void preloadLocale(target).then(apply, () => {
+                if (langRequestIdRef.current === requestId) setLoadError(true);
+            });
         },
         [runtime, systemLanguage],
     );
@@ -117,7 +115,7 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         return () => {
             cancelled = true;
         };
-    }, [targetLang, targetReady, retryNonce]);
+    }, [targetLang, targetReady]);
 
     useEffect(() => {
         if ((!ready && !loadError) || firstPaintNotifiedRef.current) return;
@@ -148,9 +146,7 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     );
 
     return (
-        <LanguageContext.Provider
-            value={{ lang, choice, systemLanguage, ready, loadError, retryLocaleLoad, setLang, t }}
-        >
+        <LanguageContext.Provider value={{ lang, choice, systemLanguage, ready, loadError, setLang, t }}>
             {children}
         </LanguageContext.Provider>
     );

@@ -164,7 +164,6 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         startY: number;
         lastY: number;
         lastTime: number;
-        dy: number;
         velocity: number;
         dragging: boolean;
         reducedMotion: boolean;
@@ -244,9 +243,19 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             event.stopImmediatePropagation();
             appBackOwners.handle();
         };
+        const onWindowPointerEnd = (event: PointerEvent) => {
+            const drag = sheetDragRef.current;
+            if (drag && drag.pointerId === event.pointerId && !drag.dragging) {
+                sheetDragRef.current = null;
+            }
+        };
         window.addEventListener('keydown', onEscape, true);
+        window.addEventListener('pointerup', onWindowPointerEnd, true);
+        window.addEventListener('pointercancel', onWindowPointerEnd, true);
         return () => {
             window.removeEventListener('keydown', onEscape, true);
+            window.removeEventListener('pointerup', onWindowPointerEnd, true);
+            window.removeEventListener('pointercancel', onWindowPointerEnd, true);
             if (snapTimerRef.current !== null) {
                 window.clearTimeout(snapTimerRef.current);
                 snapTimerRef.current = null;
@@ -299,18 +308,13 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         else onClose();
     };
     const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (savingRef.current) {
-            sheetDragRef.current = null;
-            return;
-        }
-        if (e.pointerType === 'mouse' && e.button !== 0) {
-            sheetDragRef.current = null;
-            return;
-        }
-        if ((e.target as Element).closest?.('button, a, input, select, textarea')) {
-            sheetDragRef.current = null;
-            return;
-        }
+        // An active drag owns the gesture; a second pointer must not clear it mid-drag.
+        if (sheetDragRef.current?.dragging) return;
+        if (!e.isPrimary) return;
+        sheetDragRef.current = null;
+        if (savingRef.current) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if ((e.target as Element).closest?.('button, a, input, select, textarea')) return;
         if (snapTimerRef.current !== null) {
             window.clearTimeout(snapTimerRef.current);
             snapTimerRef.current = null;
@@ -320,8 +324,7 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             startX: e.clientX,
             startY: e.clientY,
             lastY: e.clientY,
-            lastTime: performance.now(),
-            dy: 0,
+            lastTime: e.timeStamp,
             velocity: 0,
             dragging: false,
             reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -330,6 +333,11 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
         const drag = sheetDragRef.current;
         if (!drag || drag.pointerId !== e.pointerId) return;
+        if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+            if (drag.dragging) finishHeaderDrag(e, true);
+            else sheetDragRef.current = null;
+            return;
+        }
         const dy = e.clientY - drag.startY;
         const dx = e.clientX - drag.startX;
         if (!drag.dragging) {
@@ -352,13 +360,11 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                 return;
             }
         }
-        const now = performance.now();
-        const dt = Math.max(1, now - drag.lastTime);
+        const dt = Math.max(1, e.timeStamp - drag.lastTime);
         const offset = Math.max(0, dy);
         drag.velocity = (e.clientY - drag.lastY) / dt;
         drag.lastY = e.clientY;
-        drag.lastTime = now;
-        drag.dy = offset;
+        drag.lastTime = e.timeStamp;
         const dialog = dialogRef.current;
         if (dialog && !drag.reducedMotion) {
             dialog.style.transform = `translateY(${offset}px)`;
@@ -377,7 +383,7 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         }
         if (!drag.dragging) return;
         // Pausing before lift ends a flick because pointermove stops firing while stationary.
-        const velocity = performance.now() - drag.lastTime > 100 ? 0 : drag.velocity;
+        const velocity = e.timeStamp - drag.lastTime > 100 ? 0 : drag.velocity;
         const dy = Math.max(0, e.clientY - drag.startY);
         const shouldDismiss = !cancelled && (dy >= 96 || (dy >= 48 && velocity > 0.5));
         if (shouldDismiss) {
@@ -403,6 +409,18 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                     if (dialogRef.current) dialogRef.current.style.willChange = '';
                 }, 360);
             }
+        }
+    };
+    const onHeaderPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+        const drag = sheetDragRef.current;
+        if (drag && !drag.dragging && drag.pointerId === e.pointerId) {
+            sheetDragRef.current = null;
+        }
+    };
+    const onHeaderLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+        const drag = sheetDragRef.current;
+        if (drag && drag.dragging && drag.pointerId === e.pointerId) {
+            finishHeaderDrag(e, true);
         }
     };
     const resetBackdropPress = () => {
@@ -438,6 +456,8 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                 onPointerMove={onHeaderPointerMove}
                 onPointerUp={e => finishHeaderDrag(e, false)}
                 onPointerCancel={e => finishHeaderDrag(e, true)}
+                onPointerLeave={onHeaderPointerLeave}
+                onLostPointerCapture={onHeaderLostCapture}
                 className="shrink-0 touch-none select-none border-b-(length:--hairline) border-[var(--border)] px-[min(1.25rem,5vw)] pt-2 pb-[min(1rem,3dvh)]"
             >
                 <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-[var(--glass-border-strong)]" />

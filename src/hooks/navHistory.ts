@@ -62,12 +62,12 @@ const sameNavEntry = (a: NavEntry | null, b: NavEntry | null): boolean =>
  */
 export const adoptExternalStartupEntry = (): NavEntry | null => {
     const current = readNavEntry();
-    if (!current) return null;
+    if (!current || current.overlay) return null;
     if (initialEntry !== null && (sameNavEntry(initialEntry, current) || initialEntry.depth !== 0)) return null;
     shownEntry = current;
     shownDepth = current.depth;
     leftDepth = current.depth;
-    shownOverlay = current.overlay;
+    shownOverlay = undefined;
     shownRootBackstop = current.rootBackstop;
     return current;
 };

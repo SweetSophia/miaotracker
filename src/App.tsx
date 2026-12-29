@@ -24,6 +24,8 @@ import { HRTModeProvider, useHRTMode } from './contexts/HRTModeContext';
 import { PixelCatProvider } from './contexts/PixelCatContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoading from './components/PageLoading';
+import { Busy } from './components/icons';
+import { useEscape } from './hooks/useEscape';
 import { isAppTheme, type AppTheme } from './constants';
 import { isColorPalette, type ColorPalette } from './appearance/palettes';
 import { DoseEvent, encryptData } from '../logic';
@@ -140,7 +142,18 @@ const UpdatePrompt = lazyWithRetry(() => import('./components/UpdatePrompt'), 'U
 function QuickLogPendingGuard({ onCancel }: { onCancel: () => void }) {
     useLauncherShortcutBlocker(true);
     useNativeBackOwner(onCancel, true, BACK_PRIORITY.modal);
-    return null;
+    useEscape(onCancel, true);
+    return (
+        <div
+            role="status"
+            aria-busy="true"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim,rgba(0,0,0,0.4))]"
+        >
+            <div className="glass-elevated rounded-full p-3.5 text-[var(--text-muted)]">
+                <Busy size={22} className="animate-spin" aria-hidden="true" />
+            </div>
+        </div>
+    );
 }
 
 function ReminderPendingGuard({ onCancel }: { onCancel: () => void }) {
@@ -149,8 +162,21 @@ function ReminderPendingGuard({ onCancel }: { onCancel: () => void }) {
 }
 
 function LocalePendingScreen() {
-    const { lang, loadError, retryLocaleLoad } = useTranslation();
-    if (!loadError) return <div className="atmosphere-canvas" aria-hidden="true" />;
+    const { lang, loadError } = useTranslation();
+    if (!loadError) {
+        return (
+            <>
+                <div className="atmosphere-canvas" aria-hidden="true" />
+                <div
+                    role="status"
+                    aria-busy="true"
+                    className="relative flex min-h-dvh items-center justify-center p-8 text-[var(--text-muted)]"
+                >
+                    <Busy size={24} className="animate-spin" aria-hidden="true" />
+                </div>
+            </>
+        );
+    }
     const copy = BOOTSTRAP_COPY[lang] ?? BOOTSTRAP_COPY.en;
     return (
         <>
@@ -159,7 +185,7 @@ function LocalePendingScreen() {
                 <div className="glass-lens w-full p-6">
                     <h1 className="font-display text-lg font-semibold text-[var(--text)]">{copy['error.title']}</h1>
                     <p className="mt-2 text-sm text-[var(--text-muted)]">{copy['error.body']}</p>
-                    <button type="button" className="btn-primary mt-4" onClick={retryLocaleLoad}>
+                    <button type="button" className="btn-primary mt-4" onClick={() => window.location.reload()}>
                         {copy['error.reload']}
                     </button>
                 </div>

@@ -2,21 +2,21 @@ import { isLangCode, type Lang } from './languages';
 import { browserLanguage } from './preferredLanguage';
 
 /**
- * Fallback chain per language (same rules as LanguageContext): Chinese packs
- * fall back among themselves, and all other scripts fall back to English before
- * Simplified Chinese.
+ * Minimal fallback chain per language to reach a complete base pack (`en` or `zh`).
+ * Both `en` and `zh` carry 100% of translation keys (verified by `tests/localeLoader.test.ts`),
+ * so `preloadTargets(lang)` and `translateLoaded(lang, key)` share the exact same chain.
  */
 export const LOCALE_FALLBACK: Record<Lang, readonly Lang[]> = {
-    zh: ['en'],
-    'zh-TW': ['zh', 'en'],
-    yue: ['zh-TW', 'zh', 'en'],
-    en: ['zh'],
-    de: ['en', 'zh'],
-    ja: ['en', 'zh'],
-    ko: ['en', 'zh'],
-    tr: ['en', 'zh'],
-    ru: ['en', 'zh'],
-    uk: ['en', 'zh'],
+    zh: [],
+    'zh-TW': ['zh'],
+    yue: ['zh-TW', 'zh'],
+    en: [],
+    de: ['en'],
+    ja: ['en'],
+    ko: ['en'],
+    tr: ['en'],
+    ru: ['en'],
+    uk: ['en'],
 };
 
 type LocalePack = Record<string, string>;
@@ -73,9 +73,7 @@ export function getLoadedPack(lang: Lang): LocalePack | undefined {
 }
 
 export function preloadTargets(lang: Lang): readonly Lang[] {
-    if (lang === 'en' || lang === 'zh') return [lang];
-    if (lang === 'yue') return ['yue', 'zh-TW', 'zh'];
-    return [lang, LOCALE_FALLBACK[lang][0]];
+    return [lang, ...LOCALE_FALLBACK[lang]];
 }
 
 export function isLocaleReady(lang: Lang): boolean {

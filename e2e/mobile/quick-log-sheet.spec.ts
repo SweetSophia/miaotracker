@@ -1420,3 +1420,39 @@ test('enlarged Quick Log prompt in a very short viewport reveals the initially f
         })
         .toBe(true);
 });
+
+test('Quick Log header drag ignores hover after a missed mouseup outside the header and ignores paused short drags', async ({
+    page,
+}) => {
+    const dialog = await openSheet(page);
+    const title = dialog.getByRole('heading', { name: 'Add dose', exact: true });
+    const box = await title.boundingBox();
+    expect(box).not.toBeNull();
+    const hx = box!.x + box!.width / 2;
+    const hy = box!.y + box!.height / 2;
+
+    // 1) Press on header, jump outside in one step, release outside, then hover back with no button held.
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 200);
+    await page.mouse.up();
+    await page.mouse.move(hx, hy);
+    await page.mouse.move(hx, hy + 18);
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => (el as HTMLElement).style.transform)).toBe('');
+
+    // 2) Short drag (60 px) followed by a >100 ms pause before lift snaps back instead of dismissing as a flick.
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 60, { steps: 6 });
+    await page.waitForTimeout(180);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+
+    // 3) Full downward drag past threshold (>= 96 px) dismisses the sheet.
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 140, { steps: 8 });
+    await page.mouse.up();
+    await expect(dialog).toHaveCount(0);
+});

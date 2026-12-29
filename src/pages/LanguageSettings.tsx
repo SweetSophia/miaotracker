@@ -10,13 +10,25 @@ interface LanguageSettingsProps {
 }
 
 const LanguageSettings: React.FC<LanguageSettingsProps> = ({ languageOptions, onBack }) => {
-    const { t, choice, setLang } = useTranslation();
+    const { t, choice, loadError, setLang } = useTranslation();
 
     return (
         <div className="relative space-y-4 md:pb-32">
             <PageHeader onBack={onBack} title={t('drawer.lang')} />
 
-            <div className={PAGE_COLUMN}>
+            <div className={`${PAGE_COLUMN} space-y-3`}>
+                {loadError && (
+                    <div role="alert" className="glass-lens flex flex-wrap items-center justify-between gap-3 p-4">
+                        <p className="text-sm text-[var(--danger)]">{t('error.body')}</p>
+                        <button
+                            type="button"
+                            className="btn-secondary btn-sm shrink-0"
+                            onClick={() => window.location.reload()}
+                        >
+                            {t('error.reload')}
+                        </button>
+                    </div>
+                )}
                 <div className="glass-lens px-4 py-1">
                     {languageOptions.map(({ value, label }) => (
                         <button

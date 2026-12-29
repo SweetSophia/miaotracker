@@ -8,6 +8,7 @@ import {
     LOCALE_FALLBACK,
     loadLocalePack,
     preloadLocale,
+    preloadTargets,
     resetLocaleLoaderForTest,
     resolveActiveLanguage,
     resolveLanguageChoice,
@@ -51,6 +52,17 @@ describe('dynamic locale loader', () => {
         expect(first).toBe(second);
         expect(notifications).toBe(1);
         expect(getLocaleLoaderVersion()).toBe(versionBefore + 1);
+    });
+
+    it('keeps base packs complete and aligns preloadTargets with LOCALE_FALLBACK', () => {
+        for (const base of ['en', 'zh'] as const) {
+            const pack = TRANSLATIONS[base] as Record<string, string>;
+            const missing = allKeys.filter(key => pack[key] === undefined);
+            expect(missing, `${base} missing keys`).toEqual([]);
+        }
+        for (const lang of LANG_CODES) {
+            expect(preloadTargets(lang)).toEqual([lang, ...LOCALE_FALLBACK[lang]]);
+        }
     });
 
     it.each(LANG_CODES)('preloading %s resolves every translation key identically to full packs', async lang => {
