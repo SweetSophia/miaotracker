@@ -41,3 +41,5 @@ export const MilkTeaEasterEgg = lazyWithRetry(() => import('../pages/MilkTeaEast
 export const CatStates = lazyWithRetry(() => import('../pages/CatStates'), 'CatStates');
 export const Simulator = lazyWithRetry(() => import('../pages/Simulator'), 'Simulator');
 export const ShareSettings = lazyWithRetry(() => import('../pages/ShareSettings'), 'ShareSettings');
+export const Onboarding = lazyWithRetry(() => import('../pages/Onboarding'), 'Onboarding');
+export const PublicShare = lazyWithRetry(() => import('../pages/PublicShare'), 'PublicShare');

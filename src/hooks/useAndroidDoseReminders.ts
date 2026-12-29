@@ -138,9 +138,11 @@ export function useAndroidDoseReminders(
     }, [port]);
 
     useEffect(() => {
-        if (!port || !status?.enabled) {
-            submitted.current = null;
-            if (status?.enabled === false) scheduleSession.reset();
+        if (!port || !status?.enabled || !title || !body || !channel) {
+            if (!port || !status?.enabled) {
+                submitted.current = null;
+                if (status?.enabled === false) scheduleSession.reset();
+            }
             return;
         }
         // Use the live wall clock when Android returns from Settings or resumes after a time change.

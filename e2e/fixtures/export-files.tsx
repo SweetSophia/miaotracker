@@ -4,6 +4,7 @@ import '../../src/index.css';
 import App from '../../src/App';
 import { ApplicationRuntime, createWebRuntime } from '../../src/application/runtime';
 import { RuntimeProvider } from '../../src/contexts/RecordsContext';
+import { preloadLocale, resolveActiveLanguage } from '../../src/i18n/loader';
 import { DocumentTooLargeError, type FileSavePort, type FileSaveResult } from '../../src/platform/contracts/files';
 
 // This entry point is served only by the test's Vite dev server. Production
@@ -42,6 +43,7 @@ const runtime = new ApplicationRuntime(
     base.secrets,
     files,
 );
+await preloadLocale(resolveActiveLanguage(runtime.getState().preferences, runtime.getState().systemLanguage));
 window.__exportFilesFixture = {
     requests,
     pending: () => pending.length,

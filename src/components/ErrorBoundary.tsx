@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
 import { Warning, Retry } from './icons';
-import { Lang, TRANSLATIONS } from '../i18n/translations';
+import { BOOTSTRAP_COPY, type BootstrapCopyKey } from '../i18n/bootstrapCopy';
+import { isLangCode } from '../i18n/languages';
 
 /**
  * The crash screen reads the language straight out of storage rather than out
@@ -12,15 +13,15 @@ import { Lang, TRANSLATIONS } from '../i18n/translations';
  * that has to survive anything would be the most fragile in the app. localStorage
  * and the raw pack cannot throw here.
  */
-const tr = (key: string): string => {
+const tr = (key: BootstrapCopyKey): string => {
     let lang: string | null = null;
     try {
         lang = localStorage.getItem('hrt-lang');
     } catch {
         /* private mode */
     }
-    const packs = TRANSLATIONS as unknown as Record<string, Record<string, string>>;
-    return packs[lang as Lang]?.[key] ?? packs.en[key] ?? packs.zh[key] ?? key;
+    if (isLangCode(lang)) return BOOTSTRAP_COPY[lang][key];
+    return BOOTSTRAP_COPY.en[key] ?? BOOTSTRAP_COPY.zh[key] ?? key;
 };
 
 interface Props {

@@ -1,8 +1,25 @@
-import React, { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
-import { TRANSLATIONS, Lang } from '../i18n/translations';
-import { isLangCode } from '../i18n/languages';
+import React, {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from 'react';
+import { isLangCode, type Lang } from '../i18n/languages';
+import {
+    getLoadedPack,
+    getLocaleLoaderVersion,
+    isLocaleReady,
+    preloadLocale,
+    subscribeLocaleLoader,
+    translateLoaded,
+} from '../i18n/loader';
 import { useApplicationRuntime } from './RecordsContext';
 import { setAppLocale } from '../i18n/locale';
+import { notifyFirstPaintReady } from '../platform/haptics';
 
 export type LanguageChoice = Lang | 'system';
 export type LanguageOption = { value: LanguageChoice; label: string };
@@ -11,6 +28,7 @@ const LanguageContext = createContext<{
     lang: Lang;
     choice: LanguageChoice;
     systemLanguage?: Lang;
+    ready: boolean;
     setLang: (language: LanguageChoice) => void;
     t: (k: string) => string;
 } | null>(null);
@@ -34,62 +52,92 @@ const LANG_LOCALE: Record<Lang, string> = {
     uk: 'uk',
 };
 
-/**
- * Where a key falls through to when its own pack hasn't got it.
- *
- * The old chain was zh then en for everyone, which put Simplified Chinese in
- * front of a Turkish or Korean reader — a script they may not read at all —
- * ahead of English, which most of them can at least muddle through. So the
- * script the reader is likeliest to recognise goes first: the Chinese packs
- * fall back among themselves, and everyone else takes English before Chinese.
- *
- * zh and en still point at each other last, because between them they carry
- * every key in the app, so nothing can fall all the way through to a raw
- * dotted key.
- */
-const FALLBACK: Record<Lang, readonly Lang[]> = {
-    zh: ['en'],
-    'zh-TW': ['zh', 'en'],
-    yue: ['zh-TW', 'zh', 'en'],
-    en: ['zh'],
-    de: ['en', 'zh'],
-    ja: ['en', 'zh'],
-    ko: ['en', 'zh'],
-    tr: ['en', 'zh'],
-    ru: ['en', 'zh'],
-    uk: ['en', 'zh'],
-};
-
 export const LanguageProvider = ({ children }: { children: React.ReactNode }) => {
     const runtime = useApplicationRuntime();
     const { preferences, systemLanguage } = useSyncExternalStore(runtime.subscribe, runtime.getState);
+    const loaderVersion = useSyncExternalStore(subscribeLocaleLoader, getLocaleLoaderVersion);
     const saved = preferences['hrt-lang'];
     const choice: LanguageChoice = isLangCode(saved) ? saved : systemLanguage ? 'system' : saved ? 'en' : 'zh';
-    const lang = choice === 'system' ? (systemLanguage ?? 'en') : choice;
-    const setLang = (language: LanguageChoice) => {
-        void runtime.setPreference('hrt-lang', language === 'system' ? undefined : language);
-    };
+    const targetLang = choice === 'system' ? (systemLanguage ?? 'en') : choice;
+    const [lastReadyLang, setLastReadyLang] = useState<Lang | null>(() =>
+        isLocaleReady(targetLang) ? targetLang : null,
+    );
+    const [failedLang, setFailedLang] = useState<Lang | null>(null);
+    const targetReady = isLocaleReady(targetLang);
+    if (targetReady && lastReadyLang !== targetLang) {
+        setLastReadyLang(targetLang);
+    }
+    const lang: Lang = targetReady || failedLang === targetLang ? targetLang : (lastReadyLang ?? targetLang);
+    const ready = targetReady || lastReadyLang !== null || failedLang === targetLang;
+    const langRequestIdRef = useRef(0);
+    const firstPaintNotifiedRef = useRef(false);
+    const setLang = useCallback(
+        (language: LanguageChoice) => {
+            const requestId = ++langRequestIdRef.current;
+            const target: Lang = language === 'system' ? (systemLanguage ?? 'en') : language;
+            const apply = () => {
+                if (langRequestIdRef.current !== requestId) return;
+                runtime.setPreference('hrt-lang', language === 'system' ? undefined : language);
+            };
+            if (isLocaleReady(target)) {
+                apply();
+                return;
+            }
+            // Warm the target locale chunk before switching preference so the UI updates without flicker.
+            void preloadLocale(target)
+                .catch(() => undefined)
+                .then(apply);
+        },
+        [runtime, systemLanguage],
+    );
     setAppLocale(LANG_LOCALE[lang] ?? lang);
+
+    useEffect(() => {
+        if (targetReady) return;
+        let cancelled = false;
+        void preloadLocale(targetLang).then(
+            () => {
+                if (!cancelled) setFailedLang(prev => (prev === targetLang ? null : prev));
+            },
+            () => {
+                if (!cancelled) setFailedLang(targetLang);
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, [targetLang, targetReady]);
+
+    useEffect(() => {
+        if (!ready || firstPaintNotifiedRef.current) return;
+        firstPaintNotifiedRef.current = true;
+        let inner = 0;
+        const outer = requestAnimationFrame(() => {
+            inner = requestAnimationFrame(() => notifyFirstPaintReady());
+        });
+        return () => {
+            cancelAnimationFrame(outer);
+            cancelAnimationFrame(inner);
+        };
+    }, [ready]);
 
     // Set the default before a page supplies a more specific accessible title.
     useLayoutEffect(() => {
-        document.title = (TRANSLATIONS as Record<string, Record<string, string>>)[lang]?.['app.title'] ?? 'MiaoTracker';
+        if (!ready) return;
+        document.title = getLoadedPack(lang)?.['app.title'] ?? 'MiaoTracker';
         document.documentElement.lang = LANG_LOCALE[lang] ?? lang;
-    }, [lang]);
+    }, [lang, loaderVersion, ready]);
 
-    const t = (key: string) => {
-        const packs = TRANSLATIONS as Record<string, Record<string, string>>;
-        const own = packs[lang]?.[key];
-        if (own !== undefined) return own;
-        for (const alt of FALLBACK[lang] ?? FALLBACK.zh) {
-            const value = packs[alt]?.[key];
-            if (value !== undefined) return value;
-        }
-        return key;
-    };
+    const t = useCallback(
+        (key: string) => {
+            void loaderVersion;
+            return translateLoaded(lang, key);
+        },
+        [lang, loaderVersion],
+    );
 
     return (
-        <LanguageContext.Provider value={{ lang, choice, systemLanguage, setLang, t }}>
+        <LanguageContext.Provider value={{ lang, choice, systemLanguage, ready, setLang, t }}>
             {children}
         </LanguageContext.Provider>
     );

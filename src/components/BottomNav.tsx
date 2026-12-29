@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus } from './icons';
 import { PHONE_TAB_ICONS } from './PhoneTabIcons';
+import { triggerHaptic } from '../platform/haptics';
 
 interface NavTab {
     id: string;
@@ -103,7 +104,10 @@ const BottomNav: React.FC<{
                 >
                     <button
                         type="button"
-                        onClick={e => onQuickLog(e.currentTarget)}
+                        onClick={e => {
+                            triggerHaptic('select');
+                            onQuickLog(e.currentTarget);
+                        }}
                         aria-label={quickLogLabel ?? 'Quick log'}
                         title={quickLogLabel}
                         className="grid size-13 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-elevated)] ring-1 ring-[var(--glass-border-strong)] active:scale-95 transition-transform forced-colors:border forced-colors:border-[ButtonText]"
@@ -131,7 +135,10 @@ const BottomNav: React.FC<{
                         return (
                             <button
                                 key={id}
-                                onClick={() => onSelect(id)}
+                                onClick={() => {
+                                    if (!isActive) triggerHaptic('select');
+                                    onSelect(id);
+                                }}
                                 aria-current={isActive ? 'page' : undefined}
                                 className={`min-w-0 flex-1 flex flex-col items-center justify-start gap-0.5 py-1 rounded-[var(--radius-lg)] transition-none ${isActive ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
                             >

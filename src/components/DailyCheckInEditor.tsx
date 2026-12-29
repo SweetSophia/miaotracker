@@ -20,6 +20,7 @@ import {
     type MoodLevel,
 } from '../utils/checkIns';
 import { formatDate } from '../utils/helpers';
+import { triggerHaptic } from '../platform/haptics';
 
 export interface DailyCheckInEditorProps {
     /** Civil YYYY-MM-DD date being created or edited. */
@@ -114,6 +115,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
     }, [customTags, selectedCustomTags]);
 
     const toggleBuiltInTag = (tag: BuiltInCheckInTag) => {
+        triggerHaptic('select');
         setSelectedTags(prev => (prev.includes(tag) ? prev.filter(item => item !== tag) : [...prev, tag]));
     };
 
@@ -121,14 +123,17 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         const key = label.toLowerCase();
         const isSelected = selectedCustomTags.some(item => item.toLowerCase() === key);
         if (isSelected) {
+            triggerHaptic('select');
             setSelectedCustomTags(prev => prev.filter(item => item.toLowerCase() !== key));
             setCustomError(null);
             return;
         }
         if (selectedCustomTags.length >= MAX_CUSTOM_TAGS) {
+            triggerHaptic('warning');
             setCustomError(copy.customErrLimit.replace('{max}', String(MAX_CUSTOM_TAGS)));
             return;
         }
+        triggerHaptic('select');
         setCustomError(null);
         setSelectedCustomTags(prev => [...prev, label]);
     };
@@ -140,6 +145,7 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
         try {
             const outcome = await onAddCustomTag(customDraft);
             if ('reason' in outcome) {
+                triggerHaptic('warning');
                 if (outcome.reason === 'empty') setCustomError(copy.customErrEmpty);
                 else if (outcome.reason === 'too_long')
                     setCustomError(copy.customErrTooLong.replace('{max}', String(MAX_CUSTOM_TAG_LENGTH)));
@@ -151,15 +157,20 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 return;
             }
             if (!outcome.saved) {
+                triggerHaptic('warning');
                 setCustomError(t('storage.save_failed'));
                 return;
             }
             const lower = outcome.tag.toLowerCase();
             const alreadySelected = selectedCustomTags.some(item => item.toLowerCase() === lower);
             if (!alreadySelected && selectedCustomTags.length >= MAX_CUSTOM_TAGS) {
+                triggerHaptic('warning');
                 setCustomError(copy.customErrLimit.replace('{max}', String(MAX_CUSTOM_TAGS)));
             } else if (!alreadySelected) {
+                triggerHaptic('select');
                 setSelectedCustomTags(prev => [...prev, outcome.tag]);
+            } else {
+                triggerHaptic('select');
             }
             setCustomDraft('');
             setAddingCustom(false);
@@ -194,8 +205,13 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 ...(selectedCustomTags.length > 0 ? { customTags: selectedCustomTags } : {}),
                 ...(note.trim() ? { note: note.trim() } : {}),
             });
-            if (ok) onCancel();
-            else setSaveError(t('storage.save_failed'));
+            if (ok) {
+                triggerHaptic('confirm');
+                onCancel();
+            } else {
+                triggerHaptic('warning');
+                setSaveError(t('storage.save_failed'));
+            }
         } finally {
             setSaving(false);
         }
@@ -212,8 +228,13 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                 setSaveError(null);
                 try {
                     const ok = await onDelete(existing.id);
-                    if (ok) onCancel();
-                    else setSaveError(t('storage.save_failed'));
+                    if (ok) {
+                        triggerHaptic('confirm');
+                        onCancel();
+                    } else {
+                        triggerHaptic('warning');
+                        setSaveError(t('storage.save_failed'));
+                    }
                 } finally {
                     setSaving(false);
                 }
@@ -263,7 +284,10 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
                                     name={`${formId}-mood`}
                                     value={level}
                                     checked={selected}
-                                    onChange={() => setMood(level)}
+                                    onChange={() => {
+                                        if (level !== mood) triggerHaptic('select');
+                                        setMood(level);
+                                    }}
                                     className="sr-only"
                                 />
                                 <Icon name={meta.glyph} size={26} strokeWidth={selected ? 2 : 1.75} />
