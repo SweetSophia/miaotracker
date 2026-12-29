@@ -169,8 +169,6 @@ export const DailyCheckInEditor: React.FC<DailyCheckInEditorProps> = ({
             } else if (!alreadySelected) {
                 triggerHaptic('select');
                 setSelectedCustomTags(prev => [...prev, outcome.tag]);
-            } else {
-                triggerHaptic('select');
             }
             setCustomDraft('');
             setAddingCustom(false);

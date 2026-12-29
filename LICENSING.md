@@ -32,9 +32,13 @@ MPL 2.0 covers the two marked Java files in the [document package](./android/app
 
 The shared backup format, validation, encryption, report generation, platform contracts, browser implementation and tests retain their existing terms. Previously published MIT copies keep their terms.
 
+## Android haptics
+
+MPL 2.0 covers the marked Java file in the [haptics package](./android/app/src/storageQualification/java/org/askarys/hrttracker/haptics/HrtHapticsPlugin.java), the [Capacitor haptics adapter](./src/platform/capacitor/haptics.ts), and the [haptics facade](./src/platform/haptics.ts). They deliver system touch feedback via Android’s `View.performHapticFeedback` without extra permissions. Web builds substitute no-op stubs under MIT.
+
 ## Android TypeScript integrations
 
-The [reviewed source list](./src/data/coveredFiles.ts) also covers the marked TypeScript files that start the native runtime, synchronize Android language settings, handle Back and launcher actions, and connect reminders, updates and widgets to the app. This includes the Android dose widget publisher, session and time checks.
+The [reviewed source list](./src/data/coveredFiles.ts) also covers the marked TypeScript files that start the native runtime, synchronize Android language settings, handle Back, haptics and launcher actions, and connect reminders, updates and widgets to the app. This includes the Android dose widget publisher, session and time checks.
 
 Shared platform contracts, scheduling and model utilities, and the [launcher hook](./src/hooks/useLauncherShortcut.ts) retain their existing terms. The hook also protects unsaved edits in the web app. Previously distributed MIT copies keep their terms.
 

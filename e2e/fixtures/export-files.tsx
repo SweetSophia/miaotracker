@@ -43,7 +43,9 @@ const runtime = new ApplicationRuntime(
     base.secrets,
     files,
 );
-await preloadLocale(resolveActiveLanguage(runtime.getState().preferences, runtime.getState().systemLanguage));
+await preloadLocale(resolveActiveLanguage(runtime.getState().preferences, runtime.getState().systemLanguage)).catch(
+    () => undefined,
+);
 window.__exportFilesFixture = {
     requests,
     pending: () => pending.length,

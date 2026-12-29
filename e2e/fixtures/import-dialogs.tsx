@@ -15,7 +15,9 @@ let closeOld: () => void = () => {};
 Object.assign(window, { __importDialogCounts: counts });
 const runtime = await createWebRuntime(localStorage, window.location.origin, navigator.locks);
 const runtimeState = runtime.getState();
-await preloadLocale(resolveActiveLanguage(runtimeState.preferences, runtimeState.systemLanguage));
+await preloadLocale(resolveActiveLanguage(runtimeState.preferences, runtimeState.systemLanguage)).catch(
+    () => undefined,
+);
 function Harness() {
     const { showDialog } = useDialog();
     const importFile = () =>

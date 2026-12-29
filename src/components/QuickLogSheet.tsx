@@ -299,9 +299,18 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         else onClose();
     };
     const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (savingRef.current) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if ((e.target as Element).closest?.('button, a, input, select, textarea')) return;
+        if (savingRef.current) {
+            sheetDragRef.current = null;
+            return;
+        }
+        if (e.pointerType === 'mouse' && e.button !== 0) {
+            sheetDragRef.current = null;
+            return;
+        }
+        if ((e.target as Element).closest?.('button, a, input, select, textarea')) {
+            sheetDragRef.current = null;
+            return;
+        }
         if (snapTimerRef.current !== null) {
             window.clearTimeout(snapTimerRef.current);
             snapTimerRef.current = null;
@@ -367,11 +376,18 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             }
         }
         if (!drag.dragging) return;
-        const shouldDismiss = !cancelled && (drag.dy >= 96 || (drag.dy >= 48 && drag.velocity > 0.5));
+        // Pausing before lift ends a flick because pointermove stops firing while stationary.
+        const velocity = performance.now() - drag.lastTime > 100 ? 0 : drag.velocity;
+        const dy = Math.max(0, e.clientY - drag.startY);
+        const shouldDismiss = !cancelled && (dy >= 96 || (dy >= 48 && velocity > 0.5));
         if (shouldDismiss) {
             const willStayOpen = showPastDoses && !startsWithPastDoses;
-            if (willStayOpen) clearSheetDragStyles();
-            triggerHaptic('select');
+            if (willStayOpen) {
+                clearSheetDragStyles();
+                triggerHaptic('tick');
+            } else {
+                triggerHaptic('select');
+            }
             cancel();
             return;
         }

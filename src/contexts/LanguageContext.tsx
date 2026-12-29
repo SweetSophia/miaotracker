@@ -8,20 +8,22 @@ import React, {
     useState,
     useSyncExternalStore,
 } from 'react';
-import { isLangCode, type Lang } from '../i18n/languages';
+import { type Lang } from '../i18n/languages';
 import {
     getLoadedPack,
     getLocaleLoaderVersion,
     isLocaleReady,
     preloadLocale,
+    resolveLanguageChoice,
     subscribeLocaleLoader,
     translateLoaded,
+    type LanguageChoice,
 } from '../i18n/loader';
 import { useApplicationRuntime } from './RecordsContext';
 import { setAppLocale } from '../i18n/locale';
 import { notifyFirstPaintReady } from '../platform/haptics';
 
-export type LanguageChoice = Lang | 'system';
+export type { LanguageChoice };
 export type LanguageOption = { value: LanguageChoice; label: string };
 
 const LanguageContext = createContext<{
@@ -29,6 +31,8 @@ const LanguageContext = createContext<{
     choice: LanguageChoice;
     systemLanguage?: Lang;
     ready: boolean;
+    loadError: boolean;
+    retryLocaleLoad: () => void;
     setLang: (language: LanguageChoice) => void;
     t: (k: string) => string;
 } | null>(null);
@@ -56,21 +60,29 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     const runtime = useApplicationRuntime();
     const { preferences, systemLanguage } = useSyncExternalStore(runtime.subscribe, runtime.getState);
     const loaderVersion = useSyncExternalStore(subscribeLocaleLoader, getLocaleLoaderVersion);
-    const saved = preferences['hrt-lang'];
-    const choice: LanguageChoice = isLangCode(saved) ? saved : systemLanguage ? 'system' : saved ? 'en' : 'zh';
-    const targetLang = choice === 'system' ? (systemLanguage ?? 'en') : choice;
+    const { choice, lang: targetLang } = resolveLanguageChoice(preferences, systemLanguage);
     const [lastReadyLang, setLastReadyLang] = useState<Lang | null>(() =>
         isLocaleReady(targetLang) ? targetLang : null,
     );
-    const [failedLang, setFailedLang] = useState<Lang | null>(null);
+    const [loadError, setLoadError] = useState(false);
+    const [retryNonce, setRetryNonce] = useState(0);
     const targetReady = isLocaleReady(targetLang);
     if (targetReady && lastReadyLang !== targetLang) {
         setLastReadyLang(targetLang);
     }
-    const lang: Lang = targetReady || failedLang === targetLang ? targetLang : (lastReadyLang ?? targetLang);
-    const ready = targetReady || lastReadyLang !== null || failedLang === targetLang;
+    if (targetReady && loadError) {
+        setLoadError(false);
+    }
+    // Keep the last ready language active if a subsequent locale chunk fails to load,
+    // rather than exposing raw translation keys.
+    const lang: Lang = targetReady ? targetLang : (lastReadyLang ?? targetLang);
+    const ready = targetReady || lastReadyLang !== null;
     const langRequestIdRef = useRef(0);
     const firstPaintNotifiedRef = useRef(false);
+    const retryLocaleLoad = useCallback(() => {
+        setLoadError(false);
+        setRetryNonce(n => n + 1);
+    }, []);
     const setLang = useCallback(
         (language: LanguageChoice) => {
             const requestId = ++langRequestIdRef.current;
@@ -84,9 +96,8 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
                 return;
             }
             // Warm the target locale chunk before switching preference so the UI updates without flicker.
-            void preloadLocale(target)
-                .catch(() => undefined)
-                .then(apply);
+            // If loading fails, keep the current working language instead of switching into raw keys.
+            void preloadLocale(target).then(apply, () => undefined);
         },
         [runtime, systemLanguage],
     );
@@ -97,29 +108,29 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         let cancelled = false;
         void preloadLocale(targetLang).then(
             () => {
-                if (!cancelled) setFailedLang(prev => (prev === targetLang ? null : prev));
+                if (!cancelled) setLoadError(false);
             },
             () => {
-                if (!cancelled) setFailedLang(targetLang);
+                if (!cancelled) setLoadError(true);
             },
         );
         return () => {
             cancelled = true;
         };
-    }, [targetLang, targetReady]);
+    }, [targetLang, targetReady, retryNonce]);
 
     useEffect(() => {
-        if (!ready || firstPaintNotifiedRef.current) return;
-        firstPaintNotifiedRef.current = true;
-        let inner = 0;
-        const outer = requestAnimationFrame(() => {
-            inner = requestAnimationFrame(() => notifyFirstPaintReady());
-        });
-        return () => {
-            cancelAnimationFrame(outer);
-            cancelAnimationFrame(inner);
-        };
-    }, [ready]);
+        if ((!ready && !loadError) || firstPaintNotifiedRef.current) return;
+        // Use setTimeout(0) rather than requestAnimationFrame: Android's SplashScreen
+        // blocks pre-draw while waiting for markFirstPaintReady(), which can pause rAF
+        // in WebView until the splash timeout expires. Marking the ref inside the timer
+        // callback also stays safe under React StrictMode double-invocations.
+        const timer = window.setTimeout(() => {
+            firstPaintNotifiedRef.current = true;
+            notifyFirstPaintReady();
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [ready, loadError]);
 
     // Set the default before a page supplies a more specific accessible title.
     useLayoutEffect(() => {
@@ -137,7 +148,9 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     );
 
     return (
-        <LanguageContext.Provider value={{ lang, choice, systemLanguage, ready, setLang, t }}>
+        <LanguageContext.Provider
+            value={{ lang, choice, systemLanguage, ready, loadError, retryLocaleLoad, setLang, t }}
+        >
             {children}
         </LanguageContext.Provider>
     );

@@ -55,7 +55,14 @@ import { ModelStatus } from './components/ModelStatus';
 import { useAppNavigation, tabForView, ViewKey } from './hooks/useAppNavigation';
 import { isSteppingBack } from './hooks/navHistory';
 import { appBackOwners, BACK_PRIORITY } from './application/backNavigation';
-import { hasLauncherShortcutBlocker, useLauncherShortcut } from './hooks/useLauncherShortcut';
+import {
+    hasLauncherShortcutBlocker,
+    useLauncherShortcut,
+    useLauncherShortcutBlocker,
+} from './hooks/useLauncherShortcut';
+import { useNativeBackOwner } from './hooks/useNativeBackOwner';
+import { triggerHaptic } from './platform/haptics';
+import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
 import { useDoseWidgets } from './hooks/useDoseWidgets';
 import { useHormoneWidget } from './hooks/useHormoneWidget';
@@ -71,7 +78,7 @@ import { cloudService } from './services/cloud';
 
 // Pages & secondary overlays
 import Home from './pages/Home';
-import { markOnboardingSeen, shouldShowOnboarding } from './utils/onboardingState';
+import { markOnboardingSeen, ONBOARDING_KEY, shouldShowOnboarding } from './utils/onboardingState';
 import { parseShareFragment } from './services/shareCrypto';
 import {
     Onboarding,
@@ -129,6 +136,47 @@ import { fill } from './utils/regimenText';
 const QuickLogSheet = lazyWithRetry(() => import('./components/QuickLogSheet'), 'QuickLogSheet');
 const DoseReminderReview = lazyWithRetry(() => import('./components/DoseReminderReview'), 'DoseReminderReview');
 const UpdatePrompt = lazyWithRetry(() => import('./components/UpdatePrompt'), 'UpdatePrompt');
+
+function QuickLogPendingGuard({ onCancel }: { onCancel: () => void }) {
+    useLauncherShortcutBlocker(true);
+    useNativeBackOwner(onCancel, true, BACK_PRIORITY.modal);
+    return null;
+}
+
+function ReminderPendingGuard({ onCancel }: { onCancel: () => void }) {
+    useNativeBackOwner(onCancel, true, BACK_PRIORITY.reminder);
+    return null;
+}
+
+function LocalePendingScreen() {
+    const { lang, loadError, retryLocaleLoad } = useTranslation();
+    if (!loadError) return <div className="atmosphere-canvas" aria-hidden="true" />;
+    const copy = BOOTSTRAP_COPY[lang] ?? BOOTSTRAP_COPY.en;
+    return (
+        <>
+            <div className="atmosphere-canvas" aria-hidden="true" />
+            <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center p-6 text-center">
+                <div className="glass-lens w-full p-6">
+                    <h1 className="font-display text-lg font-semibold text-[var(--text)]">{copy['error.title']}</h1>
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">{copy['error.body']}</p>
+                    <button type="button" className="btn-primary mt-4" onClick={retryLocaleLoad}>
+                        {copy['error.reload']}
+                    </button>
+                </div>
+            </main>
+        </>
+    );
+}
+
+function PublicShareGate({ token, shareKey }: { token: string | null; shareKey: string | null }) {
+    const { ready } = useTranslation();
+    if (!ready) return <LocalePendingScreen />;
+    return (
+        <Suspense fallback={<PageLoading />}>
+            <PublicShare token={token} shareKey={shareKey} />
+        </Suspense>
+    );
+}
 
 const AppContent = ({ session }: { session: UiSession }) => {
     const { t, lang, choice, systemLanguage, ready: localeReady } = useTranslation();
@@ -393,9 +441,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 setShortcutNotice(attempt => attempt + 1);
                 return;
             }
+            triggerHaptic('select');
             openDoseEntry();
             return;
         }
+        triggerHaptic('select');
         quickLogTriggerRef.current =
             trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         setDoseSheet('quick');
@@ -1102,7 +1152,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
     // would let someone tab away with both still on their defaults.
     // Hold visible output until the active locale chunk is ready so raw keys
     // never flash, while navigation hooks above stay synchronously initialized.
-    if (!localeReady) return null;
+    if (!localeReady) return <LocalePendingScreen />;
 
     if (showOnboarding) {
         return (
@@ -1123,7 +1173,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         onDone={() => {
                             const firstRun = shouldShowOnboarding(runtime);
                             markOnboardingSeen(runtime);
-                            if (runtime.getState().device['app-onboarded'] !== 'true') return;
+                            if (runtime.getState().device[ONBOARDING_KEY] !== 'true') return;
                             setShowOnboarding(false);
                             if (firstRun) setOfferPastDoses(true);
                             if (reminderTarget) {
@@ -1250,7 +1300,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         </section>
                     )}
                     {canPresentReminder && reminderTarget && (
-                        <Suspense fallback={null}>
+                        <Suspense fallback={<ReminderPendingGuard onCancel={closeReminder} />}>
                             <DoseReminderReview
                                 key={reminderTarget.token}
                                 match={resolveReminder(reminderTarget, mode, plan, events, currentTime.getTime())}
@@ -1730,7 +1780,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                     quickLogLabel={t('quick_log.aria')}
                 />
                 {isQuickLogSheetOpen && (
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<QuickLogPendingGuard onCancel={() => setDoseSheet(null)} />}>
                         <QuickLogSheet
                             onClose={() => setDoseSheet(null)}
                             returnFocusTo={quickLogTriggerRef.current}
@@ -1804,9 +1854,7 @@ const App = () => {
             <HRTModeProvider>
                 {shareRoute.isShareRoute ? (
                     <ErrorBoundary>
-                        <Suspense fallback={<PageLoading />}>
-                            <PublicShare token={shareRoute.token} shareKey={shareRoute.shareKey} />
-                        </Suspense>
+                        <PublicShareGate token={shareRoute.token} shareKey={shareRoute.shareKey} />
                     </ErrorBoundary>
                 ) : (
                     <DialogProvider>

@@ -119,17 +119,31 @@ export async function preloadLocale(lang: Lang): Promise<void> {
     await Promise.all(preloadTargets(lang).map(code => loadLocalePack(code)));
 }
 
+export type LanguageChoice = Lang | 'system';
+
 /**
- * Resolves the active language from runtime preferences and system language,
- * matching LanguageProvider's exact precedence.
+ * Resolves both the stored language choice and the concrete active language
+ * from runtime preferences and system language (single source of truth shared
+ * by LanguageProvider and bootstrap helpers).
+ */
+export function resolveLanguageChoice(
+    preferences: Readonly<Record<string, string | undefined>>,
+    systemLanguage?: Lang,
+): { choice: LanguageChoice; lang: Lang } {
+    const saved = preferences['hrt-lang'];
+    const choice: LanguageChoice = isLangCode(saved) ? saved : systemLanguage ? 'system' : saved ? 'en' : 'zh';
+    const lang: Lang = choice === 'system' ? (systemLanguage ?? 'en') : choice;
+    return { choice, lang };
+}
+
+/**
+ * Resolves the active language from runtime preferences and system language.
  */
 export function resolveActiveLanguage(
     preferences: Readonly<Record<string, string | undefined>>,
     systemLanguage?: Lang,
 ): Lang {
-    const saved = preferences['hrt-lang'];
-    const choice = isLangCode(saved) ? saved : systemLanguage ? 'system' : saved ? 'en' : 'zh';
-    return choice === 'system' ? (systemLanguage ?? 'en') : choice;
+    return resolveLanguageChoice(preferences, systemLanguage).lang;
 }
 
 /**

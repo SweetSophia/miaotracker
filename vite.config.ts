@@ -46,6 +46,7 @@ export const createAppConfig =
                               '../platform/capacitor/androidLanguage': webAndroidFeatures,
                               '../platform/capacitor/doseReminders': webAndroidFeatures,
                               '../platform/back': webAndroidFeatures,
+                              './platform/haptics': webAndroidFeatures,
                               '../platform/haptics': webAndroidFeatures,
                               './src/platform/haptics': webAndroidFeatures,
                               '../platform/launcherShortcuts': webAndroidFeatures,

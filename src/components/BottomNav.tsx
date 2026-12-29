@@ -104,10 +104,7 @@ const BottomNav: React.FC<{
                 >
                     <button
                         type="button"
-                        onClick={e => {
-                            triggerHaptic('select');
-                            onQuickLog(e.currentTarget);
-                        }}
+                        onClick={e => onQuickLog(e.currentTarget)}
                         aria-label={quickLogLabel ?? 'Quick log'}
                         title={quickLogLabel}
                         className="grid size-13 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-[var(--shadow-elevated)] ring-1 ring-[var(--glass-border-strong)] active:scale-95 transition-transform forced-colors:border forced-colors:border-[ButtonText]"

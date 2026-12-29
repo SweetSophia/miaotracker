@@ -1,6 +1,6 @@
 import type { ApplicationRuntime } from '../application/runtime';
 
-const ONBOARDING_KEY = 'app-onboarded';
+export const ONBOARDING_KEY = 'app-onboarded';
 
 /**
  * Anyone with records on this device has been using the app since before there

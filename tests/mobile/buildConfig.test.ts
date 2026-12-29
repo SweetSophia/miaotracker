@@ -46,6 +46,7 @@ describe('web/mobile build boundary', () => {
             '../platform/capacitor/androidLanguage': stub,
             '../platform/capacitor/doseReminders': stub,
             '../platform/back': stub,
+            './platform/haptics': stub,
             '../platform/haptics': stub,
             './src/platform/haptics': stub,
             '../platform/launcherShortcuts': stub,

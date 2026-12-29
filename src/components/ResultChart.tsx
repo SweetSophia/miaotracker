@@ -327,7 +327,11 @@ const ResultChart = ({
         active: boolean;
         pointerId: number;
     } | null>(null);
-    const lastHapticRef = useRef<{ index: number | null; at: number }>({ index: null, at: 0 });
+    const lastHapticRef = useRef<{ index: number | null; pending: number | null; at: number }>({
+        index: null,
+        pending: null,
+        at: 0,
+    });
     // Where the current press went down, pan or no pan, so lifting can tell a tap from a swipe.
     const pressRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -807,6 +811,7 @@ const ResultChart = ({
         const px = clientX - rect.left;
         if (px < mL || px > mL + plotW) {
             lastHapticRef.current.index = null;
+            lastHapticRef.current.pending = null;
             setHover(null);
             return;
         }
@@ -822,6 +827,7 @@ const ResultChart = ({
             }
         }
         if (withHaptic && best !== lastHapticRef.current.index) {
+            lastHapticRef.current.pending = best;
             const hx = X(data[best].t);
             const onMarker =
                 labPoints.some(l => Math.abs(X(l.t) - hx) <= 14 * ui) ||
@@ -830,9 +836,7 @@ const ResultChart = ({
             const minGapMs = onMarker ? 24 : 45;
             if (nowMs - lastHapticRef.current.at >= minGapMs) {
                 triggerHaptic(onMarker ? 'select' : 'tick');
-                lastHapticRef.current = { index: best, at: nowMs };
-            } else {
-                lastHapticRef.current.index = best;
+                lastHapticRef.current = { index: best, pending: best, at: nowMs };
             }
         }
         setHover(best);
@@ -841,6 +845,8 @@ const ResultChart = ({
     const onPointerDown = (e: React.PointerEvent) => {
         pressRef.current = { x: e.clientX, y: e.clientY };
         scrubRef.current = null;
+        lastHapticRef.current.index = null;
+        lastHapticRef.current.pending = null;
         if (!canPan) {
             if (e.pointerType !== 'mouse') {
                 scrubRef.current = {

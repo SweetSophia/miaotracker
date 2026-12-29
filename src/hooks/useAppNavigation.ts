@@ -421,7 +421,14 @@ export const useAppNavigation = (user: any, session?: UiSession, onLeaveView?: (
     useLayoutEffect(() => {
         const returningToBase = resumeFromRootBackstop();
         if (resuming.current || pending.current) return;
-        if (!returningToBase && adoptExternalStartupEntry()) return;
+        const adopted = !returningToBase ? adoptExternalStartupEntry() : null;
+        if (adopted) {
+            const targetView = availableView(adopted.view);
+            if (targetView !== viewRef.current) {
+                show(targetView, 'forward', false, adopted.under, 'none');
+            }
+            return;
+        }
         const depth = navDepth();
         if (returningToBase || depth > 0) {
             pending.current = { kind: 'land', view: 'home', direction: 'forward', how: 'none' };
@@ -429,6 +436,7 @@ export const useAppNavigation = (user: any, session?: UiSession, onLeaveView?: (
         } else {
             replaceNavEntry('home', 0);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     useLayoutEffect(() => {

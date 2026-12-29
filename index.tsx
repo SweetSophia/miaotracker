@@ -34,14 +34,12 @@ if (new URLSearchParams(window.location.search).get('sim') === 'touch') {
 const container = document.getElementById('root');
 if (container) {
     void (async () => {
-        const guessedLang = guessBootstrapLanguage(
-            typeof localStorage !== 'undefined' ? localStorage : undefined,
-            navigator,
-        );
-        // Fetch the likely locale chunk in parallel with record-store startup,
-        // without delaying React mount / session-history initialization.
-        void preloadLocale(guessedLang).catch(() => undefined);
         try {
+            const storage = typeof localStorage !== 'undefined' ? localStorage : undefined;
+            const guessedLang = guessBootstrapLanguage(storage, navigator);
+            // Fetch the likely locale chunk in parallel with record-store startup,
+            // without delaying React mount / session-history initialization.
+            void preloadLocale(guessedLang).catch(() => undefined);
             const runtime = await createApplicationRuntime(localStorage, window.location.origin, navigator.locks);
             if (__HRT_STORAGE_QUALIFICATION__) {
                 const { installStorageQualification } = await import('./mobile/storageQualification/entry');

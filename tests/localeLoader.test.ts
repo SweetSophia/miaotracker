@@ -10,6 +10,7 @@ import {
     preloadLocale,
     resetLocaleLoaderForTest,
     resolveActiveLanguage,
+    resolveLanguageChoice,
     subscribeLocaleLoader,
     translateLoaded,
 } from '../src/i18n/loader';
@@ -73,7 +74,12 @@ describe('dynamic locale loader', () => {
         expect(translateLoaded('en', 'nonexistent.key')).toBe('nonexistent.key');
     });
 
-    it('resolves active language with the same precedence as LanguageProvider', () => {
+    it('resolves language choice and active language consistently', () => {
+        expect(resolveLanguageChoice({ 'hrt-lang': 'de' }, 'en')).toEqual({ choice: 'de', lang: 'de' });
+        expect(resolveLanguageChoice({}, 'ja')).toEqual({ choice: 'system', lang: 'ja' });
+        expect(resolveLanguageChoice({}, undefined)).toEqual({ choice: 'zh', lang: 'zh' });
+        expect(resolveLanguageChoice({ 'hrt-lang': 'invalid' }, undefined)).toEqual({ choice: 'en', lang: 'en' });
+        expect(resolveLanguageChoice({ 'hrt-lang': 'invalid' }, 'ko')).toEqual({ choice: 'system', lang: 'ko' });
         expect(resolveActiveLanguage({ 'hrt-lang': 'de' }, 'en')).toBe('de');
         expect(resolveActiveLanguage({}, 'ja')).toBe('ja');
         expect(resolveActiveLanguage({}, undefined)).toBe('zh');
