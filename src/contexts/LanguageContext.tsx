@@ -63,14 +63,15 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     const [lastReadyLang, setLastReadyLang] = useState<Lang | null>(() =>
         isLocaleReady(targetLang) ? targetLang : null,
     );
-    const [loadError, setLoadError] = useState(false);
+    const [failedLang, setFailedLang] = useState<Lang | null>(null);
     const targetReady = isLocaleReady(targetLang);
     if (targetReady && lastReadyLang !== targetLang) {
         setLastReadyLang(targetLang);
     }
-    if (targetReady && loadError) {
-        setLoadError(false);
+    if (failedLang !== null && isLocaleReady(failedLang)) {
+        setFailedLang(null);
     }
+    const loadError = failedLang !== null;
     // Keep the last ready language active if a subsequent locale chunk fails to load,
     // rather than exposing raw translation keys.
     const lang: Lang = targetReady ? targetLang : (lastReadyLang ?? targetLang);
@@ -83,18 +84,18 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
             const target: Lang = language === 'system' ? (systemLanguage ?? 'en') : language;
             const apply = () => {
                 if (langRequestIdRef.current !== requestId) return;
-                setLoadError(false);
+                setFailedLang(null);
                 runtime.setPreference('hrt-lang', language === 'system' ? undefined : language);
             };
             if (isLocaleReady(target)) {
                 apply();
                 return;
             }
-            setLoadError(false);
+            setFailedLang(null);
             // Warm the target locale chunk before switching preference so the UI updates without flicker.
             // If loading fails, keep the current working language and surface the error state.
             void preloadLocale(target).then(apply, () => {
-                if (langRequestIdRef.current === requestId) setLoadError(true);
+                if (langRequestIdRef.current === requestId) setFailedLang(target);
             });
         },
         [runtime, systemLanguage],
@@ -106,10 +107,10 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
         let cancelled = false;
         void preloadLocale(targetLang).then(
             () => {
-                if (!cancelled) setLoadError(false);
+                if (!cancelled) setFailedLang(prev => (prev === targetLang ? null : prev));
             },
             () => {
-                if (!cancelled) setLoadError(true);
+                if (!cancelled) setFailedLang(targetLang);
             },
         );
         return () => {

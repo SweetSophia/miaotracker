@@ -25,7 +25,6 @@ import { PixelCatProvider } from './contexts/PixelCatContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoading from './components/PageLoading';
 import { Busy } from './components/icons';
-import { useEscape } from './hooks/useEscape';
 import { isAppTheme, type AppTheme } from './constants';
 import { isColorPalette, type ColorPalette } from './appearance/palettes';
 import { DoseEvent, encryptData } from '../logic';
@@ -57,12 +56,7 @@ import { ModelStatus } from './components/ModelStatus';
 import { useAppNavigation, tabForView, ViewKey } from './hooks/useAppNavigation';
 import { isSteppingBack } from './hooks/navHistory';
 import { appBackOwners, BACK_PRIORITY } from './application/backNavigation';
-import {
-    hasLauncherShortcutBlocker,
-    useLauncherShortcut,
-    useLauncherShortcutBlocker,
-} from './hooks/useLauncherShortcut';
-import { useNativeBackOwner } from './hooks/useNativeBackOwner';
+import { hasLauncherShortcutBlocker, useLauncherShortcut } from './hooks/useLauncherShortcut';
 import { triggerHaptic } from './platform/haptics';
 import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
@@ -131,35 +125,13 @@ import { getBuildTarget, getCapabilities } from './platform/runtime';
 import JsDependencyNotice from './components/JsDependencyNotice';
 import AndroidUpdateNotice from './components/AndroidUpdateNotice';
 import { useAndroidUpdates } from './hooks/useAndroidUpdates';
+import DoseReminderReview from './components/DoseReminderReview';
 import DoseWidgetReview from './components/DoseWidgetReview';
+import QuickLogSheet from './components/QuickLogSheet';
 import { copyText } from './utils/clipboard';
 import { fill } from './utils/regimenText';
 
-const QuickLogSheet = lazyWithRetry(() => import('./components/QuickLogSheet'), 'QuickLogSheet');
-const DoseReminderReview = lazyWithRetry(() => import('./components/DoseReminderReview'), 'DoseReminderReview');
 const UpdatePrompt = lazyWithRetry(() => import('./components/UpdatePrompt'), 'UpdatePrompt');
-
-function QuickLogPendingGuard({ onCancel }: { onCancel: () => void }) {
-    useLauncherShortcutBlocker(true);
-    useNativeBackOwner(onCancel, true, BACK_PRIORITY.modal);
-    useEscape(onCancel, true);
-    return (
-        <div
-            role="status"
-            aria-busy="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim,rgba(0,0,0,0.4))]"
-        >
-            <div className="glass-elevated rounded-full p-3.5 text-[var(--text-muted)]">
-                <Busy size={22} className="animate-spin" aria-hidden="true" />
-            </div>
-        </div>
-    );
-}
-
-function ReminderPendingGuard({ onCancel }: { onCancel: () => void }) {
-    useNativeBackOwner(onCancel, true, BACK_PRIORITY.reminder);
-    return null;
-}
 
 function LocalePendingScreen() {
     const { lang, loadError } = useTranslation();
@@ -173,6 +145,7 @@ function LocalePendingScreen() {
                     className="relative flex min-h-dvh items-center justify-center p-8 text-[var(--text-muted)]"
                 >
                     <Busy size={24} className="animate-spin" aria-hidden="true" />
+                    <span className="sr-only">MiaoTracker</span>
                 </div>
             </>
         );
@@ -1326,17 +1299,15 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         </section>
                     )}
                     {canPresentReminder && reminderTarget && (
-                        <Suspense fallback={<ReminderPendingGuard onCancel={closeReminder} />}>
-                            <DoseReminderReview
-                                key={reminderTarget.token}
-                                match={resolveReminder(reminderTarget, mode, plan, events, currentTime.getTime())}
-                                plan={plan}
-                                saving={reminder.saveStatus === 'saving'}
-                                failed={reminder.saveStatus === 'failed'}
-                                onClose={closeReminder}
-                                onConfirm={() => void confirmReminder()}
-                            />
-                        </Suspense>
+                        <DoseReminderReview
+                            key={reminderTarget.token}
+                            match={resolveReminder(reminderTarget, mode, plan, events, currentTime.getTime())}
+                            plan={plan}
+                            saving={reminder.saveStatus === 'saving'}
+                            failed={reminder.saveStatus === 'failed'}
+                            onClose={closeReminder}
+                            onConfirm={() => void confirmReminder()}
+                        />
                     )}
                     {currentView !== 'home' && reminderTarget && (
                         <p role="status" className="px-4 py-2 text-sm text-muted">
@@ -1806,33 +1777,31 @@ const AppContent = ({ session }: { session: UiSession }) => {
                     quickLogLabel={t('quick_log.aria')}
                 />
                 {isQuickLogSheetOpen && (
-                    <Suspense fallback={<QuickLogPendingGuard onCancel={() => setDoseSheet(null)} />}>
-                        <QuickLogSheet
-                            onClose={() => setDoseSheet(null)}
-                            returnFocusTo={quickLogTriggerRef.current}
-                            onSave={async (ev, replacePreviousPatch) => {
-                                if (!hasCurrentRecords()) return false;
-                                return (await addEvents([ev], replacePreviousPatch)) !== null;
-                            }}
-                            templates={doseTemplates}
-                            onSaveTemplate={addTemplate}
-                            onDeleteTemplate={deleteTemplate}
-                            quickDoses={quickDoses}
-                            onAddQuickDose={addQuickDose}
-                            onDeleteQuickDose={deleteQuickDose}
-                            events={events}
-                            pastDoseActions={historicalDoseActions}
-                            startsWithPastDoses={doseSheet !== 'quick'}
-                            onOpenPastDoseHistory={() => {
-                                setDoseSheet(null);
-                                if (doseSheet === 'history' || !isViewActive('history')) setIsQuickAddOpen(false);
-                                handleViewChange('history');
-                            }}
-                        >
-                            <StorageStatus />
-                            {shortcutFeedback}
-                        </QuickLogSheet>
-                    </Suspense>
+                    <QuickLogSheet
+                        onClose={() => setDoseSheet(null)}
+                        returnFocusTo={quickLogTriggerRef.current}
+                        onSave={async (ev, replacePreviousPatch) => {
+                            if (!hasCurrentRecords()) return false;
+                            return (await addEvents([ev], replacePreviousPatch)) !== null;
+                        }}
+                        templates={doseTemplates}
+                        onSaveTemplate={addTemplate}
+                        onDeleteTemplate={deleteTemplate}
+                        quickDoses={quickDoses}
+                        onAddQuickDose={addQuickDose}
+                        onDeleteQuickDose={deleteQuickDose}
+                        events={events}
+                        pastDoseActions={historicalDoseActions}
+                        startsWithPastDoses={doseSheet !== 'quick'}
+                        onOpenPastDoseHistory={() => {
+                            setDoseSheet(null);
+                            if (doseSheet === 'history' || !isViewActive('history')) setIsQuickAddOpen(false);
+                            handleViewChange('history');
+                        }}
+                    >
+                        <StorageStatus />
+                        {shortcutFeedback}
+                    </QuickLogSheet>
                 )}
             </div>
         </div>

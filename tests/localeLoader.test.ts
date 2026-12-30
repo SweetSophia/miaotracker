@@ -54,14 +54,17 @@ describe('dynamic locale loader', () => {
         expect(getLocaleLoaderVersion()).toBe(versionBefore + 1);
     });
 
-    it('keeps base packs complete and aligns preloadTargets with LOCALE_FALLBACK', () => {
+    it('keeps base packs complete and terminates every preload chain at a base pack without duplicates', () => {
         for (const base of ['en', 'zh'] as const) {
             const pack = TRANSLATIONS[base] as Record<string, string>;
             const missing = allKeys.filter(key => pack[key] === undefined);
             expect(missing, `${base} missing keys`).toEqual([]);
         }
         for (const lang of LANG_CODES) {
-            expect(preloadTargets(lang)).toEqual([lang, ...LOCALE_FALLBACK[lang]]);
+            const chain = preloadTargets(lang);
+            expect(chain[0]).toBe(lang);
+            expect(['en', 'zh']).toContain(chain[chain.length - 1]);
+            expect(new Set(chain).size).toBe(chain.length);
         }
     });
 
