@@ -220,7 +220,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
     onDone,
 }) => {
     const isMounted = useMounted();
-    const { t, lang, choice, setLang } = useTranslation();
+    const { t, lang, choice, loadError, setLang } = useTranslation();
     const { mode, setMode, isTransmasc } = useHRTMode();
     const runtime = useApplicationRuntime();
     const { showDialog } = useDialog();
@@ -338,6 +338,21 @@ const Onboarding: React.FC<OnboardingProps> = ({
                         );
                     })}
                 </div>
+                {loadError && (
+                    <div
+                        role="alert"
+                        className="glass-lens mx-auto mt-3 flex max-w-sm flex-wrap items-center justify-between gap-3 p-3 text-start"
+                    >
+                        <p className="text-xs leading-relaxed text-[var(--danger)]">{t('error.body')}</p>
+                        <button
+                            type="button"
+                            className="btn-secondary btn-sm shrink-0"
+                            onClick={() => window.location.reload()}
+                        >
+                            {t('error.reload')}
+                        </button>
+                    </div>
+                )}
             </div>
             {/* Narrower than the step's max-w-md: the labels are one or two
                 words, and across the full column the check would drift far

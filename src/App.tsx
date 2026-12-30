@@ -135,22 +135,21 @@ const UpdatePrompt = lazyWithRetry(() => import('./components/UpdatePrompt'), 'U
 
 function LocalePendingScreen() {
     const { lang, loadError } = useTranslation();
+    const copy = BOOTSTRAP_COPY[lang] ?? BOOTSTRAP_COPY.en;
     if (!loadError) {
         return (
             <>
                 <div className="atmosphere-canvas" aria-hidden="true" />
                 <div
                     role="status"
-                    aria-busy="true"
                     className="relative flex min-h-dvh items-center justify-center p-8 text-[var(--text-muted)]"
                 >
                     <Busy size={24} className="animate-spin" aria-hidden="true" />
-                    <span className="sr-only">MiaoTracker</span>
+                    <span className="sr-only">{copy['common.loading']}</span>
                 </div>
             </>
         );
     }
-    const copy = BOOTSTRAP_COPY[lang] ?? BOOTSTRAP_COPY.en;
     return (
         <>
             <div className="atmosphere-canvas" aria-hidden="true" />

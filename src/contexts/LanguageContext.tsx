@@ -63,12 +63,18 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
     const [lastReadyLang, setLastReadyLang] = useState<Lang | null>(() =>
         isLocaleReady(targetLang) ? targetLang : null,
     );
+    const [prevTargetLang, setPrevTargetLang] = useState<Lang>(targetLang);
     const [failedLang, setFailedLang] = useState<Lang | null>(null);
     const targetReady = isLocaleReady(targetLang);
     if (targetReady && lastReadyLang !== targetLang) {
         setLastReadyLang(targetLang);
     }
-    if (failedLang !== null && isLocaleReady(failedLang)) {
+    if (prevTargetLang !== targetLang) {
+        setPrevTargetLang(targetLang);
+        if (failedLang !== null) {
+            setFailedLang(null);
+        }
+    } else if (failedLang !== null && isLocaleReady(failedLang)) {
         setFailedLang(null);
     }
     const loadError = failedLang !== null;
@@ -104,13 +110,18 @@ export const LanguageProvider = ({ children }: { children: React.ReactNode }) =>
 
     useEffect(() => {
         if (targetReady) return;
+        const requestId = ++langRequestIdRef.current;
         let cancelled = false;
         void preloadLocale(targetLang).then(
             () => {
-                if (!cancelled) setFailedLang(prev => (prev === targetLang ? null : prev));
+                if (!cancelled && langRequestIdRef.current === requestId) {
+                    setFailedLang(prev => (prev === targetLang ? null : prev));
+                }
             },
             () => {
-                if (!cancelled) setFailedLang(targetLang);
+                if (!cancelled && langRequestIdRef.current === requestId) {
+                    setFailedLang(targetLang);
+                }
             },
         );
         return () => {
