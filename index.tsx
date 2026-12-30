@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import './src/index.css';
 import App from './src/App';
@@ -8,7 +9,9 @@ import { watchInputMode } from './src/utils/inputMode';
 import { createApplicationRuntime } from './src/application/bootstrap';
 import { RuntimeProvider } from './src/contexts/RecordsContext';
 import { getBuildTarget } from './src/platform/runtime';
-import { TRANSLATIONS } from './src/i18n/translations';
+import { notifyFirstPaintReady } from './src/platform/haptics';
+import { BOOTSTRAP_COPY } from './src/i18n/bootstrapCopy';
+import { guessBootstrapLanguage, preloadLocale } from './src/i18n/loader';
 import { browserLanguage } from './src/i18n/preferredLanguage';
 
 if (getBuildTarget() === 'web') watchForAppUpdates();
@@ -32,22 +35,30 @@ const container = document.getElementById('root');
 if (container) {
     void (async () => {
         try {
+            const storage = typeof localStorage !== 'undefined' ? localStorage : undefined;
+            const guessedLang = guessBootstrapLanguage(storage, navigator);
+            // Fetch the likely locale chunk in parallel with record-store startup,
+            // without delaying React mount / session-history initialization.
+            void preloadLocale(guessedLang).catch(() => undefined);
             const runtime = await createApplicationRuntime(localStorage, window.location.origin, navigator.locks);
             if (__HRT_STORAGE_QUALIFICATION__) {
                 const { installStorageQualification } = await import('./mobile/storageQualification/entry');
                 installStorageQualification(runtime);
             }
             const root = createRoot(container);
-            root.render(
-                <React.StrictMode>
-                    <RuntimeProvider value={runtime}>
-                        <App />
-                    </RuntimeProvider>
-                </React.StrictMode>,
-            );
+            flushSync(() => {
+                root.render(
+                    <React.StrictMode>
+                        <RuntimeProvider value={runtime}>
+                            <App />
+                        </RuntimeProvider>
+                    </React.StrictMode>,
+                );
+            });
         } catch (err) {
+            notifyFirstPaintReady();
             const language = __HRT_NATIVE_RECORDS__ ? browserLanguage(navigator) : 'en';
-            const nativeCopy = __HRT_NATIVE_RECORDS__ ? TRANSLATIONS[language] : undefined;
+            const nativeCopy = __HRT_NATIVE_RECORDS__ ? BOOTSTRAP_COPY[language] : undefined;
             if (nativeCopy) console.error('Native record initialization failed');
             else console.error('Local record initialization failed:', err);
             const panel = document.createElement('main');

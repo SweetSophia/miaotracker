@@ -26,6 +26,7 @@ import { useHRTMode } from '../contexts/HRTModeContext';
 import { useElementSize } from '../hooks/useElementSize';
 import { Icon } from './icons';
 import { MOOD_META, type DailyCheckIn } from '../utils/checkIns';
+import { triggerHaptic } from '../platform/haptics';
 import Segmented from './Segmented';
 
 const HOUR = 3600000;
@@ -318,10 +319,23 @@ const ResultChart = ({
         moved: boolean;
         pointerId: number;
     } | null>(null);
+    // Horizontal touch-scrub intent when the window is not pannable (e.g. "All"),
+    // so vertical page scrolling never fights chart inspection.
+    const scrubRef = useRef<{
+        startX: number;
+        startY: number;
+        active: boolean;
+        pointerId: number;
+    } | null>(null);
+    const lastHapticRef = useRef<{ index: number | null; at: number }>({
+        index: null,
+        at: 0,
+    });
     // Where the current press went down, pan or no pan, so lifting can tell a tap from a swipe.
     const pressRef = useRef<{ x: number; y: number } | null>(null);
 
     const selectRange = (r: RangeKey) => {
+        if (r !== range) triggerHaptic('select');
         setRange(r);
         setPanOffset(0);
     };
@@ -790,11 +804,12 @@ const ResultChart = ({
         vals.length < 2 || Math.abs(y(vals[0]) - y(vals[1])) >= gap * ui;
 
     // Hover lookup — nearest sample to the pointer.
-    const updateHover = (clientX: number) => {
+    const updateHover = (clientX: number, withHaptic = false) => {
         if (!plotEl || data.length === 0) return;
         const rect = plotEl.getBoundingClientRect();
         const px = clientX - rect.left;
         if (px < mL || px > mL + plotW) {
+            lastHapticRef.current.index = null;
             setHover(null);
             return;
         }
@@ -809,12 +824,38 @@ const ResultChart = ({
                 best = i;
             }
         }
+        if (withHaptic && best !== lastHapticRef.current.index) {
+            const hx = X(data[best].t);
+            const onMarker =
+                labPoints.some(l => Math.abs(X(l.t) - hx) <= 14 * ui) ||
+                checkInPoints.some(item => Math.abs(X(item.t) - hx) <= 14 * ui);
+            const nowMs = performance.now();
+            const minGapMs = onMarker ? 24 : 45;
+            if (nowMs - lastHapticRef.current.at >= minGapMs) {
+                triggerHaptic(onMarker ? 'select' : 'tick');
+                lastHapticRef.current = { index: best, at: nowMs };
+            } else {
+                lastHapticRef.current.index = best;
+            }
+        }
         setHover(best);
     };
 
     const onPointerDown = (e: React.PointerEvent) => {
         pressRef.current = { x: e.clientX, y: e.clientY };
-        if (!canPan) return;
+        scrubRef.current = null;
+        lastHapticRef.current.index = null;
+        if (!canPan) {
+            if (e.pointerType !== 'mouse') {
+                scrubRef.current = {
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    active: false,
+                    pointerId: e.pointerId,
+                };
+            }
+            return;
+        }
         dragRef.current = {
             startX: e.clientX,
             startY: e.clientY,
@@ -835,6 +876,7 @@ const ResultChart = ({
                 if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
                     drag.moved = true;
                     setDragging(true);
+                    lastHapticRef.current.index = null;
                     setHover(null);
                     // Capture so the pan keeps tracking even if the finger leaves the SVG.
                     try {
@@ -858,12 +900,36 @@ const ResultChart = ({
             }
             return;
         }
+        const scrub = scrubRef.current;
+        if (scrub) {
+            const dx = e.clientX - scrub.startX;
+            const dy = e.clientY - scrub.startY;
+            if (!scrub.active) {
+                if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+                    scrub.active = true;
+                    try {
+                        e.currentTarget.setPointerCapture(scrub.pointerId);
+                    } catch {
+                        /* ignore */
+                    }
+                } else if (Math.abs(dy) > 6) {
+                    scrubRef.current = null;
+                    pressRef.current = null;
+                    return;
+                } else {
+                    return;
+                }
+            }
+            updateHover(e.clientX, true);
+            return;
+        }
         if (e.pointerType === 'touch' && !pressRef.current) return;
         updateHover(e.clientX);
     };
 
     const endDrag = (e?: React.PointerEvent) => {
         const drag = dragRef.current;
+        const scrub = scrubRef.current;
         if (drag && e) {
             try {
                 e.currentTarget.releasePointerCapture(drag.pointerId);
@@ -871,7 +937,15 @@ const ResultChart = ({
                 /* ignore */
             }
         }
+        if (scrub?.active && e) {
+            try {
+                e.currentTarget.releasePointerCapture(scrub.pointerId);
+            } catch {
+                /* ignore */
+            }
+        }
         dragRef.current = null;
+        scrubRef.current = null;
         pressRef.current = null;
         if (dragging) setDragging(false);
     };
@@ -887,14 +961,16 @@ const ResultChart = ({
     const onPointerUp = (e: React.PointerEvent) => {
         const press = pressRef.current;
         const panned = !!dragRef.current?.moved;
+        const scrubbed = !!scrubRef.current?.active;
         endDrag(e);
-        if (e.pointerType === 'mouse' || !press || panned) return;
+        if (e.pointerType === 'mouse' || !press || panned || scrubbed) return;
         if (Math.abs(e.clientX - press.x) > 10 || Math.abs(e.clientY - press.y) > 10) return;
         if (onPointClick && (e.target as Element).closest?.('[data-dose-marker]')) {
+            lastHapticRef.current.index = null;
             setHover(null);
             return;
         }
-        updateHover(e.clientX);
+        updateHover(e.clientX, true);
     };
 
     // A press that turns into a page scroll ends in a cancel, not a lift, and
@@ -902,13 +978,19 @@ const ResultChart = ({
     // cancel clears it: scrolling past the chart leaves no readout behind.
     const onPointerCancel = (e: React.PointerEvent) => {
         endDrag(e);
-        if (e.pointerType !== 'mouse') setHover(null);
+        if (e.pointerType !== 'mouse') {
+            lastHapticRef.current.index = null;
+            setHover(null);
+        }
     };
 
     // Only a mouse leaving means "done looking"; see onPointerUp.
     const onPointerLeave = (e: React.PointerEvent) => {
         endDrag(e);
-        if (e.pointerType === 'mouse') setHover(null);
+        if (e.pointerType === 'mouse') {
+            lastHapticRef.current.index = null;
+            setHover(null);
+        }
     };
 
     // A tapped readout is dismissed by the next press anywhere outside the
@@ -918,7 +1000,10 @@ const ResultChart = ({
     useEffect(() => {
         if (!hovering || !plotEl) return;
         const dismiss = (e: PointerEvent) => {
-            if (!plotEl.contains(e.target as Node)) setHover(null);
+            if (!plotEl.contains(e.target as Node)) {
+                lastHapticRef.current.index = null;
+                setHover(null);
+            }
         };
         window.addEventListener('pointerdown', dismiss, true);
         return () => window.removeEventListener('pointerdown', dismiss, true);
@@ -1616,7 +1701,10 @@ const ResultChart = ({
                         <button
                             type="button"
                             aria-pressed={showCheckIns}
-                            onClick={() => setShowCheckIns(prev => !prev)}
+                            onClick={() => {
+                                triggerHaptic('select');
+                                setShowCheckIns(prev => !prev);
+                            }}
                             className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs transition-colors hover:bg-[var(--surface-hover)] ${
                                 showCheckIns ? 'text-[var(--text)]' : 'text-[var(--text-muted)] opacity-70'
                             }`}

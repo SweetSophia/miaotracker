@@ -424,7 +424,7 @@ Treat these as hard constraints, not suggestions:
 ### Web and Android source boundaries
 
 Only the Android build packages the sources listed in `src/data/coveredFiles.ts`.
-Web builds use Vite aliases for the Android language, Back, launcher,
+Web builds use Vite aliases for the Android language, Back, haptics, launcher,
 reminder, update and widget integrations and the Android license viewer.
 Keep `useLauncherShortcut` shared. Its editor guard protects drafts when
 Quick Log falls back to inline entry on browsers without native dialogs.

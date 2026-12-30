@@ -29,6 +29,7 @@ interface HrtNativeStoragePlugin {
     execute(request: NativeStorageRequest): Promise<NativeStorageResponse>;
     publishHormoneWidget(options: HormoneWidgetEstimate): Promise<{ stored?: boolean } | void>;
     setHormoneWidgetLocale(options: { locale: string }): Promise<void>;
+    notifyFirstPaint(): Promise<void>;
 }
 
 let nativeStorage: HrtNativeStoragePlugin | undefined;
@@ -36,6 +37,7 @@ const getNativeStorage = () => (nativeStorage ??= registerPlugin<HrtNativeStorag
 export const publishHormoneWidget = (estimate: HormoneWidgetEstimate) =>
     getNativeStorage().publishHormoneWidget(estimate);
 export const setHormoneWidgetLocale = (locale: string) => getNativeStorage().setHormoneWidgetLocale({ locale });
+export const notifyAndroidFirstPaint = () => getNativeStorage().notifyFirstPaint();
 
 export function createNativeStores(): { records: RecordStore; secrets: SecretStore } {
     if (

@@ -1420,3 +1420,126 @@ test('enlarged Quick Log prompt in a very short viewport reveals the initially f
         })
         .toBe(true);
 });
+
+test('Quick Log header drag ignores hover after a missed mouseup outside the header and ignores paused short drags', async ({
+    page,
+}) => {
+    const dialog = await openSheet(page);
+    const title = dialog.getByRole('heading', { name: 'Add dose', exact: true });
+    // Wait for the dialog entrance transform transition to settle before measuring header coordinates.
+    await expect.poll(() => dialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    const measureHeaderCenter = async () => {
+        const box = await title.boundingBox();
+        expect(box).not.toBeNull();
+        return { hx: box!.x + box!.width / 2, hy: box!.y + box!.height / 2 };
+    };
+
+    // 1) Press on header, jump outside in one step, release outside, then hover back with no button held.
+    let { hx, hy } = await measureHeaderCenter();
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 200);
+    await page.mouse.up();
+    await page.mouse.move(hx, hy);
+    await page.mouse.move(hx, hy + 18);
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => (el as HTMLElement).style.transform)).toBe('');
+
+    // 2) Short drag (60 px) followed by a >100 ms pause before lift snaps back instead of dismissing as a flick.
+    ({ hx, hy } = await measureHeaderCenter());
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 60, { steps: 6 });
+    await page.waitForTimeout(180);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+
+    // 3) Full downward drag past threshold (>= 96 px) dismisses the sheet.
+    ({ hx, hy } = await measureHeaderCenter());
+    await page.mouse.move(hx, hy);
+    await page.mouse.down();
+    await page.mouse.move(hx, hy + 140, { steps: 8 });
+    await page.mouse.up();
+    await expect(dialog).toHaveCount(0);
+});
+
+test('Quick Log owns Back and Escape priority immediately while DoseForm is still loading', async ({ page }) => {
+    await page.addInitScript(() => {
+        if (!localStorage.getItem('hrt-events')) {
+            localStorage.setItem(
+                'hrt-events',
+                JSON.stringify([
+                    {
+                        id: 'synthetic-clear-guard',
+                        route: 'oral',
+                        ester: 'EV',
+                        doseMG: 2,
+                        timeH: Math.floor(Date.now() / 3_600_000) - 4,
+                        extras: {},
+                    },
+                ]),
+            );
+        }
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /^General/ }).click();
+    await page.getByRole('button', { name: /^Language/ }).click();
+    await expect(page.getByRole('heading', { name: /^Language\b/ })).toBeVisible();
+
+    let releaseDoseForm: (() => void) | null = null;
+    const doseFormHeld = new Promise<void>(resolve => {
+        releaseDoseForm = resolve;
+    });
+    let doseFormResumed: (() => void) | null = null;
+    const doseFormDone = new Promise<void>(resolve => {
+        doseFormResumed = resolve;
+    });
+    let doseFormRequested = false;
+    await page.route('**/assets/DoseForm-*.js', async route => {
+        doseFormRequested = true;
+        await doseFormHeld;
+        await route.continue();
+        doseFormResumed?.();
+    });
+
+    try {
+        await launcher(page).click();
+        await expect(sheet(page)).toBeVisible();
+        await expect(sheet(page).getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+
+        // Browser Back closes Quick Log without navigating the Language page underneath.
+        await page.goBack();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: /^Language\b/ })).toBeVisible();
+
+        // Reopen while DoseForm is still held; Escape also closes the modal immediately.
+        await launcher(page).click();
+        await expect(sheet(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: /^Language\b/ })).toBeVisible();
+
+        // With a background confirmation open while DoseForm is held, Escape closes Quick Log
+        // and leaves the background confirmation intact.
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await page.getByRole('button', { name: /^Data\b/ }).click();
+        await page.getByRole('button', { name: /^Clear all dose records/ }).click();
+        const backgroundConfirm = page
+            .getByRole('group')
+            .filter({ has: page.getByRole('button', { name: 'Keep it' }) });
+        await expect(backgroundConfirm).toBeVisible();
+        await launcher(page).click();
+        await expect(sheet(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(backgroundConfirm).toBeVisible();
+    } finally {
+        releaseDoseForm?.();
+        if (doseFormRequested) {
+            await doseFormDone;
+        }
+        await page.unroute('**/assets/DoseForm-*.js');
+    }
+});

@@ -6,6 +6,7 @@ import { APP_THEMES } from '../src/constants';
 import { PK_SANDBOX_MODELS } from '../src/domain/pkSandbox';
 import { Route } from '../src/domain/types';
 import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
+import { BOOTSTRAP_COPY, BOOTSTRAP_COPY_KEYS } from '../src/i18n/bootstrapCopy';
 import { DOSE_WIDGET_COPY } from '../src/i18n/doseWidgetCopy';
 import { CHECK_IN_COPY } from '../src/i18n/checkInCopy';
 import { HELP_COPY } from '../src/i18n/helpCopy';
@@ -424,4 +425,16 @@ it('German share copy stays distinct from English and keeps every placeholder', 
         expect(placeholders(de[key]), key).toEqual(placeholders(en[key]));
         if (!sharedBadge.has(key)) expect(de[key], key).not.toBe(en[key]);
     }
+});
+
+describe('bootstrap copy parity', () => {
+    it('matches the full language packs verbatim for every locale and startup key', () => {
+        expect(Object.keys(BOOTSTRAP_COPY).sort()).toEqual([...locales].sort());
+        for (const locale of locales) {
+            const pack: Record<string, string> = TRANSLATIONS[locale];
+            for (const key of BOOTSTRAP_COPY_KEYS) {
+                expect(BOOTSTRAP_COPY[locale][key], `${locale} ${key}`).toBe(pack[key]);
+            }
+        }
+    });
 });

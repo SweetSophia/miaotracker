@@ -41,6 +41,14 @@ export async function connectAndroidLanguage() {
     return undefined;
 }
 
+export function triggerHaptic() {
+    return undefined;
+}
+
+export function notifyFirstPaintReady() {
+    return undefined;
+}
+
 export default function MobileLicenses() {
     return null;
 }

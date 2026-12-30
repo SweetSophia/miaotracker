@@ -9,6 +9,7 @@ import { runViewMove, type ViewMove } from '../motion/viewMove';
 import { useTranslation } from '../contexts/LanguageContext';
 import { getCapabilities } from '../platform/runtime';
 import {
+    adoptExternalStartupEntry,
     claimNavigationIntent,
     currentTraversalTarget,
     depthLeft,
@@ -417,9 +418,17 @@ export const useAppNavigation = (user: any, session?: UiSession, onLeaveView?: (
     // finds its pages still in history, so step back to the base entry rather
     // than leave them there for Back to replay. `pending` also keeps this from
     // stepping back twice should it ever run twice (a remount, or Strict Mode).
-    useEffect(() => {
+    useLayoutEffect(() => {
         const returningToBase = resumeFromRootBackstop();
         if (resuming.current || pending.current) return;
+        const adopted = !returningToBase ? adoptExternalStartupEntry() : null;
+        if (adopted) {
+            const targetView = availableView(adopted.view);
+            if (targetView !== viewRef.current) {
+                show(targetView, 'forward', false, adopted.under, 'none');
+            }
+            return;
+        }
         const depth = navDepth();
         if (returningToBase || depth > 0) {
             pending.current = { kind: 'land', view: 'home', direction: 'forward', how: 'none' };
@@ -427,9 +436,10 @@ export const useAppNavigation = (user: any, session?: UiSession, onLeaveView?: (
         } else {
             replaceNavEntry('home', 0);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const isOrphanedForward = (entry: NavEntry) => {
             const left = depthLeft();
             return entry.depth > left && parentOf(entry.view) !== viewRef.current && entry.under !== viewRef.current;

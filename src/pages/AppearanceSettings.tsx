@@ -4,6 +4,7 @@ import PageHeader, { PAGE_COLUMN } from '../components/PageHeader';
 import Switch from '../components/Switch';
 import Tick from '../components/Tick';
 import { useTranslation } from '../contexts/LanguageContext';
+import { triggerHaptic } from '../platform/haptics';
 import { APP_THEMES, type AppTheme } from '../constants';
 
 interface AppearanceSettingsProps {
@@ -104,7 +105,10 @@ const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                         <button
                             key={value}
                             type="button"
-                            onClick={() => setTheme(value)}
+                            onClick={() => {
+                                if (value !== theme) triggerHaptic('select');
+                                setTheme(value);
+                            }}
                             aria-pressed={theme === value}
                             className={ROW}
                         >
@@ -133,7 +137,10 @@ const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                             <button
                                 key={value}
                                 type="button"
-                                onClick={() => setPalette(value)}
+                                onClick={() => {
+                                    if (value !== palette) triggerHaptic('select');
+                                    setPalette(value);
+                                }}
                                 aria-pressed={paletteDisabled ? undefined : selected}
                                 disabled={paletteDisabled}
                                 className={`${ROW} disabled:text-[var(--text-muted)]`}
@@ -171,7 +178,10 @@ const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
                                 id={reducedId}
                                 checked={systemSolid || reducedTransparency}
                                 disabled={systemSolid}
-                                onChange={setReducedTransparency}
+                                onChange={next => {
+                                    triggerHaptic('select');
+                                    setReducedTransparency(next);
+                                }}
                                 label={reducedLabel}
                                 describedBy={`${reducedId}-desc`}
                             />

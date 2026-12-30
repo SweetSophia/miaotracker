@@ -2,6 +2,7 @@
 
 package org.askarys.hrttracker.storage;
 
+import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
 import androidx.webkit.WebViewFeature;
@@ -10,10 +11,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.json.JSONException;
-import org.json.JSONObject;
+import org.askarys.hrttracker.spike.MainActivity;
 import org.askarys.hrttracker.widgets.DoseWidgetProvider;
 import org.askarys.hrttracker.widgets.HormoneWidgetProvider;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Qualified bundled Android UI only. No file, alias, backend, or reset API. */
 @CapacitorPlugin(name = "HrtNativeStorage")
@@ -36,6 +38,18 @@ public final class HrtNativeStoragePlugin extends Plugin {
             && bridge.getAllowedOriginRules().equals(Collections.singleton("https://localhost"));
         records = new EncryptedRecordStore(getContext(), StorageBridgeProtocol.STORE_ID, StorageBridgeProtocol.BACKEND);
         secrets = new NativeSecretStore(getContext(), StorageBridgeProtocol.STORE_ID);
+        if (supported) {
+            // Pre-warm Keystore key unwrapping and SQLCipher opening in parallel with WebView JS boot.
+            final EncryptedRecordStore prewarmStore = records;
+            IO.execute(() -> {
+                if (destroyed) return;
+                try {
+                    prewarmStore.initialize();
+                } catch (Exception | LinkageError ignored) {
+                    // Never log health data or paths; an explicit JS initialize() surfaces any real failure.
+                }
+            });
+        }
     }
 
     static boolean bundledUrl(String url) {
@@ -104,6 +118,20 @@ public final class HrtNativeStoragePlugin extends Plugin {
     @PluginMethod public void setHormoneWidgetLocale(PluginCall call) {
         runOnBundledHost(call, () -> {
             HormoneWidgetProvider.updateLanguage(getContext(), call.getData().optString("locale"), records);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod public void notifyFirstPaint(PluginCall call) {
+        bridge.executeOnMainThread(() -> {
+            if (destroyed || !supported || !bundledUrl(bridge.getWebView().getUrl())) {
+                call.resolve();
+                return;
+            }
+            Activity activity = getActivity();
+            if (activity instanceof MainActivity) {
+                ((MainActivity) activity).markFirstPaintReady();
+            }
             call.resolve();
         });
     }

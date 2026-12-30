@@ -24,6 +24,7 @@ import { HRTModeProvider, useHRTMode } from './contexts/HRTModeContext';
 import { PixelCatProvider } from './contexts/PixelCatContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoading from './components/PageLoading';
+import { Busy } from './components/icons';
 import { isAppTheme, type AppTheme } from './constants';
 import { isColorPalette, type ColorPalette } from './appearance/palettes';
 import { DoseEvent, encryptData } from '../logic';
@@ -56,27 +57,28 @@ import { useAppNavigation, tabForView, ViewKey } from './hooks/useAppNavigation'
 import { isSteppingBack } from './hooks/navHistory';
 import { appBackOwners, BACK_PRIORITY } from './application/backNavigation';
 import { hasLauncherShortcutBlocker, useLauncherShortcut } from './hooks/useLauncherShortcut';
+import { triggerHaptic } from './platform/haptics';
+import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
 import { useDoseWidgets } from './hooks/useDoseWidgets';
 import { useHormoneWidget } from './hooks/useHormoneWidget';
-import DoseReminderReview from './components/DoseReminderReview';
-import DoseWidgetReview from './components/DoseWidgetReview';
 import { useLiveShareSync } from './hooks/useLiveShareSync';
 import { describeSyncError, useCloudSync } from './hooks/useCloudSync';
 
 import Sidebar from './components/Sidebar';
 import BottomNav from './components/BottomNav';
-import QuickLogSheet from './components/QuickLogSheet';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { supportsViewTransitions } from './motion/viewMove';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { cloudService } from './services/cloud';
 
-// Pages
+// Pages & secondary overlays
 import Home from './pages/Home';
-import PublicShare from './pages/PublicShare';
-import Onboarding, { markOnboardingSeen, shouldShowOnboarding } from './pages/Onboarding';
+import { markOnboardingSeen, ONBOARDING_KEY, shouldShowOnboarding } from './utils/onboardingState';
 import { parseShareFragment } from './services/shareCrypto';
 import {
+    Onboarding,
+    PublicShare,
     Plan,
     Forecast,
     Supplies,
@@ -121,14 +123,61 @@ import { HELP_CATEGORIES, visibleHelpCategories } from './content/help/catalog';
 import { readHelpPlatform } from './content/help/platform';
 import { getBuildTarget, getCapabilities } from './platform/runtime';
 import JsDependencyNotice from './components/JsDependencyNotice';
-import UpdatePrompt from './components/UpdatePrompt';
 import AndroidUpdateNotice from './components/AndroidUpdateNotice';
 import { useAndroidUpdates } from './hooks/useAndroidUpdates';
+import DoseReminderReview from './components/DoseReminderReview';
+import DoseWidgetReview from './components/DoseWidgetReview';
+import QuickLogSheet from './components/QuickLogSheet';
 import { copyText } from './utils/clipboard';
 import { fill } from './utils/regimenText';
 
+const UpdatePrompt = lazyWithRetry(() => import('./components/UpdatePrompt'), 'UpdatePrompt');
+
+function LocalePendingScreen() {
+    const { lang, loadError } = useTranslation();
+    const copy = BOOTSTRAP_COPY[lang] ?? BOOTSTRAP_COPY.en;
+    if (!loadError) {
+        return (
+            <>
+                <div className="atmosphere-canvas" aria-hidden="true" />
+                <div
+                    role="status"
+                    className="relative flex min-h-dvh items-center justify-center p-8 text-[var(--text-muted)]"
+                >
+                    <Busy size={24} className="animate-spin" aria-hidden="true" />
+                    <span className="sr-only">{copy['common.loading']}</span>
+                </div>
+            </>
+        );
+    }
+    return (
+        <>
+            <div className="atmosphere-canvas" aria-hidden="true" />
+            <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center p-6 text-center">
+                <div className="glass-lens w-full p-6">
+                    <h1 className="font-display text-lg font-semibold text-[var(--text)]">{copy['error.title']}</h1>
+                    <p className="mt-2 text-sm text-[var(--text-muted)]">{copy['error.body']}</p>
+                    <button type="button" className="btn-primary mt-4" onClick={() => window.location.reload()}>
+                        {copy['error.reload']}
+                    </button>
+                </div>
+            </main>
+        </>
+    );
+}
+
+function PublicShareGate({ token, shareKey }: { token: string | null; shareKey: string | null }) {
+    const { ready } = useTranslation();
+    if (!ready) return <LocalePendingScreen />;
+    return (
+        <Suspense fallback={<PageLoading />}>
+            <PublicShare token={token} shareKey={shareKey} />
+        </Suspense>
+    );
+}
+
 const AppContent = ({ session }: { session: UiSession }) => {
-    const { t, lang, choice, systemLanguage } = useTranslation();
+    const { t, lang, choice, systemLanguage, ready: localeReady } = useTranslation();
     const { showDialog } = useDialog();
     const { mode } = useHRTMode();
     const { user, token, logout } = useAuth();
@@ -390,9 +439,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 setShortcutNotice(attempt => attempt + 1);
                 return;
             }
+            triggerHaptic('select');
             openDoseEntry();
             return;
         }
+        triggerHaptic('select');
         quickLogTriggerRef.current =
             trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         setDoseSheet('quick');
@@ -402,7 +453,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         setOfferPastDoses(false);
         setDoseSheet(source);
     };
-    useLauncherShortcut(showOnboarding ? null : t('btn.add'), action => {
+    useLauncherShortcut(showOnboarding || !localeReady ? null : t('btn.add'), action => {
         if (showOnboarding || (!isQuickLogSheetOpen && currentView === 'history' && isQuickAddOpen)) return;
         if (
             isSteppingBack() ||
@@ -429,11 +480,13 @@ const AppContent = ({ session }: { session: UiSession }) => {
         recordRevision,
         reminderResync,
         currentTime.getTime(),
-        {
-            title: t('doseReminder.notificationTitle'),
-            body: t('doseReminder.notificationBody'),
-            channel: t('doseReminder.channel'),
-        },
+        localeReady
+            ? {
+                  title: t('doseReminder.notificationTitle'),
+                  body: t('doseReminder.notificationBody'),
+                  channel: t('doseReminder.channel'),
+              }
+            : { title: '', body: '', channel: '' },
         target => {
             if (!hasCurrentRecords()) return;
             reminderReview.enqueue(target);
@@ -453,11 +506,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
         },
     );
     const isWidgetReady = useCallback(
-        () => !showOnboarding && hasCurrentRecords(),
-        [showOnboarding, hasCurrentRecords],
+        () => localeReady && !showOnboarding && hasCurrentRecords(),
+        [localeReady, showOnboarding, hasCurrentRecords],
     );
     useHormoneWidget(
-        !showOnboarding,
+        localeReady && !showOnboarding,
         modelStatus === 'ready' && modelNowMs === currentTime.getTime() ? modelNowMs : undefined,
         currentLevel,
         currentT,
@@ -486,7 +539,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         appBackOwners.subscribe,
         () => !!reminderTarget && appBackOwners.hasActiveOwner(BACK_PRIORITY.form),
     );
-    const canPresentReminder = !showOnboarding && currentView === 'home' && !reminderBlocked;
+    const canPresentReminder = localeReady && !showOnboarding && currentView === 'home' && !reminderBlocked;
     const acknowledgeReminder = doseReminders?.acknowledgeOpen;
     const presentedToken = canPresentReminder ? reminderTarget?.token : undefined;
     useEffect(() => {
@@ -1095,33 +1148,39 @@ const AppContent = ({ session }: { session: UiSession }) => {
     // Takes over the whole screen rather than sitting in the view stack: the
     // intro is where language and HRT mode get chosen, and leaving the nav up
     // would let someone tab away with both still on their defaults.
+    // Hold visible output until the active locale chunk is ready so raw keys
+    // never flash, while navigation hooks above stay synchronously initialized.
+    if (!localeReady) return <LocalePendingScreen />;
+
     if (showOnboarding) {
         return (
             <>
                 <div className="atmosphere-canvas" aria-hidden="true" />
                 <StorageStatus />
-                <Onboarding
-                    runDemo={runDemo}
-                    session={session}
-                    languageOptions={languageOptions}
-                    weight={weight}
-                    onWeightChange={setWeight}
-                    plan={plan}
-                    nowMs={currentTime.getTime()}
-                    onAddPlanItem={savePlanItem}
-                    onDeletePlanItem={deletePlanItem}
-                    onDone={() => {
-                        const firstRun = shouldShowOnboarding(runtime);
-                        markOnboardingSeen(runtime);
-                        if (runtime.getState().device['app-onboarded'] !== 'true') return;
-                        setShowOnboarding(false);
-                        if (firstRun) setOfferPastDoses(true);
-                        if (reminderTarget) {
-                            refreshCurrentTime();
-                            handleViewChange('home');
-                        }
-                    }}
-                />
+                <Suspense fallback={<PageLoading />}>
+                    <Onboarding
+                        runDemo={runDemo}
+                        session={session}
+                        languageOptions={languageOptions}
+                        weight={weight}
+                        onWeightChange={setWeight}
+                        plan={plan}
+                        nowMs={currentTime.getTime()}
+                        onAddPlanItem={savePlanItem}
+                        onDeletePlanItem={deletePlanItem}
+                        onDone={() => {
+                            const firstRun = shouldShowOnboarding(runtime);
+                            markOnboardingSeen(runtime);
+                            if (runtime.getState().device[ONBOARDING_KEY] !== 'true') return;
+                            setShowOnboarding(false);
+                            if (firstRun) setOfferPastDoses(true);
+                            if (reminderTarget) {
+                                refreshCurrentTime();
+                                handleViewChange('home');
+                            }
+                        }}
+                    />
+                </Suspense>
             </>
         );
     }
@@ -1193,7 +1252,11 @@ const AppContent = ({ session }: { session: UiSession }) => {
                 {!isQuickLogSheetOpen && <StorageStatus />}
                 <JsDependencyNotice />
                 {getCapabilities().remoteBackend && <SiteNoticeBanner />}
-                <UpdatePrompt />
+                {getBuildTarget() === 'web' && (
+                    <Suspense fallback={null}>
+                        <UpdatePrompt />
+                    </Suspense>
+                )}
                 {androidUpdates && <AndroidUpdateNotice updates={androidUpdates} />}
                 {!isQuickLogSheetOpen && shortcutFeedback}
                 {/* Where a prompt goes when nothing on the page was pressed to
@@ -1785,7 +1848,7 @@ const App = () => {
             <HRTModeProvider>
                 {shareRoute.isShareRoute ? (
                     <ErrorBoundary>
-                        <PublicShare token={shareRoute.token} shareKey={shareRoute.shareKey} />
+                        <PublicShareGate token={shareRoute.token} shareKey={shareRoute.shareKey} />
                     </ErrorBoundary>
                 ) : (
                     <DialogProvider>

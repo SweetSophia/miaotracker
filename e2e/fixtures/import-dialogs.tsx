@@ -6,6 +6,7 @@ import { RuntimeProvider } from '../../src/contexts/RecordsContext';
 import { LanguageProvider } from '../../src/contexts/LanguageContext';
 import { DialogProvider, useDialog } from '../../src/contexts/DialogContext';
 import ImportSection from '../../src/components/ImportSection';
+import { preloadLocale, resolveActiveLanguage } from '../../src/i18n/loader';
 
 // Real providers and ImportSection; only the caller's confirmable operation is synthetic.
 // This test entry is never imported by a production entry.
@@ -13,6 +14,10 @@ const counts = { cancelled: 0, confirmed: 0 };
 let closeOld: () => void = () => {};
 Object.assign(window, { __importDialogCounts: counts });
 const runtime = await createWebRuntime(localStorage, window.location.origin, navigator.locks);
+const runtimeState = runtime.getState();
+await preloadLocale(resolveActiveLanguage(runtimeState.preferences, runtimeState.systemLanguage)).catch(
+    () => undefined,
+);
 function Harness() {
     const { showDialog } = useDialog();
     const importFile = () =>

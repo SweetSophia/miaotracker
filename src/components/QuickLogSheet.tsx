@@ -10,6 +10,7 @@ import { Close } from './icons';
 import type { DoseTemplate } from './DoseForm';
 import type { QuickDose } from './dose_form/QuickDoseButtons';
 import { useTranslation } from '../contexts/LanguageContext';
+import { triggerHaptic } from '../platform/haptics';
 import type { PastDoseActions } from './PastDoseWizard';
 
 // Imports can finish after dismissal. Recovery belongs to the mounted fallback.
@@ -157,6 +158,17 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     const [hasDraft, setHasDraft] = useState(false);
     const [unguardedRoot, setUnguardedRoot] = useState(false);
     const savingRef = useRef(false);
+    const sheetDragRef = useRef<{
+        pointerId: number;
+        startX: number;
+        startY: number;
+        lastY: number;
+        lastTime: number;
+        velocity: number;
+        dragging: boolean;
+        reducedMotion: boolean;
+    } | null>(null);
+    const snapTimerRef = useRef<number | null>(null);
     useLauncherShortcutBlocker(true);
 
     useLayoutEffect(() => {
@@ -231,9 +243,26 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             event.stopImmediatePropagation();
             appBackOwners.handle();
         };
+        const onWindowPointerEnd = (event: PointerEvent) => {
+            const drag = sheetDragRef.current;
+            if (drag && drag.pointerId === event.pointerId && !drag.dragging) {
+                sheetDragRef.current = null;
+            }
+        };
         window.addEventListener('keydown', onEscape, true);
+        window.addEventListener('pointerup', onWindowPointerEnd, true);
+        window.addEventListener('pointercancel', onWindowPointerEnd, true);
         return () => {
             window.removeEventListener('keydown', onEscape, true);
+            window.removeEventListener('pointerup', onWindowPointerEnd, true);
+            window.removeEventListener('pointercancel', onWindowPointerEnd, true);
+            if (snapTimerRef.current !== null) {
+                window.clearTimeout(snapTimerRef.current);
+                snapTimerRef.current = null;
+            }
+            dialog.style.transition = '';
+            dialog.style.transform = '';
+            dialog.style.willChange = '';
             releaseHistory();
             releaseFocus?.();
             if (native) dialog.close();
@@ -253,14 +282,146 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         else if (isUsableFocusTarget(pastDoseTrigger.current)) pastDoseTrigger.current.focus({ preventScroll: true });
     }, [showPastDoses]);
 
+    const clearSheetDragStyles = () => {
+        if (snapTimerRef.current !== null) {
+            window.clearTimeout(snapTimerRef.current);
+            snapTimerRef.current = null;
+        }
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        dialog.style.transition = '';
+        dialog.style.transform = '';
+        dialog.style.willChange = '';
+    };
+
     const setCommitBusy = (busy: boolean) => {
         savingRef.current = busy;
         setSaving(busy);
+        if (busy && sheetDragRef.current) {
+            sheetDragRef.current = null;
+            clearSheetDragStyles();
+        }
     };
     const cancel = () => {
         if (savingRef.current) return;
         if (showPastDoses && !startsWithPastDoses) setShowPastDoses(false);
         else onClose();
+    };
+    const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        // An active drag owns the gesture; a second pointer must not clear it mid-drag.
+        if (sheetDragRef.current?.dragging) return;
+        if (!e.isPrimary) return;
+        sheetDragRef.current = null;
+        if (savingRef.current) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if ((e.target as Element).closest?.('button, a, input, select, textarea')) return;
+        if (snapTimerRef.current !== null) {
+            window.clearTimeout(snapTimerRef.current);
+            snapTimerRef.current = null;
+        }
+        sheetDragRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            lastY: e.clientY,
+            lastTime: e.timeStamp,
+            velocity: 0,
+            dragging: false,
+            reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+        };
+    };
+    const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        const drag = sheetDragRef.current;
+        if (!drag || drag.pointerId !== e.pointerId) return;
+        if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+            if (drag.dragging) finishHeaderDrag(e, true);
+            else sheetDragRef.current = null;
+            return;
+        }
+        const dy = e.clientY - drag.startY;
+        const dx = e.clientX - drag.startX;
+        if (!drag.dragging) {
+            if (dy > 6 && dy > Math.abs(dx)) {
+                drag.dragging = true;
+                try {
+                    e.currentTarget.setPointerCapture(drag.pointerId);
+                } catch {
+                    /* ignore */
+                }
+                const dialog = dialogRef.current;
+                if (dialog && !drag.reducedMotion) {
+                    dialog.style.transition = 'none';
+                    dialog.style.willChange = 'transform';
+                }
+            } else if (dy < -10 || Math.abs(dx) > 12) {
+                sheetDragRef.current = null;
+                return;
+            } else {
+                return;
+            }
+        }
+        const dt = Math.max(1, e.timeStamp - drag.lastTime);
+        const offset = Math.max(0, dy);
+        drag.velocity = (e.clientY - drag.lastY) / dt;
+        drag.lastY = e.clientY;
+        drag.lastTime = e.timeStamp;
+        const dialog = dialogRef.current;
+        if (dialog && !drag.reducedMotion) {
+            dialog.style.transform = `translateY(${offset}px)`;
+        }
+    };
+    const finishHeaderDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+        const drag = sheetDragRef.current;
+        if (!drag || drag.pointerId !== e.pointerId) return;
+        sheetDragRef.current = null;
+        if (drag.dragging) {
+            try {
+                e.currentTarget.releasePointerCapture(drag.pointerId);
+            } catch {
+                /* ignore */
+            }
+        }
+        if (!drag.dragging) return;
+        // Pausing before lift ends a flick because pointermove stops firing while stationary.
+        const velocity = e.timeStamp - drag.lastTime > 100 ? 0 : drag.velocity;
+        const dy = Math.max(0, e.clientY - drag.startY);
+        const shouldDismiss = !cancelled && (dy >= 96 || (dy >= 48 && velocity > 0.5));
+        if (shouldDismiss) {
+            const willStayOpen = showPastDoses && !startsWithPastDoses;
+            if (willStayOpen) {
+                clearSheetDragStyles();
+                triggerHaptic('tick');
+            } else {
+                triggerHaptic('select');
+            }
+            cancel();
+            return;
+        }
+        const dialog = dialogRef.current;
+        if (dialog) {
+            dialog.style.transition = '';
+            dialog.style.transform = '';
+            if (drag.reducedMotion) {
+                dialog.style.willChange = '';
+            } else {
+                snapTimerRef.current = window.setTimeout(() => {
+                    snapTimerRef.current = null;
+                    if (dialogRef.current) dialogRef.current.style.willChange = '';
+                }, 360);
+            }
+        }
+    };
+    const onHeaderPointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+        const drag = sheetDragRef.current;
+        if (drag && !drag.dragging && drag.pointerId === e.pointerId) {
+            sheetDragRef.current = null;
+        }
+    };
+    const onHeaderLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+        const drag = sheetDragRef.current;
+        if (drag && drag.dragging && drag.pointerId === e.pointerId) {
+            finishHeaderDrag(e, true);
+        }
     };
     const resetBackdropPress = () => {
         backdropPointerDownRef.current = false;
@@ -290,24 +451,35 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                 else resetBackdropPress();
             }}
         >
-            <div className="flex items-center justify-between gap-3 px-[min(1.25rem,5vw)] py-[min(1rem,3dvh)] border-b-(length:--hairline) border-[var(--border)] shrink-0">
-                <h2
-                    id={titleId}
-                    ref={titleRef}
-                    tabIndex={-1}
-                    className="font-display text-lg font-semibold tracking-[-0.015em] text-[var(--text)]"
-                >
-                    {t(showPastDoses ? 'history.past.title' : 'modal.dose.add_title')}
-                </h2>
-                <button
-                    type="button"
-                    onClick={cancel}
-                    disabled={saving}
-                    aria-label={t('btn.cancel')}
-                    className="btn-ghost logging-touch-target min-h-11 min-w-11 p-2"
-                >
-                    <Close size={20} />
-                </button>
+            <div
+                onPointerDown={onHeaderPointerDown}
+                onPointerMove={onHeaderPointerMove}
+                onPointerUp={e => finishHeaderDrag(e, false)}
+                onPointerCancel={e => finishHeaderDrag(e, true)}
+                onPointerLeave={onHeaderPointerLeave}
+                onLostPointerCapture={onHeaderLostCapture}
+                className="shrink-0 touch-none select-none border-b-(length:--hairline) border-[var(--border)] px-[min(1.25rem,5vw)] pt-2 pb-[min(1rem,3dvh)]"
+            >
+                <div aria-hidden="true" className="mx-auto mb-2 h-1 w-9 rounded-full bg-[var(--glass-border-strong)]" />
+                <div className="flex items-center justify-between gap-3">
+                    <h2
+                        id={titleId}
+                        ref={titleRef}
+                        tabIndex={-1}
+                        className="font-display text-lg font-semibold tracking-[-0.015em] text-[var(--text)]"
+                    >
+                        {t(showPastDoses ? 'history.past.title' : 'modal.dose.add_title')}
+                    </h2>
+                    <button
+                        type="button"
+                        onClick={cancel}
+                        disabled={saving}
+                        aria-label={t('btn.cancel')}
+                        className="btn-ghost logging-touch-target min-h-11 min-w-11 p-2"
+                    >
+                        <Close size={20} />
+                    </button>
+                </div>
             </div>
 
             {children}
@@ -322,6 +494,7 @@ const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                                         setCommitBusy(true);
                                         try {
                                             const saved = await onSave(ev, replacePreviousPatch);
+                                            if (saved) triggerHaptic('confirm');
                                             if (saved && dialogRef.current?.hasAttribute('open')) onClose();
                                             return saved;
                                         } finally {

@@ -50,7 +50,7 @@ export function useDoseWidgets(input: {
     changeWidgetDose: (mutation: WidgetMutation) => Promise<import('../utils/doseWidgets').WidgetResult>;
     nowMs: number;
 }): DoseWidgetController | null {
-    const { t } = useTranslation();
+    const { t, ready: localeReady } = useTranslation();
     const { isReady, isBlocked, openEdit, changeWidgetDose, nowMs } = input;
     const { controller, state } = useRecordController();
     const [port] = useState(getDoseWidgetPort);
@@ -183,7 +183,7 @@ export function useDoseWidgets(input: {
 
     const labelKey = JSON.stringify(doseWidgetLabels(t));
     useEffect(() => {
-        if (!session || state.status !== 'ready') return;
+        if (!session || state.status !== 'ready' || !localeReady) return;
         const publication = readLive(Date.now());
         if (!publication) return;
         let stopped = false;
@@ -194,7 +194,7 @@ export function useDoseWidgets(input: {
         return () => {
             stopped = true;
         };
-    }, [session, publisher, state, nowMs, labelKey, readLive]);
+    }, [session, publisher, state, nowMs, labelKey, readLive, localeReady]);
 
     useEffect(() => {
         if (!notice) return;

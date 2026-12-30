@@ -3,7 +3,6 @@ import type { AppModelStatus } from '../hooks/appModelTypes';
 import { ModelStatus } from '../components/ModelStatus';
 import { useMounted } from '../hooks/useMounted';
 import type { UiSession } from '../hooks/uiSession';
-import type { ApplicationRuntime } from '../application/runtime';
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Close } from '../components/icons';
 import { BODY_WEIGHT_KG_MAX, BODY_WEIGHT_KG_MIN, ExtraKey, Route, isPlausibleBodyWeightKG } from '../../logic';
@@ -19,26 +18,11 @@ import { useTranslation, type LanguageOption } from '../contexts/LanguageContext
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { useApplicationRuntime } from '../contexts/RecordsContext';
 import { useDialog } from '../contexts/DialogContext';
-import { TRANSLATIONS } from '../i18n/translations';
+import { BOOTSTRAP_COPY } from '../i18n/bootstrapCopy';
+import { isLangCode } from '../i18n/languages';
 import { PlanItem, PLAN_DRUGS } from '../utils/plan';
 import { asTitle, frequencyLabel, gelSiteName, regimenLabel } from '../utils/regimenText';
-
-const ONBOARDING_KEY = 'app-onboarded';
-
-/**
- * Anyone with records on this device has been using the app since before there
- * was an intro, and greeting them as a stranger — worse, offering to set the
- * language and HRT mode they already chose — is the one way this screen can do
- * harm. So an existing dose log counts as having been onboarded.
- *
- * The keys are the ones useAppData writes: `hrt-events` while signed out,
- * `hrt-masc-events` for transmasc, and `hrt-u<id>-` prefixed variants per
- * account. Matched by shape rather than listed, since the accounts on a device
- * aren't known here.
- */
-export const shouldShowOnboarding = (runtime: ApplicationRuntime): boolean =>
-    runtime.getState().device[ONBOARDING_KEY] !== 'true' && !runtime.hasPriorRecords;
-export const markOnboardingSeen = (runtime: ApplicationRuntime): boolean => runtime.setDevice(ONBOARDING_KEY, 'true');
+export { markOnboardingSeen, shouldShowOnboarding } from '../utils/onboardingState';
 
 const divider = 'border-b-(length:--hairline) border-[var(--border)]';
 
@@ -236,7 +220,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
     onDone,
 }) => {
     const isMounted = useMounted();
-    const { t, lang, choice, setLang } = useTranslation();
+    const { t, lang, choice, loadError, setLang } = useTranslation();
     const { mode, setMode, isTransmasc } = useHRTMode();
     const runtime = useApplicationRuntime();
     const { showDialog } = useDialog();
@@ -340,7 +324,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
                         const current = value === lang;
                         const text = current
                             ? t(SUBTITLE_KEY)
-                            : (TRANSLATIONS as Record<string, Record<string, string>>)[value]?.[SUBTITLE_KEY];
+                            : isLangCode(value)
+                              ? BOOTSTRAP_COPY[value][SUBTITLE_KEY]
+                              : undefined;
                         if (!text) return null;
                         return (
                             <p
@@ -352,6 +338,21 @@ const Onboarding: React.FC<OnboardingProps> = ({
                         );
                     })}
                 </div>
+                {loadError && (
+                    <div
+                        role="alert"
+                        className="glass-lens mx-auto mt-3 flex max-w-sm flex-wrap items-center justify-between gap-3 p-3 text-start"
+                    >
+                        <p className="text-xs leading-relaxed text-[var(--danger)]">{t('error.body')}</p>
+                        <button
+                            type="button"
+                            className="btn-secondary btn-sm shrink-0"
+                            onClick={() => window.location.reload()}
+                        >
+                            {t('error.reload')}
+                        </button>
+                    </div>
+                )}
             </div>
             {/* Narrower than the step's max-w-md: the labels are one or two
                 words, and across the full column the check would drift far

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus } from './icons';
 import { PHONE_TAB_ICONS } from './PhoneTabIcons';
+import { triggerHaptic } from '../platform/haptics';
 
 interface NavTab {
     id: string;
@@ -131,7 +132,10 @@ const BottomNav: React.FC<{
                         return (
                             <button
                                 key={id}
-                                onClick={() => onSelect(id)}
+                                onClick={() => {
+                                    if (!isActive) triggerHaptic('select');
+                                    onSelect(id);
+                                }}
                                 aria-current={isActive ? 'page' : undefined}
                                 className={`min-w-0 flex-1 flex flex-col items-center justify-start gap-0.5 py-1 rounded-[var(--radius-lg)] transition-none ${isActive ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
                             >

@@ -43,13 +43,43 @@ export const readNavEntry = (): NavEntry | null => {
 const historyDepth = (): number => readNavEntry()?.depth ?? 0;
 export const navDepth = (): number => Math.max(0, historyDepth());
 
+const sameNavEntry = (a: NavEntry | null, b: NavEntry | null): boolean =>
+    a === b ||
+    (!!a &&
+        !!b &&
+        a.view === b.view &&
+        a.depth === b.depth &&
+        a.cat === b.cat &&
+        a.under === b.under &&
+        a.overlay === b.overlay &&
+        a.rootBackstop === b.rootBackstop &&
+        a.freshRoot === b.freshRoot);
+
+/**
+ * If an external caller pushed or replaced an app history entry after this
+ * module loaded but before React mounted, adopt its cursor so startup does not
+ * mistake it for a reloaded child page or overwrite it.
+ */
+export const adoptExternalStartupEntry = (): NavEntry | null => {
+    const current = readNavEntry();
+    if (!current || current.overlay) return null;
+    if (initialEntry !== null && (sameNavEntry(initialEntry, current) || initialEntry.depth !== 0)) return null;
+    shownEntry = current;
+    shownDepth = current.depth;
+    leftDepth = current.depth;
+    shownOverlay = undefined;
+    shownRootBackstop = current.rootBackstop;
+    return current;
+};
+
 // The depth of the entry on screen, and of the one the latest popstate left.
 // popstate says only where it landed; comparing the two tells a Forward from
 // a Back. Every entry is written here, so this stays in step with history.
+const initialEntry = readNavEntry();
 let shownDepth = historyDepth();
 let leftDepth = shownDepth;
-let shownOverlay: NavEntry['overlay'] = readNavEntry()?.overlay;
-let shownRootBackstop: NavEntry['rootBackstop'] = readNavEntry()?.rootBackstop;
+let shownOverlay: NavEntry['overlay'] = initialEntry?.overlay;
+let shownRootBackstop: NavEntry['rootBackstop'] = initialEntry?.rootBackstop;
 let overlayHistoryEvent = false;
 
 let activeOverlayHandler: (() => boolean) | null = null;
