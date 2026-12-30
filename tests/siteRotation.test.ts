@@ -95,6 +95,9 @@ describe('siteRotation helper', () => {
         expect(isAdministrationSite(null)).toBe(false);
         expect(isSiteAllowedForRoute(Route.injection, 'left_abdomen')).toBe(false);
         expect(isSiteAllowedForRoute(Route.sc, 'left_abdomen')).toBe(true);
+        // Prototype-named untrusted routes must not crash or return inherited properties.
+        expect(sitesForRoute('toString' as Route)).toEqual([]);
+        expect(isSiteAllowedForRoute('constructor' as Route, 'left_thigh')).toBe(false);
     });
 
     it('suggests the opposite side of the most recent sited dose for the same route', () => {
@@ -257,6 +260,10 @@ describe('site persistence, sync, backup, and share privacy', () => {
         const oralBase = { ...dose(Route.oral, Ester.E2, 2, NOW_H - 24), id: 'sync-oral' };
         expect(fingerprintState(withEvent(oralBase))).toBe(
             fingerprintState(withEvent({ ...oralBase, site: 'left_thigh' })),
+        );
+        const protoRoute = { ...dose('toString' as Route, Ester.E2, 2, NOW_H - 24), id: 'sync-proto' };
+        expect(fingerprintState(withEvent(protoRoute))).toBe(
+            fingerprintState(withEvent({ ...protoRoute, site: 'left_thigh' })),
         );
 
         const added = mergeSyncStates(

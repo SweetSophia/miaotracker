@@ -39,7 +39,7 @@ export interface SiteRotationHint {
 }
 
 export function sitesForRoute(route: Route): readonly AdministrationSite[] {
-    return SITES_BY_ROUTE[route] ?? [];
+    return isSiteRotationRoute(route) ? (SITES_BY_ROUTE[route] ?? []) : [];
 }
 
 export function isSiteAllowedForRoute(route: Route, site: AdministrationSite): boolean {
@@ -81,7 +81,7 @@ export function getSiteRotationHint(
             ev.timeH > latest.timeH ||
             (ev.timeH === latest.timeH &&
                 ((ev.updatedAt ?? 0) > (latest.updatedAt ?? 0) ||
-                    ((ev.updatedAt ?? 0) === (latest.updatedAt ?? 0) && ev.id.localeCompare(latest.id) > 0)))
+                    ((ev.updatedAt ?? 0) === (latest.updatedAt ?? 0) && ev.id > latest.id)))
         ) {
             latest = ev as DoseEvent & { site: AdministrationSite };
         }

@@ -88,11 +88,11 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         const injDose = dose(Route.injection, Ester.EV, 5, NOW_H - 160);
         const oldOralDose = dose(Route.oral, Ester.E2, 2, NOW_H - 18);
 
-        expect(expectedDoseIntervalH(injDose, 'E2', injectionPlan, [injDose])).toBe(168);
+        expect(expectedDoseIntervalH(injDose, injectionPlan, [injDose])).toBe(168);
         expect(getLabTroughContextForTime(NOW_H, 'E2', [injDose], injectionPlan)?.phase).toBe('near_trough');
 
         // An older oral draw without an oral plan or multi-dose oral cadence should NOT inherit 168 h.
-        expect(expectedDoseIntervalH(oldOralDose, 'E2', injectionPlan, [oldOralDose])).toBeNull();
+        expect(expectedDoseIntervalH(oldOralDose, injectionPlan, [oldOralDose])).toBeNull();
         expect(getLabTroughContextForTime(NOW_H, 'E2', [oldOralDose], injectionPlan)?.phase).toBeNull();
 
         // Switching esters on the same route (e.g. EV 5 d -> EU 28 d) must not leak EU's 672 h onto EV draws.
@@ -101,7 +101,7 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
             dose(Route.injection, Ester.EV, 5, NOW_H - 234),
             dose(Route.injection, Ester.EV, 5, NOW_H - 114),
         ];
-        expect(expectedDoseIntervalH(evShots[1], 'E2', euPlan, evShots)).toBe(120);
+        expect(expectedDoseIntervalH(evShots[1], euPlan, evShots)).toBe(120);
         expect(getLabTroughContextForTime(NOW_H, 'E2', evShots, euPlan)?.phase).toBe('near_trough');
     });
 
@@ -110,7 +110,7 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
             [ExtraKey.releaseRateUGPerDay]: 100,
             [ExtraKey.patchWearH]: 84,
         });
-        expect(expectedDoseIntervalH(patchDose, 'E2', [], [patchDose])).toBe(84);
+        expect(expectedDoseIntervalH(patchDose, [], [patchDose])).toBe(84);
         expect(getLabTroughContext(lab(NOW_H, 120), [patchDose], [])?.phase).toBe('near_trough');
 
         // Infer 120 h cadence from logged EV shots without a plan.
@@ -119,8 +119,34 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
             dose(Route.injection, Ester.EV, 5, NOW_H - 234),
             dose(Route.injection, Ester.EV, 5, NOW_H - 114),
         ];
-        expect(expectedDoseIntervalH(shots[2], 'E2', [], shots)).toBe(120);
+        expect(expectedDoseIntervalH(shots[2], [], shots)).toBe(120);
         expect(getLabTroughContext(lab(NOW_H, 160), shots, [])?.phase).toBe('near_trough');
+    });
+
+    it('supports >30-day long-acting depot injectables (e.g. 84-day TU) without relaxing standard-ester lookback', () => {
+        const tuPlan = [
+            makePlan({ route: Route.injection, ester: Ester.TU, doseMG: 1000, everyDays: 84, timesPerDay: 1 }),
+        ];
+        const tuDay80 = dose(Route.injection, Ester.TU, 1000, NOW_H - 80 * 24);
+        const tuContext = getLabTroughContextForTime(NOW_H, 'T', [tuDay80], tuPlan);
+        expect(tuContext?.intervalH).toBe(84 * 24);
+        expect(tuContext?.phase).toBe('near_trough');
+
+        // Past 1.5x interval (126 d) returns null even with an e84 plan.
+        const tuLapsed = dose(Route.injection, Ester.TU, 1000, NOW_H - 170 * 24);
+        expect(getLabTroughContextForTime(NOW_H, 'T', [tuLapsed], tuPlan)).toBeNull();
+
+        // Cadence inference without a plan also recovers an 84-day TU interval.
+        const tuSeries = [
+            dose(Route.injection, Ester.TU, 1000, NOW_H - 164 * 24),
+            dose(Route.injection, Ester.TU, 1000, NOW_H - 80 * 24),
+        ];
+        expect(expectedDoseIntervalH(tuSeries[1], [], tuSeries)).toBe(84 * 24);
+        expect(getLabTroughContextForTime(NOW_H, 'T', tuSeries, [])?.phase).toBe('near_trough');
+
+        // Standard weekly TE does NOT inherit TU's 126-day lookback even if a TU plan exists.
+        const oldTe = dose(Route.injection, Ester.TE, 50, NOW_H - 50 * 24);
+        expect(getLabTroughContextForTime(NOW_H, 'T', [oldTe], tuPlan)).toBeNull();
     });
 
     it('ignores split doses below the route cadence floor and non-model lab markers', () => {
@@ -128,7 +154,7 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
             dose(Route.injection, Ester.EV, 2.5, NOW_H - 12),
             dose(Route.injection, Ester.EV, 2.5, NOW_H - 10),
         ];
-        expect(expectedDoseIntervalH(splitShots[1], 'E2', [], splitShots)).toBeNull();
+        expect(expectedDoseIntervalH(splitShots[1], [], splitShots)).toBeNull();
 
         const shbgLab: LabResult = {
             id: 'shbg-1',
@@ -167,12 +193,12 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
             }),
         ];
         const octDose = dose(Route.injection, Ester.EV, 5, doseH);
-        expect(expectedDoseIntervalH(octDose, 'E2', revisedPlan, [octDose])).toBe(120);
+        expect(expectedDoseIntervalH(octDose, revisedPlan, [octDose])).toBe(120);
 
         // A historical dose taken before the scheduled plan's earliest effectiveOn does NOT inherit the newer plan.
         const septDoseH = new Date(2026, 8, 15, 8, 0).getTime() / HOUR_MS;
         const septDose = dose(Route.injection, Ester.EV, 5, septDoseH);
-        expect(expectedDoseIntervalH(septDose, 'E2', revisedPlan, [septDose])).toBeNull();
+        expect(expectedDoseIntervalH(septDose, revisedPlan, [septDose])).toBeNull();
     });
 
     it('uses actual scheduled slot gaps for unevenly spaced daily clock times', () => {
@@ -197,7 +223,7 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         // Morning dose at 08:00 -> next scheduled slot is 16:00 (8 h gap), so 15:45 is near trough.
         const morningH = new Date(2026, 9, 10, 8, 0).getTime() / HOUR_MS;
         const morningDose = dose(Route.oral, Ester.E2, 2, morningH);
-        expect(expectedDoseIntervalH(morningDose, 'E2', unevenOralPlan, [morningDose])).toBe(8);
+        expect(expectedDoseIntervalH(morningDose, unevenOralPlan, [morningDose])).toBe(8);
         expect(getLabTroughContextForTime(morningH + 7.75, 'E2', [morningDose], unevenOralPlan)?.phase).toBe(
             'near_trough',
         );
@@ -205,13 +231,53 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         // Afternoon dose at 16:00 -> next scheduled slot is 08:00 next day (16 h gap), so 00:00 is mid-cycle and 07:30 is near trough.
         const afternoonH = new Date(2026, 9, 10, 16, 0).getTime() / HOUR_MS;
         const afternoonDose = dose(Route.oral, Ester.E2, 2, afternoonH);
-        expect(expectedDoseIntervalH(afternoonDose, 'E2', unevenOralPlan, [afternoonDose])).toBe(16);
+        expect(expectedDoseIntervalH(afternoonDose, unevenOralPlan, [afternoonDose])).toBe(16);
         expect(getLabTroughContextForTime(afternoonH + 8, 'E2', [afternoonDose], unevenOralPlan)?.phase).toBe(
             'mid_cycle',
         );
         expect(getLabTroughContextForTime(afternoonH + 15.5, 'E2', [afternoonDose], unevenOralPlan)?.phase).toBe(
             'near_trough',
         );
+
+        // A timed -> untimed -> timed transition must not measure across the intervening untimed day.
+        const dailyWithUntimedGap = [
+            makePlan({
+                route: Route.oral,
+                ester: Ester.E2,
+                doseMG: 2,
+                everyDays: 1,
+                timesPerDay: 2,
+                schedule: [
+                    {
+                        effectiveOn: '2026-10-10',
+                        firstDay: '2026-10-10',
+                        everyDays: 1,
+                        timesPerDay: 2,
+                        clockTimes: ['08:00', '16:00'],
+                    },
+                    {
+                        effectiveOn: '2026-10-11',
+                        firstDay: '2026-10-11',
+                        everyDays: 1,
+                        timesPerDay: 2,
+                        clockTimes: [],
+                    },
+                    {
+                        effectiveOn: '2026-10-12',
+                        firstDay: '2026-10-12',
+                        everyDays: 1,
+                        timesPerDay: 2,
+                        clockTimes: ['08:00', '16:00'],
+                    },
+                ],
+            }),
+        ];
+        expect(expectedDoseIntervalH(afternoonDose, dailyWithUntimedGap, [afternoonDose])).toBe(12);
+
+        // Simultaneous draw at the exact dose timestamp yields 0 h (near_peak) because lookup is inclusive.
+        const exactDraw = getLabTroughContextForTime(afternoonH, 'E2', [afternoonDose], unevenOralPlan);
+        expect(exactDraw?.hoursSinceDose).toBe(0);
+        expect(exactDraw?.phase).toBe('near_peak');
     });
 });
 
@@ -327,10 +393,33 @@ describe('getNextTroughWindow', () => {
         expect(window?.hasClockTime).toBe(false);
         expect(window?.nextDoseMs).toBe(new Date(2026, 9, 8, 9, 0).getTime());
 
+        // Pre-logged future dose on an untimed plan wins when earlier than the projected date,
+        // while a far-future pre-logged dose does not hide a closer projected dose.
+        const preloggedMs = new Date(2026, 9, 5, 9, 0).getTime();
+        const withPrelogged = [
+            ...events,
+            { ...dose(Route.injection, Ester.EV, 5, preloggedMs / HOUR_MS), id: 'ev-fut' },
+        ];
+        const futureWindow = getNextTroughWindow('E2', [untimed], withPrelogged, nowMs);
+        expect(futureWindow?.dueNow).toBe(false);
+        expect(futureWindow?.hasClockTime).toBe(true);
+        expect(futureWindow?.nextDoseMs).toBe(preloggedMs);
+
+        const farFutureMs = new Date(2026, 9, 15, 9, 0).getTime();
+        const withFarFuture = [
+            ...events,
+            { ...dose(Route.injection, Ester.EV, 5, farFutureMs / HOUR_MS), id: 'ev-far' },
+        ];
+        const closerProjected = getNextTroughWindow('E2', [untimed], withFarFuture, nowMs);
+        expect(closerProjected?.dueNow).toBe(false);
+        expect(closerProjected?.hasClockTime).toBe(false);
+        expect(closerProjected?.nextDoseMs).toBe(new Date(2026, 9, 8, 9, 0).getTime());
+
         // Without any logged dose, an untimed plan does not fabricate a window.
         expect(getNextTroughWindow('E2', [untimed], [], nowMs)).toBeNull();
 
-        // A plan switched back to untimed (`clockTimes: []`) also projects from logged history.
+        // A plan switched back to untimed (`clockTimes: []`) also projects from logged history,
+        // including when the projected untimed dose is already overdue on an active untimed day.
         const switchedUntimed = makePlan({
             everyDays: 7,
             timesPerDay: 1,
@@ -348,6 +437,123 @@ describe('getNextTroughWindow', () => {
         expect(getNextTroughWindow('E2', [switchedUntimed], events, nowMs)?.nextDoseMs).toBe(
             new Date(2026, 9, 8, 9, 0).getTime(),
         );
+        const overdueUntimedEvents: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 8, 29, 8, 0).getTime() / HOUR_MS), id: 'ev-sep29' },
+        ];
+        const overdueSwitched = makePlan({
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-09-20',
+                    firstDay: '2026-09-20',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+                { effectiveOn: '2026-10-05', firstDay: '2026-10-05', everyDays: 5, timesPerDay: 1, clockTimes: [] },
+            ],
+        });
+        const overdueWindow = getNextTroughWindow(
+            'E2',
+            [overdueSwitched],
+            overdueUntimedEvents,
+            new Date(2026, 9, 6, 12, 0).getTime(),
+        );
+        expect(overdueWindow?.dueNow).toBe(true);
+        expect(overdueWindow?.nextDoseMs).toBe(new Date(2026, 9, 4, 8, 0).getTime());
+
+        // On a still-timed off-day with an old pre-schedule dose and a future timed -> untimed -> timed transition,
+        // the old pre-schedule dose must not fabricate a past-due projection that beats the upcoming timed slot.
+        const timedOffDayToFutureUntimed = makePlan({
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+                { effectiveOn: '2026-10-07', firstDay: '2026-10-07', everyDays: 5, timesPerDay: 1, clockTimes: [] },
+                {
+                    effectiveOn: '2026-10-20',
+                    firstDay: '2026-10-20',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+            ],
+        });
+        const preScheduleOldDose: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 8, 20, 8, 0).getTime() / HOUR_MS), id: 'ev-old' },
+        ];
+        // On Oct 2 (off-day under Oct 1 every-5-days timed schedule), next timed slot is Oct 6 08:00.
+        const offDayWindow = getNextTroughWindow(
+            'E2',
+            [timedOffDayToFutureUntimed],
+            preScheduleOldDose,
+            new Date(2026, 9, 2, 12, 0).getTime(),
+        );
+        expect(offDayWindow?.dueNow).toBe(false);
+        expect(offDayWindow?.nextDoseMs).toBe(new Date(2026, 9, 6, 8, 0).getTime());
+    });
+
+    it('supports patch plans and prioritizes due-now items across multiple matching plans', () => {
+        const nowMs = new Date(2026, 9, 6, 9, 30).getTime();
+        const untimedPatch = makePlan({
+            id: 'patch-untimed',
+            route: Route.patchApply,
+            ester: Ester.E2,
+            doseMG: 0,
+            everyDays: 3.5,
+            timesPerDay: 1,
+        });
+        const lastPatchMs = new Date(2026, 9, 4, 8, 0).getTime();
+        const patchEvents: DoseEvent[] = [{ ...dose(Route.patchApply, Ester.E2, 0, lastPatchMs / HOUR_MS), id: 'p-1' }];
+        const patchWindow = getNextTroughWindow('E2', [untimedPatch], patchEvents, nowMs);
+        expect(patchWindow?.dueNow).toBe(false);
+        expect(patchWindow?.nextDoseMs).toBe(new Date(2026, 9, 7, 20, 0).getTime());
+
+        const timedPatch = makePlan({
+            id: 'patch-timed',
+            route: Route.patchApply,
+            ester: Ester.E2,
+            doseMG: 0,
+            everyDays: 3.5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-06',
+                    everyDays: 3.5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+            ],
+        });
+        const upcomingOral = makePlan({
+            id: 'oral-upcoming',
+            route: Route.oral,
+            ester: Ester.E2,
+            doseMG: 2,
+            everyDays: 1,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 1,
+                    timesPerDay: 1,
+                    clockTimes: ['12:00'],
+                },
+            ],
+        });
+        const combined = getNextTroughWindow('E2', [upcomingOral, timedPatch], [], nowMs);
+        expect(combined?.item.id).toBe('patch-timed');
+        expect(combined?.dueNow).toBe(true);
+        expect(combined?.nextDoseMs).toBe(new Date(2026, 9, 6, 8, 0).getTime());
     });
 
     it('ignores non-matching hormones and pellet plans', () => {

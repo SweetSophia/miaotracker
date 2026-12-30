@@ -10,7 +10,16 @@ import Tick from '../components/Tick';
 import Switch from '../components/Switch';
 import Doodle from '../components/Doodle';
 import { v4 as uuidv4 } from 'uuid';
-import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isEstradiolEster, isTestosteroneEster } from '../../logic';
+import {
+    DoseEvent,
+    Route,
+    Ester,
+    ExtraKey,
+    getToE2Factor,
+    isAdministrationSite,
+    isEstradiolEster,
+    isTestosteroneEster,
+} from '../../logic';
 import { patchRemovalPairs } from '../domain/shared/patch';
 import { LOCALE_MAP, createDayLabelFormatter, formatTime, formatWearDays } from '../utils/helpers';
 import { formatRecordDecimal, formatRecordSummary, parseRecordDecimal } from '../utils/recordDecimal';
@@ -602,7 +611,9 @@ const History: React.FC<HistoryProps> = ({
                                             <span className="text-[var(--text)]">{`${formatWearDays(ev.extras[ExtraKey.patchWearH]! / 24, locale)} ${t('unit.day_short')}`}</span>
                                         </>
                                     )}
-                                {ev.site && <span className="truncate">{t(siteTranslationKey(ev.site))}</span>}
+                                {ev.site && isAdministrationSite(ev.site) && (
+                                    <span className="truncate">{t(siteTranslationKey(ev.site))}</span>
+                                )}
                             </div>
                         )}
                     </div>

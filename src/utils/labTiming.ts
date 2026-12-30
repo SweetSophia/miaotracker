@@ -1,4 +1,4 @@
-import { ExtraKey, Route, type DoseEvent, type LabResult } from '../domain/types';
+import { Ester, ExtraKey, Route, type DoseEvent, type LabResult } from '../domain/types';
 import { T_ESTERS, isEstradiolEster } from '../domain/constants';
 import { isModelLab, labMarker } from '../domain/labMarkers';
 import type { PlanItem } from './plan';
@@ -17,7 +17,14 @@ import { hormoneOf } from './regimen';
 
 const HOUR_MS = 3_600_000;
 const LAB_DOSE_LOOKBACK_H = 30 * 24;
+const LONG_DEPOT_LOOKBACK_H = 120 * 24;
+const MAX_PLAN_LOOKBACK_H = 180 * 24;
 const CADENCE_LOOKBACK_H = 42 * 24;
+const LONG_DEPOT_CADENCE_LOOKBACK_H = 240 * 24;
+
+const isLongDepotDose = (event: Pick<DoseEvent, 'route' | 'ester'>): boolean =>
+    (event.route === Route.injection || event.route === Route.sc) &&
+    (event.ester === Ester.TU || event.ester === Ester.EU);
 
 export type LabHormone = 'E2' | 'T';
 export type LabTimingPhase = 'near_trough' | 'mid_cycle' | 'near_peak';
@@ -61,25 +68,44 @@ const minCadenceGapH = (route: Route): number => {
     return 4;
 };
 
-/** Find the newest hormone-matching dose logged at or before `timeH` within 30 days. */
+const lookbackForDoseH = (event: DoseEvent, plan: readonly PlanItem[]): number => {
+    const matchingPlan = plan.find(item => item.route === event.route && item.ester === event.ester);
+    if (matchingPlan) {
+        const candidates = [
+            rhythmIntervalH(matchingPlan),
+            ...(matchingPlan.schedule ?? []).map(rhythmIntervalH),
+        ].filter((value): value is number => value !== null);
+        const maxInterval = candidates.length ? Math.max(...candidates) : 0;
+        if (maxInterval > 0) {
+            return Math.min(MAX_PLAN_LOOKBACK_H, Math.max(LAB_DOSE_LOOKBACK_H, maxInterval * 1.5));
+        }
+    }
+    return isLongDepotDose(event) ? LONG_DEPOT_LOOKBACK_H : LAB_DOSE_LOOKBACK_H;
+};
+
+/**
+ * Find the newest hormone-matching dose logged at or before `timeH` within its lookback window
+ * (30 days by default, scaled up for long-interval depots like EU/TU or matching plans > 30 days).
+ */
 export function findLastHormoneDose(
     timeH: number,
     hormone: LabHormone,
     events: readonly DoseEvent[],
+    plan: readonly PlanItem[] = [],
 ): DoseEvent | null {
     if (!Number.isFinite(timeH)) return null;
     let best: DoseEvent | null = null;
     for (const ev of events) {
         if (ev.route === Route.patchRemove) continue;
         if (!Number.isFinite(ev.timeH) || ev.timeH > timeH) continue;
-        if (timeH - ev.timeH > LAB_DOSE_LOOKBACK_H) continue;
         if (!matchesHormone(ev, hormone)) continue;
+        if (timeH - ev.timeH > lookbackForDoseH(ev, plan)) continue;
         if (
             !best ||
             ev.timeH > best.timeH ||
             (ev.timeH === best.timeH &&
                 ((ev.updatedAt ?? 0) > (best.updatedAt ?? 0) ||
-                    ((ev.updatedAt ?? 0) === (best.updatedAt ?? 0) && ev.id.localeCompare(best.id) > 0)))
+                    ((ev.updatedAt ?? 0) === (best.updatedAt ?? 0) && ev.id > best.id)))
         ) {
             best = ev;
         }
@@ -94,11 +120,9 @@ export function findLastHormoneDose(
  */
 export function expectedDoseIntervalH(
     event: DoseEvent,
-    _hormone: LabHormone,
     plan: readonly PlanItem[],
     events: readonly DoseEvent[],
 ): number | null {
-    void _hormone;
     if (event.route === Route.pellet || event.route === Route.patchRemove) return null;
 
     const matchingPlan = plan.find(item => item.route === event.route && item.ester === event.ester);
@@ -126,10 +150,21 @@ export function expectedDoseIntervalH(
                     }
                 }
                 if (nearestIdx >= 0 && nearestIdx + 1 < slots.length) {
+                    const matchedDay = localPlanDay(slots[nearestIdx].ms);
+                    const nextSlotDay = localPlanDay(slots[nearestIdx + 1].ms);
+                    const spansUntimed =
+                        nextSlotDay > matchedDay &&
+                        Boolean(
+                            interveningUntimedRevision(
+                                matchingPlan.schedule,
+                                followingPlanDay(matchedDay),
+                                nextSlotDay,
+                            ),
+                        );
                     const prevGap = nearestIdx > 0 ? slots[nearestIdx].ms - slots[nearestIdx - 1].ms : Infinity;
                     const nextGap = slots[nearestIdx + 1].ms - slots[nearestIdx].ms;
                     const tolerance = Math.min(4 * HOUR_MS, Math.min(prevGap, nextGap) / 2);
-                    if (nearestOffset <= tolerance && nextGap > 0) {
+                    if (!spansUntimed && nearestOffset <= tolerance && nextGap > 0) {
                         return nextGap / HOUR_MS;
                     }
                 }
@@ -149,6 +184,9 @@ export function expectedDoseIntervalH(
         if (typeof wearH === 'number' && Number.isFinite(wearH) && wearH > 0) return wearH;
     }
 
+    const longDepot = isLongDepotDose(event);
+    const cadenceWindowH = longDepot ? LONG_DEPOT_CADENCE_LOOKBACK_H : CADENCE_LOOKBACK_H;
+    const maxGapH = longDepot ? LONG_DEPOT_LOOKBACK_H : LAB_DOSE_LOOKBACK_H;
     const recentTimes = events
         .filter(
             ev =>
@@ -156,7 +194,7 @@ export function expectedDoseIntervalH(
                 ev.ester === event.ester &&
                 Number.isFinite(ev.timeH) &&
                 ev.timeH <= event.timeH &&
-                event.timeH - ev.timeH <= CADENCE_LOOKBACK_H,
+                event.timeH - ev.timeH <= cadenceWindowH,
         )
         .map(ev => ev.timeH)
         .sort((a, b) => a - b);
@@ -165,7 +203,7 @@ export function expectedDoseIntervalH(
     const gaps: number[] = [];
     for (let i = 1; i < recentTimes.length; i++) {
         const gap = recentTimes[i] - recentTimes[i - 1];
-        if (gap >= floorH && gap <= LAB_DOSE_LOOKBACK_H) gaps.push(gap);
+        if (gap >= floorH && gap <= maxGapH) gaps.push(gap);
     }
     if (!gaps.length) return null;
     return median(gaps.slice(-4));
@@ -220,10 +258,10 @@ export function getLabTroughContextForTime(
     events: readonly DoseEvent[],
     plan: readonly PlanItem[],
 ): LabTroughContext | null {
-    const event = findLastHormoneDose(timeH, hormone, events);
+    const event = findLastHormoneDose(timeH, hormone, events, plan);
     if (!event) return null;
     const hoursSinceDose = timeH - event.timeH;
-    const intervalH = expectedDoseIntervalH(event, hormone, plan, events);
+    const intervalH = expectedDoseIntervalH(event, plan, events);
     const phase = classifyLabTimingPhase(event.route, hoursSinceDose, intervalH);
     return { hormone, event, hoursSinceDose, intervalH, phase };
 }
@@ -244,7 +282,7 @@ const interveningUntimedRevision = (
     fromDay: string,
     beforeDay: string,
 ): PlanScheduleRevision | undefined => {
-    const startRev = planScheduleOn(schedule as PlanScheduleRevision[], fromDay);
+    const startRev = planScheduleOn(schedule, fromDay);
     if (startRev && startRev.clockTimes.length === 0) return startRev;
     return schedule.find(
         rev => rev.effectiveOn > fromDay && rev.effectiveOn < beforeDay && rev.clockTimes.length === 0,
@@ -270,7 +308,6 @@ export function getNextTroughWindow(
     const today = localPlanDay(nowMs);
     const tomorrow = followingPlanDay(today);
     const nowH = nowMs / HOUR_MS;
-    const mutableEvents = events as DoseEvent[];
     let best: NextTroughWindow | null = null;
 
     const consider = (candidate: NextTroughWindow) => {
@@ -285,9 +322,11 @@ export function getNextTroughWindow(
     };
 
     for (const item of matchingItems) {
-        let untimedRhythm: Pick<PlanItem, 'everyDays' | 'timesPerDay'> = planScheduleOn(item.schedule, today) ?? item;
+        const activeToday = item.schedule?.length ? planScheduleOn(item.schedule, today) : undefined;
+        let untimedRhythm: Pick<PlanItem, 'everyDays' | 'timesPerDay'> = activeToday ?? item;
+        let projectingFutureUntimed = false;
         if (item.schedule?.length) {
-            const agenda = planAgenda(item, mutableEvents, nowMs);
+            const agenda = planAgenda(item, events, nowMs);
             if (agenda) {
                 const pendingToday = agenda.today.filter(row => row.status === 'pending').sort((a, b) => a.ms - b.ms);
                 if (pendingToday.length) {
@@ -315,12 +354,14 @@ export function getNextTroughWindow(
                     // An untimed revision sits between tomorrow and the later timed occurrence;
                     // compare its projected dose against the later timed occurrence.
                     untimedRhythm = untimedGap;
+                    projectingFutureUntimed = true;
                 } else {
                     // Today's timed slots are done and the plan transitions to untimed tomorrow.
                     untimedRhythm = planScheduleOn(item.schedule, tomorrow) ?? item;
+                    projectingFutureUntimed = true;
                 }
             } else {
-                // Today is untimed (or before the first timed day); a future timed revision may still follow.
+                // Today is untimed (or before the first schedule revision); a future timed revision may still follow.
                 const upcomingTimed = nextPlanOccurrence(item, tomorrow);
                 if (upcomingTimed) {
                     consider({
@@ -331,10 +372,40 @@ export function getNextTroughWindow(
                         dueNow: upcomingTimed.ms <= nowMs,
                     });
                 }
+                if (!activeToday) {
+                    const futureUntimed = item.schedule.find(
+                        rev => rev.effectiveOn >= tomorrow && rev.clockTimes.length === 0,
+                    );
+                    if (!futureUntimed) continue;
+                    untimedRhythm = futureUntimed;
+                    projectingFutureUntimed = true;
+                }
             }
         }
 
         if (rhythmIntervalH(untimedRhythm) === null) continue;
+        // Consider a future-logged matching dose on an untimed plan alongside rhythm projection
+        // so an earlier pre-logged dose wins without letting a far-future entry hide a closer dose.
+        const nextLoggedFuture = events
+            .filter(ev => matchesItem(item, ev) && Number.isFinite(ev.timeH) && ev.timeH > nowH)
+            .sort((a, b) => a.timeH - b.timeH)[0];
+        if (nextLoggedFuture) {
+            const futureMs = Math.round(nextLoggedFuture.timeH * HOUR_MS);
+            const futureDay = localPlanDay(futureMs);
+            const futureRev = item.schedule?.length ? planScheduleOn(item.schedule, futureDay) : undefined;
+            const validFuture = projectingFutureUntimed
+                ? futureDay >= tomorrow && futureRev !== undefined && futureRev.clockTimes.length === 0
+                : !futureRev || futureRev.clockTimes.length === 0;
+            if (validFuture) {
+                consider({
+                    hormone,
+                    item,
+                    nextDoseMs: futureMs,
+                    hasClockTime: true,
+                    dueNow: false,
+                });
+            }
+        }
         // Untimed day-based plan: project from the latest matching logged doses.
         const history = events
             .filter(ev => matchesItem(item, ev) && Number.isFinite(ev.timeH) && ev.timeH <= nowH)
@@ -349,8 +420,13 @@ export function getNextTroughWindow(
         const nextDoseMs = Math.round(nextH * HOUR_MS);
         if (!Number.isFinite(nextDoseMs)) continue;
         if (item.schedule?.length) {
-            const projectedRev = planScheduleOn(item.schedule, localPlanDay(nextDoseMs));
-            if (projectedRev && projectedRev.clockTimes.length > 0) continue;
+            const projectedDay = localPlanDay(nextDoseMs);
+            const projectedRev = planScheduleOn(item.schedule, projectedDay);
+            if (projectingFutureUntimed) {
+                if (projectedDay < tomorrow || !projectedRev || projectedRev.clockTimes.length > 0) continue;
+            } else if (projectedDay > today && projectedRev && projectedRev.clockTimes.length > 0) {
+                continue;
+            }
         }
         consider({
             hormone,
