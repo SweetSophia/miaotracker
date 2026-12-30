@@ -15,7 +15,7 @@ import {
     wrapShareKey,
 } from './shareCrypto';
 
-export type SharedDoseEvent = Omit<DoseEvent, 'reconstructedBatchId'> &
+export type SharedDoseEvent = Omit<DoseEvent, 'reconstructedBatchId' | 'site'> &
     Pick<DosageShareSnapshot['events'][number], 'reconstructed'>;
 
 export interface SharedDosageSnapshot {

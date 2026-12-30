@@ -11,7 +11,6 @@ import {
     DoseEvent,
     SimulationResult,
     getHormoneLevelAdvisory,
-    labDoseContext,
     labInModelUnit,
     rawModelAtLab,
 } from '../../logic';
@@ -24,7 +23,9 @@ import LabResultForm from '../components/LabResultForm';
 import VialDoodle from '../components/VialDoodle';
 import CalibrationPlot from '../components/CalibrationPlot';
 import { HormoneLevelAdvisoryLine } from '../components/DoseAdvisory';
-import { fill } from '../utils/regimenText';
+import { esterName, fill } from '../utils/regimenText';
+import type { PlanItem } from '../utils/plan';
+import { getLabTroughContext, getNextTroughWindow } from '../utils/labTiming';
 import {
     groupLabDraws,
     labDetailsText,
@@ -48,6 +49,8 @@ interface LabProps {
     labResults: LabResult[];
     /** The dose log and the model run, for each lab's timing and the copied details. */
     events: DoseEvent[];
+    plan?: PlanItem[];
+    nowMs?: number;
     simulation: SimulationResult | null;
     onSaveLabResult: (res: LabResult[]) => Promise<boolean>;
     onDeleteLabResult: (id: string) => Promise<boolean>;
@@ -65,6 +68,8 @@ const Lab: React.FC<LabProps> = ({
     setIsQuickAddLabOpen,
     labResults,
     events,
+    plan = [],
+    nowMs,
     simulation,
     onSaveLabResult,
     onDeleteLabResult,
@@ -136,9 +141,37 @@ const Lab: React.FC<LabProps> = ({
 
     const hasReconstructedHormoneHistory = useMemo(() => reconstructedHormoneHistory(events), [events]);
 
+    const [mountedNowMs] = useState(() => Date.now());
+    const effectiveNowMs = nowMs ?? mountedNowMs;
     const hasCal = modelReady && calibration.points.length > 0;
     const hormoneAdvisory = useMemo(() => getHormoneLevelAdvisory(labResults), [labResults]);
     const locale = LOCALE_MAP[lang];
+    const nextTrough = useMemo(
+        () => getNextTroughWindow(isTransmasc ? 'T' : 'E2', plan, events, effectiveNowMs),
+        [effectiveNowMs, events, isTransmasc, plan],
+    );
+    const nextTroughLine = useMemo(() => {
+        if (!nextTrough) return null;
+        const drug = esterName(nextTrough.item.ester, t);
+        if (nextTrough.dueNow) {
+            return fill(t('lab.trough_window.due_now'), { drug });
+        }
+        const date = new Date(nextTrough.nextDoseMs);
+        const when = nextTrough.hasClockTime
+            ? date.toLocaleString(locale, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+              })
+            : date.toLocaleDateString(locale, {
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+              });
+        return fill(t('lab.trough_window.before_dose'), { when, drug });
+    }, [locale, nextTrough, t]);
 
     // One-line summary of the active calibration for the settings entry row.
     // Before any usable labs exist there's no fit to show, so we fall back to
@@ -181,7 +214,7 @@ const Lab: React.FC<LabProps> = ({
               ? { pred: tModel, pct: labVsModelPct(measured, tModel) }
               : null;
         const pct = cmp?.pct ?? 0;
-        const timing = labDoseContext(res, events);
+        const timing = getLabTroughContext(res, events, plan);
         const hasReconstructedDoseByDraw = modelReady && cmp !== null && hasReconstructedHormoneHistory(res);
         return (
             <div key={res.id} className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0">
@@ -217,7 +250,8 @@ const Lab: React.FC<LabProps> = ({
                             <span className={`max-w-full text-xs tabular-nums [overflow-wrap:anywhere] ${muted}`}>
                                 {!grouped && dayLabel(d)}
                                 {timing &&
-                                    `${grouped ? '' : ', '}${fill(t('lab.after_dose'), { when: sinceDoseLabel(timing.hoursBefore, t, locale) })}`}
+                                    `${grouped ? '' : ', '}${fill(t('lab.after_dose'), { when: sinceDoseLabel(timing.hoursSinceDose, t, locale) })}`}
+                                {timing?.phase && `, ${t(`lab.phase.${timing.phase}`)}`}
                                 {timing?.event.reconstructedBatchId && (
                                     <span className="mt-1 block">{t('history.past.reconstructed_context')}</span>
                                 )}
@@ -254,6 +288,8 @@ const Lab: React.FC<LabProps> = ({
                     <div className="pb-4 pt-1">
                         <LabResultForm
                             resultToEdit={res}
+                            events={events}
+                            plan={plan}
                             onSave={async updated => {
                                 if (!(await onSaveLabResult(updated)) || !isMounted()) return false;
                                 setEditingLabId(null);
@@ -311,6 +347,8 @@ const Lab: React.FC<LabProps> = ({
                                     // Force remount on open so the values clear and the date resets to "now" (this row never unmounts, only collapses via CSS).
                                     key={isQuickAddLabOpen ? 'open' : 'closed'}
                                     resultToEdit={null}
+                                    events={events}
+                                    plan={plan}
                                     defaultUnits={defaultUnits}
                                     defaultAssay={lastAssay}
                                     onSave={async res => {
@@ -346,6 +384,14 @@ const Lab: React.FC<LabProps> = ({
                     </div>
                     <ChevronRight size={16} className={`${muted} shrink-0`} />
                 </button>
+
+                {nextTroughLine && (
+                    <div className="glass-lens -mx-3 px-3 py-3.5 sm:mx-0 sm:px-4">
+                        <p className={`text-xs font-medium ${muted}`}>{t('lab.trough_window.title')}</p>
+                        <p className={`mt-1 text-sm ${on} [overflow-wrap:anywhere]`}>{nextTroughLine}</p>
+                        <p className={`mt-1 text-xs ${muted}`}>{t('lab.trough_window.note')}</p>
+                    </div>
+                )}
 
                 {/* Lab results list. */}
                 {labResults.length === 0 ? (

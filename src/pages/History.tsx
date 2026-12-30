@@ -14,6 +14,7 @@ import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isEstradiolEster, isT
 import { patchRemovalPairs } from '../domain/shared/patch';
 import { LOCALE_MAP, createDayLabelFormatter, formatTime, formatWearDays } from '../utils/helpers';
 import { formatRecordDecimal, formatRecordSummary, parseRecordDecimal } from '../utils/recordDecimal';
+import { siteTranslationKey } from '../utils/siteRotation';
 import { drugLabel, fill } from '../utils/regimenText';
 import { useDialog } from '../contexts/DialogContext';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -418,9 +419,11 @@ const History: React.FC<HistoryProps> = ({
         if (batchOn && !batchIsValid) return false;
         const list = [e];
         if (batchOn) {
+            const { site: _site, ...repeatedBase } = e;
+            void _site;
             for (let k = 1; k < count; k++) {
                 list.push({
-                    ...e,
+                    ...repeatedBase,
                     id: uuidv4(),
                     timeH: e.timeH + k * interval * 24,
                     extras: { ...e.extras },
@@ -599,6 +602,7 @@ const History: React.FC<HistoryProps> = ({
                                             <span className="text-[var(--text)]">{`${formatWearDays(ev.extras[ExtraKey.patchWearH]! / 24, locale)} ${t('unit.day_short')}`}</span>
                                         </>
                                     )}
+                                {ev.site && <span className="truncate">{t(siteTranslationKey(ev.site))}</span>}
                             </div>
                         )}
                     </div>

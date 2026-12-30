@@ -160,7 +160,23 @@ export { sublingualThetaFromHold, sublingualHoldFromTheta } from './transfem/e2-
 
 export { transitCompartmentAmount } from './transmasc/t-oral';
 
-export type { HRTMode, DoseEvent, SimulationResult, LabResult, LabAssay, PKCustomParams } from './types';
-export { Route, Ester, ExtraKey, GEL_SITE_ORDER } from './types';
+export type {
+    AdministrationSite,
+    HRTMode,
+    DoseEvent,
+    SimulationResult,
+    LabResult,
+    LabAssay,
+    PKCustomParams,
+} from './types';
+export {
+    Route,
+    Ester,
+    ExtraKey,
+    GEL_SITE_ORDER,
+    ADMINISTRATION_SITES,
+    isAdministrationSite,
+    isSiteRotationRoute,
+} from './types';
 export type { PkSandboxInputs, PkSandboxModel, PkSandboxResult, DerivationStep } from './pkSandbox';
 export { PK_SANDBOX_MODELS, findSandboxModel, buildSandboxEvent, computePkSandbox } from './pkSandbox';

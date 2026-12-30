@@ -1,6 +1,7 @@
 import type { Lang } from './languages';
 import { APPEARANCE_COPY } from './appearanceCopy';
 import { CHECK_IN_COPY } from './checkInCopy';
+import { SITE_AND_TROUGH_COPY } from './siteAndTroughCopy';
 import { DOSE_WIDGET_COPY } from './doseWidgetCopy';
 import { HELP_COPY } from './helpCopy';
 import { MOBILE_CREDITS } from './mobileCredits';
@@ -21,5 +22,6 @@ export function withSharedCopy(lang: Lang, base: Record<string, string>): Record
         ...HELP_COPY[lang],
         ...DOSE_WIDGET_COPY[lang],
         ...CHECK_IN_COPY[lang],
+        ...SITE_AND_TROUGH_COPY[lang],
     };
 }

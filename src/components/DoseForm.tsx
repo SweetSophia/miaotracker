@@ -11,12 +11,14 @@ import {
     Ester,
     ExtraKey,
     DoseEvent,
+    type AdministrationSite,
     SL_TIER_ORDER,
     SublingualTierParams,
     getBioavailabilityMultiplier,
     getToE2Factor,
     getDoseAdvisory,
     isEstradiolEster,
+    isSiteRotationRoute,
     sublingualThetaFromHold as thetaFromHold,
     sublingualHoldFromTheta as holdFromTheta,
 } from '../../logic';
@@ -30,7 +32,10 @@ import OralFields from './dose_form/OralFields';
 import SublingualFields from './dose_form/SublingualFields';
 import GelFields from './dose_form/GelFields';
 import PatchFields from './dose_form/PatchFields';
+import SiteRotationPicker from './dose_form/SiteRotationPicker';
 import PatchReplacementSwitch from './PatchReplacementSwitch';
+import { getSiteRotationHint, isSiteAllowedForRoute } from '../utils/siteRotation';
+import { triggerHaptic } from '../platform/haptics';
 import QuickDoseButtons, { QuickDose } from './dose_form/QuickDoseButtons';
 import { refusedFieldProps, type DoseErrorField } from './dose_form/refusedField';
 import { useHRTMode } from '../contexts/HRTModeContext';
@@ -218,6 +223,8 @@ const DoseForm: React.FC<DoseFormProps> = ({
     const [replacePreviousPatch, setReplacePreviousPatch] = useState(false);
 
     const [gelSite, setGelSite] = useState(0); // Index in GEL_SITE_ORDER
+    const [site, setSite] = useState<AdministrationSite | undefined>(undefined);
+    const [openedAtH] = useState(() => Date.now() / 3_600_000);
 
     const [slTier, setSlTier] = useState(2);
     const [useCustomTheta, setUseCustomTheta] = useState(false);
@@ -274,6 +281,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
     // taken (hold time, gel site, wear time) but leaves the amount empty.
     const fillFrom = (preset: Pick<DoseTemplate, 'route' | 'ester' | 'doseMG' | 'extras'>, withAmount: boolean) => {
         setReplacePreviousPatch(false);
+        setSite(undefined);
         setPelletMode('rate');
         setRoute(preset.route);
         setEster(preset.ester);
@@ -322,6 +330,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
               eventToEdit.route,
               eventToEdit.ester,
               eventToEdit.doseMG,
+              eventToEdit.site ?? null,
               Object.entries(eventToEdit.extras).sort(([a], [b]) => a.localeCompare(b)),
           ])
         : null;
@@ -358,6 +367,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
             } else {
                 setGelSite(0);
             }
+            setSite(isSiteRotationRoute(eventToEdit.route) ? eventToEdit.site : undefined);
 
             const wearH = eventToEdit.extras[ExtraKey.patchWearH];
             if (
@@ -381,6 +391,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
             setPatchRate('');
             setPatchWearDays('');
             setGelSite(0);
+            setSite(undefined);
             setLastEditedField('bio');
 
             // Most people log the same thing again, so a new dose starts on the
@@ -495,6 +506,21 @@ const DoseForm: React.FC<DoseFormProps> = ({
     const patchWearH = patchWear.kind === 'number' && patchWear.value > 0 ? patchWear.value * 24 : 0;
     const customHold = parseRecordDecimal(customHoldInput, locale);
     const hasCustomHold = route === Route.sublingual && useCustomTheta;
+    const effectiveSite: AdministrationSite | undefined =
+        !historyMedication &&
+        isSiteRotationRoute(route) &&
+        site &&
+        (isSiteAllowedForRoute(route, site) || (eventToEdit?.route === route && eventToEdit.site === site))
+            ? site
+            : undefined;
+    const siteRotationHint = useMemo(() => {
+        if (historyMedication || !isSiteRotationRoute(route)) return null;
+        return getSiteRotationHint(route, events, {
+            beforeTimeH: selectedTimeH ?? openedAtH,
+            excludeEventId: eventToEdit?.id,
+        });
+    }, [events, eventToEdit?.id, historyMedication, openedAtH, route, selectedTimeH]);
+
     // Include the other amount field, retained patch values, and edits made
     // before entering any amount. Prefilled values are the baseline.
     const draftValues = onDraftPresenceChange
@@ -510,6 +536,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
               patchWearDays,
               replacePreviousPatch,
               gelSite,
+              effectiveSite ?? null,
               slTier,
               useCustomTheta,
               customHoldInput,
@@ -553,6 +580,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
         e2Dose,
         patchRate,
         patchWearDays,
+        effectiveSite ?? '',
         useCustomTheta,
         customHoldInput,
     ].join('|');
@@ -677,6 +705,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
             timeH: selectedTimeH ?? Date.now() / 3600000,
             doseMG: savedDoseMG,
             extras: doseExtras(),
+            ...(effectiveSite !== undefined ? { site: effectiveSite } : {}),
         };
 
         if (eventToEdit?.reconstructedBatchId !== undefined)
@@ -1051,7 +1080,10 @@ const DoseForm: React.FC<DoseFormProps> = ({
                     label={t('field.route')}
                     value={route}
                     onChange={val => {
-                        if (val !== route) setReplacePreviousPatch(false);
+                        if (val !== route) {
+                            setReplacePreviousPatch(false);
+                            setSite(undefined);
+                        }
                         setRoute(val as Route);
                     }}
                     options={availableRoutes.map(r => ({
@@ -1217,6 +1249,17 @@ const DoseForm: React.FC<DoseFormProps> = ({
                                         onChange={setReplacePreviousPatch}
                                     />
                                 </div>
+                            )}
+                            {!historyMedication && isSiteRotationRoute(route) && (
+                                <SiteRotationPicker
+                                    route={route}
+                                    value={effectiveSite}
+                                    onChange={nextSite => {
+                                        triggerHaptic('select');
+                                        setSite(nextSite);
+                                    }}
+                                    hint={siteRotationHint}
+                                />
                             )}
                         </div>
                         {shownIssue && (

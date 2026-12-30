@@ -29,6 +29,8 @@ import {
     EVENT_TIME_H_MAX,
     EVENT_TIME_H_MIN,
     Route,
+    isAdministrationSite,
+    isSiteRotationRoute,
     isLabAssay,
     isDrugCode,
     isPlausibleBirthYear,
@@ -459,6 +461,11 @@ const validateEvent = (raw: unknown, path: string, now?: number): Validation<Dos
         ester: raw.ester,
         extras: extras as DoseEvent['extras'],
     };
+    if (raw.site !== undefined) {
+        if (!isSiteRotationRoute(raw.route) || !isAdministrationSite(raw.site))
+            return { error: `${path}: invalid site` };
+        value.site = raw.site;
+    }
     if (raw.patchApplicationId !== undefined) {
         if (raw.route !== Route.patchRemove || !isRecordId(raw.patchApplicationId))
             return { error: `${path}: invalid patchApplicationId` };

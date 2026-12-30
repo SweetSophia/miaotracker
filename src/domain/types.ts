@@ -63,6 +63,25 @@ export enum GelSite {
 
 export const GEL_SITE_ORDER = ['arm', 'thigh', 'scrotal'] as const;
 
+export const ADMINISTRATION_SITES = [
+    'left_thigh',
+    'right_thigh',
+    'left_glute',
+    'right_glute',
+    'left_abdomen',
+    'right_abdomen',
+    'left_arm',
+    'right_arm',
+] as const;
+
+export type AdministrationSite = (typeof ADMINISTRATION_SITES)[number];
+
+export const isAdministrationSite = (value: unknown): value is AdministrationSite =>
+    typeof value === 'string' && (ADMINISTRATION_SITES as readonly string[]).includes(value);
+
+export const isSiteRotationRoute = (route: Route): boolean =>
+    route === Route.injection || route === Route.sc || route === Route.patchApply;
+
 export interface DoseEvent {
     id: string;
     route: Route;
@@ -70,6 +89,8 @@ export interface DoseEvent {
     doseMG: number; // Dose in mg (of the ester/compound), NOT E2-equivalent
     ester: Ester;
     extras: Partial<Record<ExtraKey, number>>;
+    /** Optional administration site for injection, subcutaneous, or patch rotation tracking. */
+    site?: AdministrationSite;
     /** On an explicit patch replacement, the application taken off at this time. */
     patchApplicationId?: string;
     /** The batch that added this reconstructed dose to history. */

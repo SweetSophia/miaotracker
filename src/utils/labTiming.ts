@@ -1,0 +1,304 @@
+import { ExtraKey, Route, type DoseEvent, type LabResult } from '../domain/types';
+import { T_ESTERS, isEstradiolEster } from '../domain/constants';
+import { isModelLab, labMarker } from '../domain/labMarkers';
+import type { PlanItem } from './plan';
+import {
+    followingPlanDay,
+    localPlanDay,
+    matchesItem,
+    nextPlanOccurrence,
+    nextUntimedPlanDoseH,
+    planAgenda,
+    planScheduleOn,
+} from './planOccurrences';
+import { hormoneOf } from './regimen';
+
+const HOUR_MS = 3_600_000;
+const LAB_DOSE_LOOKBACK_H = 30 * 24;
+const CADENCE_LOOKBACK_H = 42 * 24;
+
+export type LabHormone = 'E2' | 'T';
+export type LabTimingPhase = 'near_trough' | 'mid_cycle' | 'near_peak';
+
+export interface LabTroughContext {
+    hormone: LabHormone;
+    event: DoseEvent;
+    hoursSinceDose: number;
+    /** Expected cycle length in hours from the matching plan, patch wear, or recent dose cadence. */
+    intervalH: number | null;
+    /** Relative cycle phase, or null when interval is unknown past peak or the dose is a pellet. */
+    phase: LabTimingPhase | null;
+}
+
+export interface NextTroughWindow {
+    hormone: LabHormone;
+    item: PlanItem;
+    nextDoseMs: number;
+    hasClockTime: boolean;
+    dueNow: boolean;
+}
+
+const matchesHormone = (event: DoseEvent, hormone: LabHormone): boolean =>
+    hormone === 'T' ? T_ESTERS.has(event.ester) : isEstradiolEster(event.ester);
+
+const rhythmIntervalH = (rhythm: Pick<PlanItem, 'everyDays' | 'timesPerDay'>): number | null => {
+    if (!Number.isFinite(rhythm.everyDays) || rhythm.everyDays <= 0) return null;
+    if (rhythm.everyDays > 1) return rhythm.everyDays * 24;
+    if (!Number.isFinite(rhythm.timesPerDay) || rhythm.timesPerDay <= 0) return null;
+    return 24 / rhythm.timesPerDay;
+};
+
+const median = (values: readonly number[]): number => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+const minCadenceGapH = (route: Route): number => {
+    if (route === Route.injection || route === Route.sc || route === Route.patchApply) return 24;
+    return 4;
+};
+
+/** Find the newest hormone-matching dose logged at or before `timeH` within 30 days. */
+export function findLastHormoneDose(
+    timeH: number,
+    hormone: LabHormone,
+    events: readonly DoseEvent[],
+): DoseEvent | null {
+    if (!Number.isFinite(timeH)) return null;
+    let best: DoseEvent | null = null;
+    for (const ev of events) {
+        if (ev.route === Route.patchRemove) continue;
+        if (!Number.isFinite(ev.timeH) || ev.timeH > timeH) continue;
+        if (timeH - ev.timeH > LAB_DOSE_LOOKBACK_H) continue;
+        if (!matchesHormone(ev, hormone)) continue;
+        if (
+            !best ||
+            ev.timeH > best.timeH ||
+            (ev.timeH === best.timeH &&
+                ((ev.updatedAt ?? 0) > (best.updatedAt ?? 0) ||
+                    ((ev.updatedAt ?? 0) === (best.updatedAt ?? 0) && ev.id.localeCompare(best.id) > 0)))
+        ) {
+            best = ev;
+        }
+    }
+    return best;
+}
+
+/**
+ * Determine the expected dosing interval (in hours) for a specific preceding dose.
+ * Matches only the same route and ester so switching regimens later does not
+ * misclassify historical draws taken under a different route or ester.
+ */
+export function expectedDoseIntervalH(
+    event: DoseEvent,
+    _hormone: LabHormone,
+    plan: readonly PlanItem[],
+    events: readonly DoseEvent[],
+): number | null {
+    void _hormone;
+    if (event.route === Route.pellet || event.route === Route.patchRemove) return null;
+
+    const matchingPlan = plan.find(item => item.route === event.route && item.ester === event.ester);
+    if (matchingPlan) {
+        const day = localPlanDay(Math.round(event.timeH * HOUR_MS));
+        const activeRevision = planScheduleOn(matchingPlan.schedule, day);
+        const planned = rhythmIntervalH(activeRevision ?? matchingPlan);
+        if (planned !== null) return planned;
+    }
+
+    if (event.route === Route.patchApply) {
+        const wearH = event.extras[ExtraKey.patchWearH];
+        if (typeof wearH === 'number' && Number.isFinite(wearH) && wearH > 0) return wearH;
+    }
+
+    const recentTimes = events
+        .filter(
+            ev =>
+                ev.route === event.route &&
+                ev.ester === event.ester &&
+                Number.isFinite(ev.timeH) &&
+                ev.timeH <= event.timeH &&
+                event.timeH - ev.timeH <= CADENCE_LOOKBACK_H,
+        )
+        .map(ev => ev.timeH)
+        .sort((a, b) => a - b);
+
+    const floorH = minCadenceGapH(event.route);
+    const gaps: number[] = [];
+    for (let i = 1; i < recentTimes.length; i++) {
+        const gap = recentTimes[i] - recentTimes[i - 1];
+        if (gap >= floorH && gap <= LAB_DOSE_LOOKBACK_H) gaps.push(gap);
+    }
+    if (!gaps.length) return null;
+    return median(gaps.slice(-4));
+}
+
+/** Classify elapsed time since a dose into near-peak, mid-cycle, or near-trough. */
+export function classifyLabTimingPhase(
+    route: Route,
+    hoursSinceDose: number,
+    intervalH: number | null,
+): LabTimingPhase | null {
+    if (!Number.isFinite(hoursSinceDose) || hoursSinceDose < 0) return null;
+    if (route === Route.pellet || route === Route.patchRemove) return null;
+
+    const validIntervalH = intervalH !== null && Number.isFinite(intervalH) && intervalH > 0 ? intervalH : null;
+
+    let peakCutoffH: number;
+    switch (route) {
+        case Route.oral:
+        case Route.sublingual:
+        case Route.nasal:
+            peakCutoffH = Math.min(4, validIntervalH !== null ? validIntervalH * 0.25 : 4);
+            break;
+        case Route.gel:
+            peakCutoffH = Math.min(6, validIntervalH !== null ? validIntervalH * 0.25 : 6);
+            break;
+        case Route.patchApply:
+            peakCutoffH = Math.min(12, validIntervalH !== null ? validIntervalH * 0.2 : 12);
+            break;
+        case Route.injection:
+        case Route.sc:
+            peakCutoffH = validIntervalH !== null ? Math.min(72, validIntervalH * 0.3) : 24;
+            break;
+        default:
+            return null;
+    }
+
+    if (hoursSinceDose < peakCutoffH) return 'near_peak';
+    if (validIntervalH === null) return null;
+    // Do not label a draw taken long after a lapsed regimen as "near trough".
+    if (hoursSinceDose > validIntervalH * 2) return null;
+    if (hoursSinceDose >= validIntervalH * 0.75) return 'near_trough';
+    return 'mid_cycle';
+}
+
+/** Compute dose timing and relative cycle phase for a blood draw timestamp and hormone. */
+export function getLabTroughContextForTime(
+    timeH: number,
+    hormone: LabHormone,
+    events: readonly DoseEvent[],
+    plan: readonly PlanItem[],
+): LabTroughContext | null {
+    const event = findLastHormoneDose(timeH, hormone, events);
+    if (!event) return null;
+    const hoursSinceDose = timeH - event.timeH;
+    const intervalH = expectedDoseIntervalH(event, hormone, plan, events);
+    const phase = classifyLabTimingPhase(event.route, hoursSinceDose, intervalH);
+    return { hormone, event, hoursSinceDose, intervalH, phase };
+}
+
+/** Compute dose timing and relative cycle phase for a saved E2 or T lab record. */
+export function getLabTroughContext(
+    lab: LabResult,
+    events: readonly DoseEvent[],
+    plan: readonly PlanItem[],
+): LabTroughContext | null {
+    if (!isModelLab(lab)) return null;
+    const hormone: LabHormone = labMarker(lab) === 'T' ? 'T' : 'E2';
+    return getLabTroughContextForTime(lab.timeH, hormone, events, plan);
+}
+
+/**
+ * Find the next upcoming scheduled dose for the active hormone from the user's
+ * local medication plan so they can plan a trough blood draw right before it.
+ */
+export function getNextTroughWindow(
+    hormone: LabHormone,
+    plan: readonly PlanItem[],
+    events: readonly DoseEvent[],
+    nowMs: number,
+): NextTroughWindow | null {
+    if (!Number.isFinite(nowMs)) return null;
+    const matchingItems = plan.filter(
+        item => item.route !== Route.pellet && item.route !== Route.patchRemove && hormoneOf(item.ester) === hormone,
+    );
+    if (!matchingItems.length) return null;
+
+    const today = localPlanDay(nowMs);
+    const tomorrow = followingPlanDay(today);
+    const nowH = nowMs / HOUR_MS;
+    const mutableEvents = events as DoseEvent[];
+    let best: NextTroughWindow | null = null;
+
+    const consider = (candidate: NextTroughWindow) => {
+        if (!Number.isFinite(candidate.nextDoseMs)) return;
+        if (
+            !best ||
+            (candidate.dueNow && !best.dueNow) ||
+            (candidate.dueNow === best.dueNow && candidate.nextDoseMs < best.nextDoseMs)
+        ) {
+            best = candidate;
+        }
+    };
+
+    for (const item of matchingItems) {
+        let untimedRhythm: Pick<PlanItem, 'everyDays' | 'timesPerDay'> = planScheduleOn(item.schedule, today) ?? item;
+        if (item.schedule?.length) {
+            const agenda = planAgenda(item, mutableEvents, nowMs);
+            if (agenda) {
+                const pendingToday = agenda.today.filter(row => row.status === 'pending').sort((a, b) => a.ms - b.ms);
+                if (pendingToday.length) {
+                    const dueSlot = pendingToday.find(row => row.ms <= nowMs) ?? pendingToday[0];
+                    consider({
+                        hormone,
+                        item,
+                        nextDoseMs: dueSlot.ms,
+                        hasClockTime: true,
+                        dueNow: dueSlot.ms <= nowMs,
+                    });
+                    continue;
+                }
+                const next = agenda.next ?? nextPlanOccurrence(item, tomorrow);
+                if (next) {
+                    consider({
+                        hormone,
+                        item,
+                        nextDoseMs: next.ms,
+                        hasClockTime: true,
+                        dueNow: next.ms <= nowMs,
+                    });
+                    continue;
+                }
+                // Today's timed slots are done and the plan transitions to untimed tomorrow.
+                untimedRhythm = planScheduleOn(item.schedule, tomorrow) ?? item;
+            } else {
+                // Today is untimed (or before the first timed day); a future timed revision may still follow.
+                const upcomingTimed = nextPlanOccurrence(item, tomorrow);
+                if (upcomingTimed) {
+                    consider({
+                        hormone,
+                        item,
+                        nextDoseMs: upcomingTimed.ms,
+                        hasClockTime: true,
+                        dueNow: upcomingTimed.ms <= nowMs,
+                    });
+                }
+            }
+        }
+
+        if (rhythmIntervalH(untimedRhythm) === null) continue;
+        // Untimed day-based plan: project from the latest matching logged doses.
+        const history = events
+            .filter(ev => matchesItem(item, ev) && Number.isFinite(ev.timeH) && ev.timeH <= nowH)
+            .sort((a, b) => b.timeH - a.timeH);
+        const last = history[0];
+        if (!last) continue;
+        const prior = history[1];
+        const nextH =
+            untimedRhythm.everyDays <= 1 && untimedRhythm.timesPerDay > 1
+                ? last.timeH + 24 / untimedRhythm.timesPerDay
+                : nextUntimedPlanDoseH(untimedRhythm.everyDays, last.timeH, prior?.timeH);
+        const nextDoseMs = Math.round(nextH * HOUR_MS);
+        consider({
+            hormone,
+            item,
+            nextDoseMs,
+            hasClockTime: untimedRhythm.timesPerDay > 1,
+            dueNow: nextDoseMs <= nowMs,
+        });
+    }
+
+    return best;
+}

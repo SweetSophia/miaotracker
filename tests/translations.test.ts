@@ -9,6 +9,7 @@ import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
 import { BOOTSTRAP_COPY, BOOTSTRAP_COPY_KEYS } from '../src/i18n/bootstrapCopy';
 import { DOSE_WIDGET_COPY } from '../src/i18n/doseWidgetCopy';
 import { CHECK_IN_COPY } from '../src/i18n/checkInCopy';
+import { SITE_AND_TROUGH_COPY } from '../src/i18n/siteAndTroughCopy';
 import { HELP_COPY } from '../src/i18n/helpCopy';
 import { LANG_CODES, type Lang } from '../src/i18n/languages';
 import { DE } from '../src/i18n/locales/de';
@@ -284,6 +285,7 @@ describe('complete language packs', () => {
             ...HELP_COPY.de,
             ...DOSE_WIDGET_COPY.de,
             ...CHECK_IN_COPY.de,
+            ...SITE_AND_TROUGH_COPY.de,
         },
         ru: TRANSLATIONS.ru,
         uk: TRANSLATIONS.uk,

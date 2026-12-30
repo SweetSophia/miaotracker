@@ -1,9 +1,10 @@
 import { useNativeBackOwner } from '../hooks/useNativeBackOwner';
-import React, { useState, useRef, useId } from 'react';
+import React, { useState, useRef, useId, useMemo } from 'react';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useDialog } from '../contexts/DialogContext';
+import { useHRTMode } from '../contexts/HRTModeContext';
 import { LAB_MARKERS, LAB_UNITS, labMarker, isModelMarker, type LabMarker, type LabUnit } from '../domain/labMarkers';
-import { LabResult, LabAssay, LAB_ASSAYS, convertToPgMl, convertToNgDl } from '../../logic';
+import { DoseEvent, LabResult, LabAssay, LAB_ASSAYS, convertToPgMl, convertToNgDl } from '../../logic';
 import { Check, Trash } from './icons';
 import { v4 as uuidv4 } from 'uuid';
 import DateTimePicker from './DateTimePicker';
@@ -11,6 +12,10 @@ import CustomSelect, { SelectChevron } from './CustomSelect';
 import Segmented from './Segmented';
 import { LOCALE_MAP } from '../utils/helpers';
 import { clinicalUnit } from '../utils/clinicalUnit';
+import { sinceDoseLabel } from '../utils/labReport';
+import { getLabTroughContextForTime, type LabHormone } from '../utils/labTiming';
+import type { PlanItem } from '../utils/plan';
+import { esterName, fill } from '../utils/regimenText';
 import {
     formatRecordDecimal,
     formatRecordSummary,
@@ -22,6 +27,8 @@ type Draft = { marker: LabMarker; value: string; unit: LabUnit };
 
 interface LabResultFormProps {
     resultToEdit?: LabResult | null;
+    events?: DoseEvent[];
+    plan?: PlanItem[];
     onSave: (results: LabResult[]) => Promise<boolean>;
     onCancel: () => void;
     onDelete?: (id: string) => Promise<boolean>;
@@ -136,6 +143,8 @@ const HormoneValueField: React.FC<{
 
 const LabResultForm: React.FC<LabResultFormProps> = ({
     resultToEdit,
+    events = [],
+    plan = [],
     onSave,
     onCancel,
     onDelete,
@@ -143,6 +152,7 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
     defaultAssay,
 }) => {
     const { t, lang } = useTranslation();
+    const { isTransmasc } = useHRTMode();
     const locale = LOCALE_MAP[lang] ?? 'en-US';
     const { showDialog } = useDialog();
     const [dateStr, setDateStr] = useState('');
@@ -255,6 +265,29 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
         });
     const label = (marker: LabMarker) =>
         t(marker === 'E2' ? 'lab.value' : marker === 'T' ? 'lab.value_t' : `lab.marker.${marker}`);
+    const drawTimeH = useMemo(() => {
+        if (!dateStr) return null;
+        if (record && dateStr === toLocalInput(new Date(record.timeH * 3600000))) return record.timeH;
+        const parsedMs = new Date(dateStr).getTime();
+        return Number.isFinite(parsedMs) ? parsedMs / 3_600_000 : null;
+    }, [dateStr, record]);
+    const timingHormone: LabHormone | null = (() => {
+        if (record) {
+            const marker = labMarker(record);
+            return marker === 'E2' || marker === 'T' ? marker : null;
+        }
+        const hasE2 = fields.some((field, i) => field.marker === 'E2' && amounts[i] !== null);
+        const hasT = fields.some((field, i) => field.marker === 'T' && amounts[i] !== null);
+        const hasNonModel = fields.some((field, i) => !isModelMarker(field.marker) && amounts[i] !== null);
+        if (hasE2 && !hasT) return 'E2';
+        if (hasT && !hasE2) return 'T';
+        if (!hasE2 && !hasT && hasNonModel) return null;
+        return isTransmasc ? 'T' : 'E2';
+    })();
+    const drawTiming = useMemo(() => {
+        if (drawTimeH === null || timingHormone === null) return null;
+        return getLabTroughContextForTime(drawTimeH, timingHormone, events, plan);
+    }, [drawTimeH, events, plan, timingHormone]);
 
     return (
         <div className="flex flex-col h-full">
@@ -282,6 +315,28 @@ const LabResultForm: React.FC<LabResultFormProps> = ({
                     mode="datetime"
                     title={t('lab.date')}
                 />
+                {drawTiming && (
+                    <div className={`py-3 ${divider}`}>
+                        <p className="text-xs text-[var(--text)] [overflow-wrap:anywhere]">
+                            {drawTiming.phase
+                                ? fill(t('lab.timing.drawn_with_phase'), {
+                                      when: sinceDoseLabel(drawTiming.hoursSinceDose, t, locale),
+                                      drug: esterName(drawTiming.event.ester, t),
+                                      phase: t(`lab.phase.${drawTiming.phase}`),
+                                  })
+                                : fill(t('lab.timing.drawn_only'), {
+                                      when: sinceDoseLabel(drawTiming.hoursSinceDose, t, locale),
+                                      drug: esterName(drawTiming.event.ester, t),
+                                  })}
+                        </p>
+                        {drawTiming.event.reconstructedBatchId && (
+                            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                                {t('history.past.reconstructed_context')}
+                            </p>
+                        )}
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t('lab.timing.context_note')}</p>
+                    </div>
+                )}
 
                 {fields.map(({ marker, value, unit }, i) => (
                     <div key={marker} className={`py-[18px] ${divider}`}>
