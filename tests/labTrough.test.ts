@@ -415,6 +415,17 @@ describe('getNextTroughWindow', () => {
         expect(closerProjected?.hasClockTime).toBe(false);
         expect(closerProjected?.nextDoseMs).toBe(new Date(2026, 9, 8, 9, 0).getTime());
 
+        // An overdue projection yields to a dose the user already logged for later.
+        const overdueNowMs = new Date(2026, 9, 9, 12, 0).getTime();
+        const preloggedLaterMs = new Date(2026, 9, 10, 9, 0).getTime();
+        const overdueWithFuture = [
+            ...events,
+            { ...dose(Route.injection, Ester.EV, 5, preloggedLaterMs / HOUR_MS), id: 'ev-later' },
+        ];
+        const supersededWindow = getNextTroughWindow('E2', [untimed], overdueWithFuture, overdueNowMs);
+        expect(supersededWindow?.dueNow).toBe(false);
+        expect(supersededWindow?.nextDoseMs).toBe(preloggedLaterMs);
+
         // Without any logged dose, an untimed plan does not fabricate a window.
         expect(getNextTroughWindow('E2', [untimed], [], nowMs)).toBeNull();
 

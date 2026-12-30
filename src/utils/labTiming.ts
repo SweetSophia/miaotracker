@@ -389,6 +389,7 @@ export function getNextTroughWindow(
         const nextLoggedFuture = events
             .filter(ev => matchesItem(item, ev) && Number.isFinite(ev.timeH) && ev.timeH > nowH)
             .sort((a, b) => a.timeH - b.timeH)[0];
+        let hasValidFuture = false;
         if (nextLoggedFuture) {
             const futureMs = Math.round(nextLoggedFuture.timeH * HOUR_MS);
             const futureDay = localPlanDay(futureMs);
@@ -397,6 +398,7 @@ export function getNextTroughWindow(
                 ? futureDay >= tomorrow && futureRev !== undefined && futureRev.clockTimes.length === 0
                 : !futureRev || futureRev.clockTimes.length === 0;
             if (validFuture) {
+                hasValidFuture = true;
                 consider({
                     hormone,
                     item,
@@ -419,6 +421,8 @@ export function getNextTroughWindow(
                 : nextUntimedPlanDoseH(untimedRhythm.everyDays, last.timeH, prior?.timeH);
         const nextDoseMs = Math.round(nextH * HOUR_MS);
         if (!Number.isFinite(nextDoseMs)) continue;
+        // An overdue projection is superseded once the user has already logged a later dose.
+        if (hasValidFuture && nextDoseMs <= nowMs) continue;
         if (item.schedule?.length) {
             const projectedDay = localPlanDay(nextDoseMs);
             const projectedRev = planScheduleOn(item.schedule, projectedDay);
