@@ -11,7 +11,6 @@ import {
     EVENT_TIME_H_MIN,
     isDrugCode,
     isAdministrationSite,
-    isSiteRotationRoute,
     isLabAssay,
     sanitizePKParams,
     isPlausibleBodyWeightKG,
@@ -22,6 +21,7 @@ import {
 } from '../domain/engine';
 import { MODE_KEYS, ModeKey, SyncState, Tombstones, pruneTombstones, sanitizeTombstones } from './syncMerge';
 import { cleanDoseMG } from './cleanDose';
+import { isSiteAllowedForRoute } from './siteRotation';
 import { isReconstructedBatchId, MAX_IMPORT_ENTRIES } from './backupRecords';
 import { legacyCpaItem, normalizePlanItem, type PlanItem } from './plan';
 
@@ -278,7 +278,8 @@ export const sanitizeImportedEvents = (raw: any): DoseEvent[] => {
             const doseNum = Number(doseMG);
             const validEster = isDrugCode(ester) ? ester : Ester.E2;
             const sanitizedExtras = extras && typeof extras === 'object' ? extras : {};
-            const site = isSiteRotationRoute(route) && isAdministrationSite(item.site) ? item.site : undefined;
+            const site =
+                isAdministrationSite(item.site) && isSiteAllowedForRoute(route, item.site) ? item.site : undefined;
             return {
                 id: typeof item.id === 'string' ? item.id : uuidv4(),
                 route,

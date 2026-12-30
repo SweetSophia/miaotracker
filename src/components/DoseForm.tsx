@@ -1082,7 +1082,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
                     onChange={val => {
                         if (val !== route) {
                             setReplacePreviousPatch(false);
-                            setSite(undefined);
+                            setSite(val === eventToEdit?.route ? eventToEdit.site : undefined);
                         }
                         setRoute(val as Route);
                     }}

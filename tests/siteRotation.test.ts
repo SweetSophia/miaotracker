@@ -9,6 +9,7 @@ import {
 } from '../logic';
 import { LANG_CODES } from '../src/i18n/languages';
 import { SITE_AND_TROUGH_COPY } from '../src/i18n/siteAndTroughCopy';
+import { TRANSLATIONS } from '../src/i18n/translations';
 import { anonymizeShareEvents } from '../src/services/shareSnapshot';
 import { sanitizeShareSnapshot } from '../shareSnapshotSchema';
 import {
@@ -157,12 +158,16 @@ describe('site persistence, sync, backup, and share privacy', () => {
             { ...dose(Route.injection, Ester.EV, 5, NOW_H - 24), id: 'ok-inj', site: 'left_thigh' },
             { ...dose(Route.patchApply, Ester.E2, 0, NOW_H - 20), id: 'ok-patch', site: 'right_abdomen' },
             { ...dose(Route.injection, Ester.EV, 5, NOW_H - 16), id: 'bad-val', site: 'not_a_site' },
+            { ...dose(Route.injection, Ester.EV, 5, NOW_H - 14), id: 'bad-im-site', site: 'left_abdomen' },
             { ...dose(Route.oral, Ester.E2, 2, NOW_H - 12), id: 'bad-route', site: 'left_thigh' },
+            { ...dose(Route.injection, Ester.EV, 5, NOW_H - 10), id: 'null-site', site: null },
         ]);
         expect(sanitized.find(e => e.id === 'ok-inj')?.site).toBe('left_thigh');
         expect(sanitized.find(e => e.id === 'ok-patch')?.site).toBe('right_abdomen');
         expect(sanitized.find(e => e.id === 'bad-val')?.site).toBeUndefined();
+        expect(sanitized.find(e => e.id === 'bad-im-site')?.site).toBeUndefined();
         expect(sanitized.find(e => e.id === 'bad-route')?.site).toBeUndefined();
+        expect(sanitized.find(e => e.id === 'null-site')?.site).toBeUndefined();
     });
 
     it('round-trips site through complete backup bundles and rejects invalid site entries', () => {
@@ -217,6 +222,21 @@ describe('site persistence, sync, backup, and share privacy', () => {
         wrongRoute.modes.transfem.events![0].route = Route.oral;
         const wrongRoutePreview = inspectCompleteBackupBundle(wrongRoute, targetCtx);
         expect(wrongRoutePreview.blocked).toContain('transfem.events');
+
+        const disallowedForRoute = structuredClone(bundle);
+        disallowedForRoute.modes.transfem.events![0].site = 'left_abdomen';
+        expect(inspectCompleteBackupBundle(disallowedForRoute, targetCtx).blocked).toContain('transfem.events');
+
+        // Explicit `site: null` from external serializers is treated as absent, matching `assay: null`.
+        const nullSite = structuredClone(bundle);
+        (nullSite.modes.transfem.events![0] as unknown as Record<string, unknown>).site = null;
+        const nullSitePreview = inspectCompleteBackupBundle(nullSite, targetCtx);
+        expect(nullSitePreview.blocked).toEqual([]);
+        const nullSiteMerged = mergeCompleteBackupBundleToStorage(nullSite, {
+            ...targetCtx,
+            storage: createMemoryStorage(),
+        });
+        expect(nullSiteMerged.modes.transfem?.events?.[0].site).toBeUndefined();
     });
 
     it('syncs site additions, edits, and clears while treating omitted site identically to undefined', () => {
@@ -290,13 +310,15 @@ describe('site persistence, sync, backup, and share privacy', () => {
 describe('SITE_AND_TROUGH_COPY parity', () => {
     const placeholders = (text: string) => [...text.matchAll(/\{[^}]+\}/g)].map(m => m[0]).sort();
 
-    it('defines non-empty copy with matching placeholders across all 10 locales', () => {
+    it('defines non-empty copy with matching placeholders and composes into TRANSLATIONS across all 10 locales', () => {
         const enKeys = Object.keys(SITE_AND_TROUGH_COPY.en).sort();
         for (const lang of LANG_CODES) {
             const pack = SITE_AND_TROUGH_COPY[lang] as Record<string, string>;
+            const composed = TRANSLATIONS[lang] as Record<string, string>;
             expect(Object.keys(pack).sort(), lang).toEqual(enKeys);
             for (const key of enKeys) {
                 expect(pack[key].trim(), `${lang} ${key}`).toBeTruthy();
+                expect(composed[key], `composed ${lang} ${key}`).toBe(pack[key]);
                 expect(placeholders(pack[key]), `${lang} ${key}`).toEqual(
                     placeholders(SITE_AND_TROUGH_COPY.en[key as keyof typeof SITE_AND_TROUGH_COPY.en]),
                 );

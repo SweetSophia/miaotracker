@@ -9,6 +9,7 @@ import {
     nextPlanOccurrence,
     nextUntimedPlanDoseH,
     planAgenda,
+    planClockSlotsBetween,
     planScheduleOn,
 } from './planOccurrences';
 import { hormoneOf } from './regimen';
@@ -101,10 +102,45 @@ export function expectedDoseIntervalH(
 
     const matchingPlan = plan.find(item => item.route === event.route && item.ester === event.ester);
     if (matchingPlan) {
+        const hasSchedule = Array.isArray(matchingPlan.schedule) && matchingPlan.schedule.length > 0;
         const day = localPlanDay(Math.round(event.timeH * HOUR_MS));
-        const activeRevision = planScheduleOn(matchingPlan.schedule, day);
-        const planned = rhythmIntervalH(activeRevision ?? matchingPlan);
-        if (planned !== null) return planned;
+        const activeRevision = hasSchedule ? planScheduleOn(matchingPlan.schedule, day) : undefined;
+        if (activeRevision) {
+            // For unevenly spaced multi-slot daily schedules (e.g. 08:00 and 16:00),
+            // use the actual gap between the dose's matched slot and the next scheduled slot.
+            if (activeRevision.everyDays <= 1 && activeRevision.clockTimes.length > 1 && matchingPlan.schedule) {
+                const eventMs = Math.round(event.timeH * HOUR_MS);
+                const slots = planClockSlotsBetween(
+                    matchingPlan.schedule,
+                    eventMs - 24 * HOUR_MS,
+                    eventMs + 48 * HOUR_MS,
+                );
+                let nearestIdx = -1;
+                let nearestOffset = Infinity;
+                for (let i = 0; i < slots.length; i++) {
+                    const offset = Math.abs(slots[i].ms - eventMs);
+                    if (offset < nearestOffset) {
+                        nearestOffset = offset;
+                        nearestIdx = i;
+                    }
+                }
+                if (nearestIdx >= 0 && nearestIdx + 1 < slots.length) {
+                    const prevGap = nearestIdx > 0 ? slots[nearestIdx].ms - slots[nearestIdx - 1].ms : Infinity;
+                    const nextGap = slots[nearestIdx + 1].ms - slots[nearestIdx].ms;
+                    const tolerance = Math.min(4 * HOUR_MS, Math.min(prevGap, nextGap) / 2);
+                    if (nearestOffset <= tolerance && nextGap > 0) {
+                        return nextGap / HOUR_MS;
+                    }
+                }
+            }
+            const planned = rhythmIntervalH(activeRevision);
+            if (planned !== null) return planned;
+        } else if (!hasSchedule) {
+            const planned = rhythmIntervalH(matchingPlan);
+            if (planned !== null) return planned;
+        }
+        // A scheduled plan with no revision active on the dose day means the dose predates the plan;
+        // fall through to patch wear or logged cadence instead of applying a later plan backward.
     }
 
     if (event.route === Route.patchApply) {
@@ -160,7 +196,9 @@ export function classifyLabTimingPhase(
             break;
         case Route.injection:
         case Route.sc:
-            peakCutoffH = validIntervalH !== null ? Math.min(72, validIntervalH * 0.3) : 24;
+            // Keep peak proportional across depot intervals (e.g. EV 5 d -> 36 h, EU 28 d -> 8.4 d),
+            // capped at 14 d for ultra-long depots like TU (12 weeks).
+            peakCutoffH = validIntervalH !== null ? Math.min(14 * 24, validIntervalH * 0.3) : 24;
             break;
         default:
             return null;

@@ -25,7 +25,7 @@ import CalibrationPlot from '../components/CalibrationPlot';
 import { HormoneLevelAdvisoryLine } from '../components/DoseAdvisory';
 import { esterName, fill } from '../utils/regimenText';
 import type { PlanItem } from '../utils/plan';
-import { getLabTroughContext, getNextTroughWindow } from '../utils/labTiming';
+import { getLabTroughContext, getNextTroughWindow, type LabTroughContext } from '../utils/labTiming';
 import {
     groupLabDraws,
     labDetailsText,
@@ -153,9 +153,6 @@ const Lab: React.FC<LabProps> = ({
     const nextTroughLine = useMemo(() => {
         if (!nextTrough) return null;
         const drug = esterName(nextTrough.item.ester, t);
-        if (nextTrough.dueNow) {
-            return fill(t('lab.trough_window.due_now'), { drug });
-        }
         const date = new Date(nextTrough.nextDoseMs);
         const when = nextTrough.hasClockTime
             ? date.toLocaleString(locale, {
@@ -170,8 +167,19 @@ const Lab: React.FC<LabProps> = ({
                   month: 'short',
                   day: 'numeric',
               });
-        return fill(t('lab.trough_window.before_dose'), { when, drug });
+        return fill(t(nextTrough.dueNow ? 'lab.trough_window.due_now' : 'lab.trough_window.before_dose'), {
+            when,
+            drug,
+        });
     }, [locale, nextTrough, t]);
+    const troughByLabId = useMemo(() => {
+        const map = new Map<string, LabTroughContext>();
+        for (const res of labResults) {
+            const ctx = getLabTroughContext(res, events, plan);
+            if (ctx) map.set(res.id, ctx);
+        }
+        return map;
+    }, [events, labResults, plan]);
 
     // One-line summary of the active calibration for the settings entry row.
     // Before any usable labs exist there's no fit to show, so we fall back to
@@ -214,7 +222,7 @@ const Lab: React.FC<LabProps> = ({
               ? { pred: tModel, pct: labVsModelPct(measured, tModel) }
               : null;
         const pct = cmp?.pct ?? 0;
-        const timing = getLabTroughContext(res, events, plan);
+        const timing = troughByLabId.get(res.id) ?? null;
         const hasReconstructedDoseByDraw = modelReady && cmp !== null && hasReconstructedHormoneHistory(res);
         return (
             <div key={res.id} className="border-b-(length:--hairline) border-[var(--border)] last:border-b-0">

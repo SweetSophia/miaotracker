@@ -21,7 +21,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Timing context only, not medical advice.',
         'lab.trough_window.title': 'Next trough draw window',
         'lab.trough_window.before_dose': 'Right before your {when} dose ({drug}).',
-        'lab.trough_window.due_now': 'Now, right before your due {drug} dose.',
+        'lab.trough_window.due_now': 'Before your due {drug} dose ({when}).',
         'lab.trough_window.note':
             'Blood drawn just before a scheduled dose reflects trough levels. Timing context only, not medical advice.',
     },
@@ -45,7 +45,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': '仅为时间参考，不构成医疗建议。',
         'lab.trough_window.title': '下次谷值抽血参考窗口',
         'lab.trough_window.before_dose': '临近 {when} 的 {drug} 用药前。',
-        'lab.trough_window.due_now': '现在，临近本次到期的 {drug} 用药前。',
+        'lab.trough_window.due_now': '临近已到期的 {drug} 用药前（{when}）。',
         'lab.trough_window.note': '在计划用药前抽血通常更接近谷值水平。仅为时间参考，不构成医疗建议。',
     },
     'zh-TW': {
@@ -68,7 +68,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': '僅為時間參考，不構成醫療建議。',
         'lab.trough_window.title': '下次谷值抽血參考視窗',
         'lab.trough_window.before_dose': '臨近 {when} 的 {drug} 用藥前。',
-        'lab.trough_window.due_now': '現在，臨近本次到期的 {drug} 用藥前。',
+        'lab.trough_window.due_now': '臨近已到期的 {drug} 用藥前（{when}）。',
         'lab.trough_window.note': '在排程用藥前抽血通常更接近谷值水平。僅為時間參考，不構成醫療建議。',
     },
     yue: {
@@ -91,7 +91,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': '只作時間參考，唔係醫療建議。',
         'lab.trough_window.title': '下次谷值抽血參考時間',
         'lab.trough_window.before_dose': '臨近 {when} 嗰次 {drug} 用藥之前。',
-        'lab.trough_window.due_now': '而家，臨近今次到期嘅 {drug} 用藥之前。',
+        'lab.trough_window.due_now': '臨近到期嘅 {drug} 用藥前（{when}）。',
         'lab.trough_window.note': '喺計劃用藥前抽血通常最接近谷值水平。只作時間參考，唔係醫療建議。',
     },
     de: {
@@ -114,7 +114,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Nur zeitlicher Kontext, keine medizinische Beratung.',
         'lab.trough_window.title': 'Nächstes Talspiegel-Zeitfenster',
         'lab.trough_window.before_dose': 'Direkt vor deiner Dosis am {when} ({drug}).',
-        'lab.trough_window.due_now': 'Jetzt, direkt vor deiner fälligen Dosis {drug}.',
+        'lab.trough_window.due_now': 'Vor deiner fälligen Dosis {drug} ({when}).',
         'lab.trough_window.note':
             'Eine Blutabnahme kurz vor der geplanten Dosis bildet den Talspiegel ab. Nur zeitlicher Kontext, keine medizinische Beratung.',
     },
@@ -138,7 +138,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'タイミングの目安であり、医療アドバイスではありません。',
         'lab.trough_window.title': '次回のトラフ採血の目安',
         'lab.trough_window.before_dose': '{when} の {drug} 投与の直前。',
-        'lab.trough_window.due_now': '現在、予定されている {drug} 投与の直前。',
+        'lab.trough_window.due_now': '予定時刻を過ぎた {drug} 投与の前（{when}）。',
         'lab.trough_window.note':
             '予定された投与の直前に採血するとトラフ値の目安になります。タイミングの目安であり、医療アドバイスではありません。',
     },
@@ -162,7 +162,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': '시기 참고용이며 의학적 조언이 아닙니다.',
         'lab.trough_window.title': '다음 최저치 채혈 참고 시점',
         'lab.trough_window.before_dose': '{when} 예정된 {drug} 투여 직전.',
-        'lab.trough_window.due_now': '지금, 예정된 {drug} 투여 직전.',
+        'lab.trough_window.due_now': '예정된 {drug} 투여 전 ({when}).',
         'lab.trough_window.note':
             '예정된 투여 직전에 채혈하면 최저치 수준을 반영합니다. 시기 참고용이며 의학적 조언이 아닙니다.',
     },
@@ -186,7 +186,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Yalnızca zamanlama bağlamıdır, tıbbi tavsiye değildir.',
         'lab.trough_window.title': 'Sonraki dip düzey kan alımı penceresi',
         'lab.trough_window.before_dose': '{when} dozundan hemen önce ({drug}).',
-        'lab.trough_window.due_now': 'Şimdi, zamanı gelen {drug} dozundan hemen önce.',
+        'lab.trough_window.due_now': 'Zamanı gelen {drug} dozundan önce ({when}).',
         'lab.trough_window.note':
             'Planlanan dozdan hemen önce alınan kan dip düzeyleri yansıtır. Yalnızca zamanlama bağlamıdır, tıbbi tavsiye değildir.',
     },
@@ -210,7 +210,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Только временной контекст, не медицинская рекомендация.',
         'lab.trough_window.title': 'Следующее окно для анализа на минимуме',
         'lab.trough_window.before_dose': 'Непосредственно перед дозой {when} ({drug}).',
-        'lab.trough_window.due_now': 'Сейчас, прямо перед очередной дозой {drug}.',
+        'lab.trough_window.due_now': 'Перед очередной дозой {drug} ({when}).',
         'lab.trough_window.note':
             'Кровь, сданная прямо перед плановой дозой, отражает минимальный уровень. Только временной контекст, не медицинская рекомендация.',
     },
@@ -234,7 +234,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Лише часовий контекст, не медична порада.',
         'lab.trough_window.title': 'Наступне вікно для аналізу на мінімумі',
         'lab.trough_window.before_dose': 'Безпосередньо перед дозою {when} ({drug}).',
-        'lab.trough_window.due_now': 'Зараз, перед черговою дозою {drug}.',
+        'lab.trough_window.due_now': 'Перед черговою дозою {drug} ({when}).',
         'lab.trough_window.note':
             'Кров, здана перед плановою дозою, відображає мінімальний рівень. Лише часовий контекст, не медична порада.',
     },

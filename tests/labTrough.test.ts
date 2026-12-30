@@ -74,6 +74,11 @@ describe('classifyLabTimingPhase', () => {
         expect(classifyLabTimingPhase(Route.sc, 1, 6)).toBe('near_peak');
         expect(classifyLabTimingPhase(Route.sc, 3, 6)).toBe('mid_cycle');
         expect(classifyLabTimingPhase(Route.sc, 5.5, 6)).toBe('near_trough');
+
+        // Long depots (e.g. EU 28 d = 672 h) stay proportional past 72 h (peak < 201.6 h / 8.4 d).
+        expect(classifyLabTimingPhase(Route.injection, 96, 672)).toBe('near_peak');
+        expect(classifyLabTimingPhase(Route.injection, 336, 672)).toBe('mid_cycle');
+        expect(classifyLabTimingPhase(Route.injection, 600, 672)).toBe('near_trough');
     });
 });
 
@@ -163,6 +168,50 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         ];
         const octDose = dose(Route.injection, Ester.EV, 5, doseH);
         expect(expectedDoseIntervalH(octDose, 'E2', revisedPlan, [octDose])).toBe(120);
+
+        // A historical dose taken before the scheduled plan's earliest effectiveOn does NOT inherit the newer plan.
+        const septDoseH = new Date(2026, 8, 15, 8, 0).getTime() / HOUR_MS;
+        const septDose = dose(Route.injection, Ester.EV, 5, septDoseH);
+        expect(expectedDoseIntervalH(septDose, 'E2', revisedPlan, [septDose])).toBeNull();
+    });
+
+    it('uses actual scheduled slot gaps for unevenly spaced daily clock times', () => {
+        const unevenOralPlan = [
+            makePlan({
+                route: Route.oral,
+                ester: Ester.E2,
+                doseMG: 2,
+                everyDays: 1,
+                timesPerDay: 2,
+                schedule: [
+                    {
+                        effectiveOn: '2026-10-01',
+                        firstDay: '2026-10-01',
+                        everyDays: 1,
+                        timesPerDay: 2,
+                        clockTimes: ['08:00', '16:00'],
+                    },
+                ],
+            }),
+        ];
+        // Morning dose at 08:00 -> next scheduled slot is 16:00 (8 h gap), so 15:45 is near trough.
+        const morningH = new Date(2026, 9, 10, 8, 0).getTime() / HOUR_MS;
+        const morningDose = dose(Route.oral, Ester.E2, 2, morningH);
+        expect(expectedDoseIntervalH(morningDose, 'E2', unevenOralPlan, [morningDose])).toBe(8);
+        expect(getLabTroughContextForTime(morningH + 7.75, 'E2', [morningDose], unevenOralPlan)?.phase).toBe(
+            'near_trough',
+        );
+
+        // Afternoon dose at 16:00 -> next scheduled slot is 08:00 next day (16 h gap), so 00:00 is mid-cycle and 07:30 is near trough.
+        const afternoonH = new Date(2026, 9, 10, 16, 0).getTime() / HOUR_MS;
+        const afternoonDose = dose(Route.oral, Ester.E2, 2, afternoonH);
+        expect(expectedDoseIntervalH(afternoonDose, 'E2', unevenOralPlan, [afternoonDose])).toBe(16);
+        expect(getLabTroughContextForTime(afternoonH + 8, 'E2', [afternoonDose], unevenOralPlan)?.phase).toBe(
+            'mid_cycle',
+        );
+        expect(getLabTroughContextForTime(afternoonH + 15.5, 'E2', [afternoonDose], unevenOralPlan)?.phase).toBe(
+            'near_trough',
+        );
     });
 });
 
