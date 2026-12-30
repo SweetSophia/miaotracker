@@ -278,6 +278,41 @@ describe('getNextTroughWindow', () => {
         expect(afterTransition?.dueNow).toBe(false);
         expect(afterTransition?.hasClockTime).toBe(false);
         expect(afterTransition?.nextDoseMs).toBe(new Date(2026, 9, 11, 8, 5).getTime());
+
+        // Timed -> untimed -> timed sequence still picks the intervening untimed dose on Oct 11
+        // instead of skipping ahead to the timed revision resuming on Oct 20.
+        const timedUntimedTimed = makePlan({
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+                {
+                    effectiveOn: '2026-10-07',
+                    firstDay: '2026-10-07',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: [],
+                },
+                {
+                    effectiveOn: '2026-10-20',
+                    firstDay: '2026-10-20',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+            ],
+        });
+        const intervening = getNextTroughWindow('E2', [timedUntimedTimed], loggedToday, pastSlotMs);
+        expect(intervening?.dueNow).toBe(false);
+        expect(intervening?.hasClockTime).toBe(false);
+        expect(intervening?.nextDoseMs).toBe(new Date(2026, 9, 11, 8, 5).getTime());
+
         expect(getNextTroughWindow('E2', [planItem], loggedToday, Number.NaN)).toBeNull();
     });
 

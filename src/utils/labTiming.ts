@@ -11,6 +11,7 @@ import {
     planAgenda,
     planClockSlotsBetween,
     planScheduleOn,
+    type PlanScheduleRevision,
 } from './planOccurrences';
 import { hormoneOf } from './regimen';
 
@@ -238,6 +239,18 @@ export function getLabTroughContext(
     return getLabTroughContextForTime(lab.timeH, hormone, events, plan);
 }
 
+const interveningUntimedRevision = (
+    schedule: readonly PlanScheduleRevision[],
+    fromDay: string,
+    beforeDay: string,
+): PlanScheduleRevision | undefined => {
+    const startRev = planScheduleOn(schedule as PlanScheduleRevision[], fromDay);
+    if (startRev && startRev.clockTimes.length === 0) return startRev;
+    return schedule.find(
+        rev => rev.effectiveOn > fromDay && rev.effectiveOn < beforeDay && rev.clockTimes.length === 0,
+    );
+};
+
 /**
  * Find the next upcoming scheduled dose for the active hormone from the user's
  * local medication plan so they can plan a trough blood draw right before it.
@@ -297,10 +310,15 @@ export function getNextTroughWindow(
                         hasClockTime: true,
                         dueNow: next.ms <= nowMs,
                     });
-                    continue;
+                    const untimedGap = interveningUntimedRevision(item.schedule, tomorrow, localPlanDay(next.ms));
+                    if (!untimedGap) continue;
+                    // An untimed revision sits between tomorrow and the later timed occurrence;
+                    // compare its projected dose against the later timed occurrence.
+                    untimedRhythm = untimedGap;
+                } else {
+                    // Today's timed slots are done and the plan transitions to untimed tomorrow.
+                    untimedRhythm = planScheduleOn(item.schedule, tomorrow) ?? item;
                 }
-                // Today's timed slots are done and the plan transitions to untimed tomorrow.
-                untimedRhythm = planScheduleOn(item.schedule, tomorrow) ?? item;
             } else {
                 // Today is untimed (or before the first timed day); a future timed revision may still follow.
                 const upcomingTimed = nextPlanOccurrence(item, tomorrow);
@@ -329,6 +347,11 @@ export function getNextTroughWindow(
                 ? last.timeH + 24 / untimedRhythm.timesPerDay
                 : nextUntimedPlanDoseH(untimedRhythm.everyDays, last.timeH, prior?.timeH);
         const nextDoseMs = Math.round(nextH * HOUR_MS);
+        if (!Number.isFinite(nextDoseMs)) continue;
+        if (item.schedule?.length) {
+            const projectedRev = planScheduleOn(item.schedule, localPlanDay(nextDoseMs));
+            if (projectedRev && projectedRev.clockTimes.length > 0) continue;
+        }
         consider({
             hormone,
             item,
