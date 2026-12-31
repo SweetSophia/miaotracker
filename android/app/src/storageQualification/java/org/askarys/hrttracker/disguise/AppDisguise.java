@@ -122,31 +122,49 @@ public final class AppDisguise {
     }
 
     /**
-     * Heals an interrupted alias switch so the launcher never shows both icons
-     * or zero icons, and returns the resulting disguised state.
+     * Startup repair and Recents branding resolver:
+     * - Zero-icon rescue (ENABLE_DEFAULT) always runs so an unreachable app is restored even if the
+     *   WebView bridge cannot display the disguise toggle.
+     * - Dual-enabled fail-closed repair (DISABLE_DEFAULT) only runs when allowDisguiseRepair is true
+     *   so an unsupported WebView is never locked into disguise without an in-app way back.
+     * - If DISABLE_DEFAULT fails to write, Recents branding still fails closed (neutral) and clears
+     *   the Add dose shortcut instead of flashing the brand.
      */
-    public static boolean repairIfNeeded(Context context) {
+    public static boolean repairForStartup(Context context, boolean allowDisguiseRepair) {
         synchronized (SWITCH_LOCK) {
-            return repairIfNeeded(systemGateway(context));
+            return repairForStartup(systemGateway(context), allowDisguiseRepair);
         }
     }
 
-    static boolean repairIfNeeded(Gateway gateway) {
+    static boolean repairForStartup(Gateway gateway, boolean allowDisguiseRepair) {
         int defaultState = gateway.getState(DEFAULT_ALIAS_CLASS);
         int discreetState = gateway.getState(DISCREET_ALIAS_CLASS);
         RepairAction action = repairAction(defaultState, discreetState);
         if (action == RepairAction.DISABLE_DEFAULT) {
-            gateway.setState(
-                DEFAULT_ALIAS_CLASS,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            );
+            if (!allowDisguiseRepair) {
+                return resolveDisguised(defaultState, discreetState);
+            }
+            try {
+                gateway.setState(
+                    DEFAULT_ALIAS_CLASS,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                );
+            } catch (RuntimeException repairFailed) {
+                // Keep Recents neutral and shortcut cleared even if PackageManager rejects the write.
+                gateway.clearAddDoseShortcut();
+                return true;
+            }
         } else if (action == RepairAction.ENABLE_DEFAULT) {
-            gateway.setState(
-                DEFAULT_ALIAS_CLASS,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            );
+            try {
+                gateway.setState(
+                    DEFAULT_ALIAS_CLASS,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                );
+            } catch (RuntimeException repairFailed) {
+                return resolveDisguised(defaultState, discreetState);
+            }
         }
         boolean disguised = isDisguised(gateway);
         if (disguised) gateway.clearAddDoseShortcut();

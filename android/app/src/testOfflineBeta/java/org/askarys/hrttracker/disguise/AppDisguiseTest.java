@@ -22,6 +22,7 @@ public final class AppDisguiseTest {
     private static final class FakeGateway implements AppDisguise.Gateway {
         int defaultState;
         int discreetState;
+        boolean throwOnSetState;
         final List<String> log = new ArrayList<>();
 
         FakeGateway(int defaultState, int discreetState) {
@@ -36,6 +37,7 @@ public final class AppDisguiseTest {
         }
 
         @Override public void setState(String aliasClassName, int newState, int flags) {
+            if (throwOnSetState) throw new SecurityException("Simulated PackageManager write failure");
             if (AppDisguise.DISCREET_ALIAS_CLASS.equals(aliasClassName)) discreetState = newState;
             else if (AppDisguise.DEFAULT_ALIAS_CLASS.equals(aliasClassName)) defaultState = newState;
             else throw new IllegalArgumentException("Unexpected alias: " + aliasClassName);
@@ -120,10 +122,10 @@ public final class AppDisguiseTest {
         assertEquals(Collections.singletonList("clearShortcut"), noopDisguised.log);
     }
 
-    @Test public void repairIfNeededHealsInterruptedStatesAndClearsShortcutWhenResultIsDisguised() {
+    @Test public void repairForStartupHealsInterruptedStatesAndFailsClosedOnWriteFailure() {
         // Interrupted initial switch to disguise fails closed and clears the Add dose shortcut.
         FakeGateway interruptedInitial = new FakeGateway(DEFAULT, ENABLED);
-        assertTrue(AppDisguise.repairIfNeeded(interruptedInitial));
+        assertTrue(AppDisguise.repairForStartup(interruptedInitial, true));
         assertEquals(
             Arrays.asList(
                 "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
@@ -134,7 +136,7 @@ public final class AppDisguiseTest {
 
         // Subsequent interrupted dual-enabled state also fails closed instead of exposing the brand.
         FakeGateway bothEnabled = new FakeGateway(ENABLED, ENABLED);
-        assertTrue(AppDisguise.repairIfNeeded(bothEnabled));
+        assertTrue(AppDisguise.repairForStartup(bothEnabled, true));
         assertEquals(
             Arrays.asList(
                 "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
@@ -143,27 +145,44 @@ public final class AppDisguiseTest {
             bothEnabled.log
         );
 
-        // Zero-icon interrupted state restores default.
-        FakeGateway bothDisabled = new FakeGateway(DISABLED, DISABLED);
-        assertFalse(AppDisguise.repairIfNeeded(bothDisabled));
+        // If DISABLE_DEFAULT write throws, Recents branding stays fail-closed (true) and clears the shortcut.
+        FakeGateway failingDualWrite = new FakeGateway(ENABLED, ENABLED);
+        failingDualWrite.throwOnSetState = true;
+        assertTrue(AppDisguise.repairForStartup(failingDualWrite, true));
+        assertEquals(Collections.singletonList("clearShortcut"), failingDualWrite.log);
+
+        // When unsupported (allowDisguiseRepair=false), dual-enabled does NOT lock the user into disguise.
+        FakeGateway unsupportedDual = new FakeGateway(ENABLED, ENABLED);
+        assertFalse(AppDisguise.repairForStartup(unsupportedDual, false));
+        assertEquals(Collections.emptyList(), unsupportedDual.log);
+
+        // Zero-icon rescue STILL runs even when allowDisguiseRepair=false so the app stays reachable.
+        FakeGateway unsupportedZero = new FakeGateway(DISABLED, DISABLED);
+        assertFalse(AppDisguise.repairForStartup(unsupportedZero, false));
         assertEquals(
             Collections.singletonList("set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + ENABLED + ":" + DONT_KILL),
-            bothDisabled.log
+            unsupportedZero.log
         );
+
+        // Zero-icon rescue throwing degrades cleanly to reading current state (false) without crashing.
+        FakeGateway failingZeroWrite = new FakeGateway(DISABLED, DISABLED);
+        failingZeroWrite.throwOnSetState = true;
+        assertFalse(AppDisguise.repairForStartup(failingZeroWrite, true));
+        assertEquals(Collections.emptyList(), failingZeroWrite.log);
 
         // User-disabled state is untouched on startup repair.
         FakeGateway userDisabled = new FakeGateway(DISABLED, DISABLED_USER);
-        assertFalse(AppDisguise.repairIfNeeded(userDisabled));
+        assertFalse(AppDisguise.repairForStartup(userDisabled, true));
         assertEquals(Collections.emptyList(), userDisabled.log);
 
-        // Already clean disguised state ensures shortcut stays cleared without modifying aliases.
+        // Already clean disguised state keeps Recents neutral and shortcut cleared even when unsupported.
         FakeGateway cleanDisguised = new FakeGateway(DISABLED, ENABLED);
-        assertTrue(AppDisguise.repairIfNeeded(cleanDisguised));
+        assertTrue(AppDisguise.repairForStartup(cleanDisguised, false));
         assertEquals(Collections.singletonList("clearShortcut"), cleanDisguised.log);
 
         // Already clean default state is a pure no-op.
         FakeGateway cleanDefault = new FakeGateway(DEFAULT, DEFAULT);
-        assertFalse(AppDisguise.repairIfNeeded(cleanDefault));
+        assertFalse(AppDisguise.repairForStartup(cleanDefault, true));
         assertEquals(Collections.emptyList(), cleanDefault.log);
     }
 }

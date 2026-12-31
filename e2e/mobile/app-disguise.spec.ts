@@ -31,6 +31,7 @@ async function installAndroidBridge(
         const listenerMethods = [
             { name: 'addListener', rtype: 'callback' },
             { name: 'removeListener', rtype: 'promise' },
+            { name: 'minimizeApp', rtype: 'promise' },
         ];
         Object.assign(window, {
             androidBridge: {},
@@ -73,7 +74,7 @@ async function installAndroidBridge(
                     method: string,
                     input: { disguised?: boolean; label?: string; style?: string },
                 ) => {
-                    if (plugin === 'App' && method === 'removeListener') return {};
+                    if (plugin === 'App' && (method === 'removeListener' || method === 'minimizeApp')) return {};
                     if (plugin === 'HrtHaptics' && method === 'impact') {
                         if (input.style) haptics.push(input.style);
                         return {};
@@ -120,7 +121,7 @@ test('Android neutral app icon toggle switches state, updates status, fires outc
     await page.goto('/');
 
     // Initial boot with disguise OFF publishes the Add dose launcher shortcut once.
-    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels.length ?? 0)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels ?? [])).toEqual(['Add dose']);
 
     // Navigate to Settings -> General.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -144,7 +145,9 @@ test('Android neutral app icon toggle switches state, updates status, fires outc
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByRole('status').filter({ hasText: 'Restored the default app icon.' })).toBeVisible();
     expect(await page.evaluate(() => window.__disguiseHarness?.setDisguisedCalls)).toEqual([true, false]);
-    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels.length ?? 0)).toBe(2);
+    await expect
+        .poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels ?? []))
+        .toEqual(['Add dose', 'Add dose']);
 
     // Native write error keeps switch in previous state, surfaces an alert, and fires warning haptic.
     await page.evaluate(() => window.__disguiseHarness?.failNextSet());
@@ -163,7 +166,7 @@ test('Failed initial disguise read shows read error with Retry and keeps Add dos
     await page.goto('/');
 
     // Add dose shortcut is NOT held hostage when getState() fails.
-    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels.length ?? 0)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels ?? [])).toEqual(['Add dose']);
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /^General\b/ }).click();
@@ -200,7 +203,7 @@ test('Discreet launcher section hides cleanly without errors when HrtAppDisguise
     await page.goto('/');
 
     // Add dose shortcut still publishes when app disguise is unsupported on this WebView.
-    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels.length ?? 0)).toBe(1);
+    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels ?? [])).toEqual(['Add dose']);
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /^General\b/ }).click();

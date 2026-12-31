@@ -33,30 +33,19 @@ public final class HrtAppDisguisePlugin extends Plugin {
         } catch (RuntimeException unavailable) {
             supported = false;
         }
-        // Heal any interrupted alias transition (when supported) and align Recents off the UI thread.
-        boolean repairAllowed = supported;
+        // Heal any interrupted alias transition and align Recents off the UI thread at startup.
+        boolean allowDisguiseRepair = supported;
         try {
             bridge.execute(() -> {
                 if (destroyed) return;
-                Context context = getContext();
-                boolean disguised;
                 try {
-                    disguised = repairAllowed
-                        ? AppDisguise.repairIfNeeded(context)
-                        : AppDisguise.isDisguised(context);
-                } catch (RuntimeException repairFailed) {
-                    if (!repairAllowed) return;
-                    // Never let a repair write failure suppress Recents branding.
-                    try {
-                        disguised = AppDisguise.isDisguised(context);
-                    } catch (RuntimeException ignored) {
-                        return;
-                    }
+                    boolean disguised = AppDisguise.repairForStartup(getContext(), allowDisguiseRepair);
+                    bridge.executeOnMainThread(() -> {
+                        if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
+                    });
+                } catch (RuntimeException ignored) {
+                    // Startup repair and Recents branding are best-effort and never block launch.
                 }
-                boolean finalDisguised = disguised;
-                bridge.executeOnMainThread(() -> {
-                    if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), finalDisguised);
-                });
             });
         } catch (RuntimeException ignored) {
             // Startup worker scheduling is best-effort and never blocks launch.
