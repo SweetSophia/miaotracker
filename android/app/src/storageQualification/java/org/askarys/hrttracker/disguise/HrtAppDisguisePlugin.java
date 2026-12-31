@@ -62,6 +62,14 @@ public final class HrtAppDisguisePlugin extends Plugin {
 
     @PluginMethod public void getState(PluginCall call) {
         bridge.executeOnMainThread(() -> {
+            if (destroyed) {
+                reject(call);
+                return;
+            }
+            if (!supported) {
+                rejectUnsupported(call);
+                return;
+            }
             if (!allowed()) {
                 reject(call);
                 return;
@@ -90,6 +98,14 @@ public final class HrtAppDisguisePlugin extends Plugin {
             return;
         }
         bridge.executeOnMainThread(() -> {
+            if (destroyed) {
+                reject(call);
+                return;
+            }
+            if (!supported) {
+                rejectUnsupported(call);
+                return;
+            }
             if (!allowed()) {
                 reject(call);
                 return;
@@ -120,6 +136,10 @@ public final class HrtAppDisguisePlugin extends Plugin {
 
     private static void reject(PluginCall call) {
         call.reject("App disguise unavailable.", "DISGUISE_UNAVAILABLE");
+    }
+
+    private static void rejectUnsupported(PluginCall call) {
+        call.reject("App disguise unsupported.", "DISGUISE_UNSUPPORTED");
     }
 
     @Override protected Bundle saveInstanceState() { return null; }

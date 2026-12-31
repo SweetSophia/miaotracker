@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import java.util.Collections;
 import org.askarys.hrttracker.shortcuts.HrtLauncherShortcutPlugin;
@@ -104,7 +106,9 @@ public final class AppDisguise {
                     PackageManager.DONT_KILL_APP
                 );
             }
-            return isDisguised(context);
+            boolean disguised = isDisguised(context);
+            if (disguised) clearAddDoseShortcut(context);
+            return disguised;
         }
     }
 
@@ -177,7 +181,7 @@ public final class AppDisguise {
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 description = new ActivityManager.TaskDescription(label, iconRes);
             } else {
-                Bitmap iconBitmap = BitmapFactory.decodeResource(activity.getResources(), iconRes);
+                Bitmap iconBitmap = decodeLegacyIcon(activity, iconRes);
                 description = iconBitmap != null
                     ? new ActivityManager.TaskDescription(label, iconBitmap)
                     : new ActivityManager.TaskDescription(label);
@@ -186,5 +190,23 @@ public final class AppDisguise {
         } catch (RuntimeException ignored) {
             // Recents branding is best-effort and must never interrupt launch.
         }
+    }
+
+    /** Renders both legacy PNGs (API 24-25) and AdaptiveIconDrawables (API 26-27) to a Recents bitmap. */
+    private static Bitmap decodeLegacyIcon(Activity activity, int iconRes) {
+        Bitmap decoded = BitmapFactory.decodeResource(activity.getResources(), iconRes);
+        if (decoded != null) return decoded;
+        Drawable drawable = activity.getDrawable(iconRes);
+        if (drawable == null) return null;
+        int width = Math.min(256, Math.max(1, drawable.getIntrinsicWidth() > 0 ? drawable.getIntrinsicWidth() : 96));
+        int height = Math.min(
+            256,
+            Math.max(1, drawable.getIntrinsicHeight() > 0 ? drawable.getIntrinsicHeight() : width)
+        );
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+        drawable.draw(canvas);
+        return bitmap;
     }
 }

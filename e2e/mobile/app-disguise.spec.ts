@@ -18,9 +18,9 @@ declare global {
 
 async function installAndroidBridge(
     context: BrowserContext,
-    options: { includeDisguise: boolean; failInitialRead?: boolean },
+    options: { includeDisguise: boolean; failInitialRead?: boolean; unsupportedRead?: boolean },
 ) {
-    await context.addInitScript(({ includeDisguise, failInitialRead }) => {
+    await context.addInitScript(({ includeDisguise, failInitialRead, unsupportedRead }) => {
         let disguised = false;
         let failRead = failInitialRead === true;
         let failNextSet = false;
@@ -83,6 +83,12 @@ async function installAndroidBridge(
                         return {};
                     }
                     if (includeDisguise && plugin === 'HrtAppDisguise' && method === 'getState') {
+                        if (unsupportedRead) {
+                            const error = Object.assign(new Error('App disguise unsupported.'), {
+                                code: 'DISGUISE_UNSUPPORTED',
+                            });
+                            throw error;
+                        }
                         if (failRead) {
                             failRead = false;
                             throw new Error('App disguise unavailable.');
@@ -183,4 +189,22 @@ test('Discreet launcher section stays hidden on Android when HrtAppDisguise plug
     await page.getByRole('button', { name: /^General\b/ }).click();
     await expect(page.getByRole('button', { name: /^Language\b/ })).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Neutral app icon' })).toHaveCount(0);
+});
+
+test('Discreet launcher section hides cleanly without errors when HrtAppDisguise reports DISGUISE_UNSUPPORTED', async ({
+    page,
+    context,
+}) => {
+    await installAndroidBridge(context, { includeDisguise: true, unsupportedRead: true });
+    await seedStorage(context, baseStorage({ 'hrt-lang': 'en' }));
+    await page.goto('/');
+
+    // Add dose shortcut still publishes when app disguise is unsupported on this WebView.
+    await expect.poll(() => page.evaluate(() => window.__disguiseHarness?.shortcutLabels.length ?? 0)).toBe(1);
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /^General\b/ }).click();
+    await expect(page.getByRole('button', { name: /^Language\b/ })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Neutral app icon' })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
 });

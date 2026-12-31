@@ -16,13 +16,17 @@ export interface AndroidAppDisguise {
     retry(): void;
 }
 
+const isUnsupportedError = (error: unknown): boolean =>
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'DISGUISE_UNSUPPORTED';
+
 export function useAndroidAppDisguise(): AndroidAppDisguise | null {
     const [port] = useState(getAndroidAppDisguise);
+    const [unsupported, setUnsupported] = useState(false);
     const [disguised, setDisguisedState] = useState<boolean | null>(null);
     const [pending, setPending] = useState(false);
     const [feedback, setFeedback] = useState<AppDisguiseFeedback>(null);
     const updating = useRef(false);
-    const stopped = useRef(false);
+    const mounted = useRef(false);
     const seq = useRef(0);
 
     const refresh = useCallback(() => {
@@ -31,34 +35,39 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
         void port
             .getState()
             .then(state => {
-                if (!stopped.current && !updating.current && seq.current === requestId) {
-                    setDisguisedState(Boolean(state?.disguised));
-                    setFeedback(prev => (prev === 'readError' ? null : prev));
-                }
+                if (!mounted.current || updating.current || seq.current !== requestId) return;
+                setDisguisedState(Boolean(state?.disguised));
+                setFeedback(prev => (prev === 'readError' ? null : prev));
             })
-            .catch(() => {
-                if (!stopped.current && !updating.current && seq.current === requestId) {
-                    setFeedback('readError');
+            .catch((error: unknown) => {
+                if (!mounted.current || updating.current || seq.current !== requestId) return;
+                if (isUnsupportedError(error)) {
+                    setUnsupported(true);
+                    return;
                 }
+                setFeedback('readError');
             });
     }, [port]);
 
     useEffect(() => {
-        if (!port) return;
-        stopped.current = false;
+        if (!port || unsupported) return;
+        mounted.current = true;
+        // Per-effect disposal flag avoids leaking a listener handle under React.StrictMode double-invocation.
+        let effectDisposed = false;
         let resumeHandle: PluginListenerHandle | null = null;
         refresh();
         void onAndroidDisguiseResume(refresh)
             .then(handle => {
-                if (stopped.current) void handle.remove();
+                if (effectDisposed) void handle.remove();
                 else resumeHandle = handle;
             })
             .catch(() => undefined);
         return () => {
-            stopped.current = true;
+            effectDisposed = true;
+            mounted.current = false;
             if (resumeHandle) void resumeHandle.remove();
         };
-    }, [port, refresh]);
+    }, [port, unsupported, refresh]);
 
     const setDisguised = useCallback(
         (next: boolean) => {
@@ -71,7 +80,7 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
                 .setDisguised({ disguised: next })
                 .then(
                     result => {
-                        if (stopped.current || seq.current !== requestId) return;
+                        if (!mounted.current || seq.current !== requestId) return;
                         const actual = Boolean(result?.disguised);
                         setDisguisedState(actual);
                         if (actual === next) {
@@ -82,15 +91,19 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
                             setFeedback('writeError');
                         }
                     },
-                    () => {
-                        if (stopped.current || seq.current !== requestId) return;
+                    (error: unknown) => {
+                        if (!mounted.current || seq.current !== requestId) return;
+                        if (isUnsupportedError(error)) {
+                            setUnsupported(true);
+                            return;
+                        }
                         triggerHaptic('warning');
                         setFeedback('writeError');
                     },
                 )
                 .finally(() => {
                     updating.current = false;
-                    if (!stopped.current && seq.current === requestId) setPending(false);
+                    if (mounted.current && seq.current === requestId) setPending(false);
                 });
         },
         [port],
@@ -102,6 +115,6 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
         refresh();
     }, [port, refresh]);
 
-    if (!port) return null;
+    if (!port || unsupported) return null;
     return { disguised, pending, feedback, setDisguised, retry };
 }
