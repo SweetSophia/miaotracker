@@ -1,4 +1,5 @@
 import type { Lang } from './languages';
+import { APP_DISGUISE_COPY } from './appDisguiseCopy';
 import { APPEARANCE_COPY } from './appearanceCopy';
 import { CHECK_IN_COPY } from './checkInCopy';
 import { SITE_AND_TROUGH_COPY } from './siteAndTroughCopy';
@@ -23,5 +24,6 @@ export function withSharedCopy(lang: Lang, base: Record<string, string>): Record
         ...DOSE_WIDGET_COPY[lang],
         ...CHECK_IN_COPY[lang],
         ...SITE_AND_TROUGH_COPY[lang],
+        ...APP_DISGUISE_COPY[lang],
     };
 }

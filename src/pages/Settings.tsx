@@ -16,11 +16,13 @@ import Tabs, { useSwitchAnimation } from '../components/Tabs';
 import { fill } from '../utils/regimenText';
 import { voteStatusAt } from '../../communityVote';
 import type { AndroidUpdates } from '../hooks/useAndroidUpdates';
+import type { AndroidAppDisguise } from '../hooks/useAndroidAppDisguise';
 import type { AndroidDoseReminders } from '../hooks/useAndroidDoseReminders';
 import { useMobileCategoryNavigation } from '../hooks/useMobileCategoryNavigation';
 
 interface SettingsProps {
     androidUpdates?: AndroidUpdates;
+    appDisguise?: AndroidAppDisguise | null;
     doseReminders?: AndroidDoseReminders | null;
     t: (key: string) => string;
     languageLabel: string;
@@ -208,6 +210,104 @@ const AndroidUpdateSection = ({ updates, t }: { updates: AndroidUpdates; t: Sett
     );
 };
 
+const AppDisguiseSection = ({ disguise, t }: { disguise: AndroidAppDisguise; t: SettingsProps['t'] }) => {
+    const id = React.useId();
+    const gradId = `disguise-${React.useId().replace(/:/g, '')}`;
+    const name = t('disguise.name');
+    const title = t('disguise.title');
+    const desc = fill(t('disguise.desc'), { name });
+    const statusText =
+        disguise.feedback === 'enabled'
+            ? fill(t('disguise.status_enabled'), { name })
+            : disguise.feedback === 'disabled'
+              ? t('disguise.status_disabled')
+              : '';
+    const errorText =
+        disguise.feedback === 'readError'
+            ? t('disguise.status_read_error')
+            : disguise.feedback === 'writeError'
+              ? t('disguise.status_error')
+              : null;
+    return (
+        <div>
+            <SectionHeading title={t('settings.section.disguise')} />
+            <div className={section}>
+                <div className={`${rowBase} flex-wrap gap-y-2 cursor-default`}>
+                    <div className="flex min-w-0 grow basis-[12rem] items-center gap-3.5">
+                        <svg
+                            viewBox="0 0 108 108"
+                            aria-hidden="true"
+                            className="size-10 shrink-0 rounded-xl ring-1 ring-[var(--glass-border-strong)]"
+                        >
+                            <defs>
+                                <linearGradient id={gradId} x1="0.1" y1="0.06" x2="0.9" y2="0.94">
+                                    <stop offset="0" stopColor="#47636B" />
+                                    <stop offset="0.55" stopColor="#364E56" />
+                                    <stop offset="1" stopColor="#26383F" />
+                                </linearGradient>
+                            </defs>
+                            <rect width="108" height="108" fill={`url(#${gradId})`} />
+                            <path
+                                fill="#F3F6F7"
+                                d="M39.5,24 H62 L74,36 V78.5 C74,81.54 71.54,84 68.5,84 H39.5 C36.46,84 34,81.54 34,78.5 V29.5 C34,26.46 36.46,24 39.5,24 Z"
+                            />
+                            <path fill="#C7D4D9" d="M62,24 L74,36 H66 C63.79,36 62,34.21 62,32 V24 Z" />
+                            <path
+                                fill="none"
+                                stroke="#6B858E"
+                                strokeWidth="4"
+                                strokeLinecap="round"
+                                d="M42.5,50 H65.5"
+                            />
+                            <path
+                                fill="none"
+                                stroke="#8BA2AA"
+                                strokeWidth="4"
+                                strokeLinecap="round"
+                                d="M42.5,60.5 H65.5"
+                            />
+                            <path
+                                fill="none"
+                                stroke="#8BA2AA"
+                                strokeWidth="4"
+                                strokeLinecap="round"
+                                d="M42.5,71 H56.5"
+                            />
+                        </svg>
+                        <label htmlFor={id} className="min-w-0 grow cursor-pointer [overflow-wrap:anywhere]">
+                            <span className={`block ${rowLabel}`}>{title}</span>
+                            <span id={`${id}-desc`} className={`block text-xs ${muted} mt-0.5`}>
+                                {desc}
+                            </span>
+                        </label>
+                    </div>
+                    <div className="ms-auto flex shrink-0">
+                        <Switch
+                            id={id}
+                            checked={disguise.disguised === true}
+                            disabled={disguise.disguised === null || disguise.pending}
+                            onChange={disguise.setDisguised}
+                            label={title}
+                            describedBy={`${id}-desc`}
+                        />
+                    </div>
+                </div>
+                {disguise.feedback === 'readError' && (
+                    <NavRow label={t('disguise.retry')} onClick={disguise.retry} disabled={disguise.pending} />
+                )}
+            </div>
+            {errorText && (
+                <p role="alert" className="mt-1 text-sm text-[var(--danger)]">
+                    {errorText}
+                </p>
+            )}
+            <p role="status" aria-live="polite" className={`mt-1 text-sm ${muted} empty:mt-0`}>
+                {statusText}
+            </p>
+        </div>
+    );
+};
+
 const DoseReminderSection = ({ reminders, t }: { reminders: AndroidDoseReminders; t: SettingsProps['t'] }) => {
     const { status, pending, error, partialSchedule, settingsError } = reminders;
     const feedback = status?.cleanupPending
@@ -295,6 +395,7 @@ let _savedCat: SettingsCat = 'general';
 
 const Settings: React.FC<SettingsProps> = ({
     androidUpdates,
+    appDisguise,
     doseReminders,
     t,
     languageLabel,
@@ -474,6 +575,7 @@ const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {doseReminders && <DoseReminderSection reminders={doseReminders} t={t} />}
+            {appDisguise && <AppDisguiseSection disguise={appDisguise} t={t} />}
 
             {/* How the app looks and speaks. */}
             <SectionHeading title={t('settings.section.display')} />

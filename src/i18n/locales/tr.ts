@@ -1,3 +1,4 @@
+import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
@@ -20,6 +21,7 @@ export const TR = {
     ...DOSE_WIDGET_COPY.tr,
     ...CHECK_IN_COPY.tr,
     ...SITE_AND_TROUGH_COPY.tr,
+    ...APP_DISGUISE_COPY.tr,
     'storage.startup_title': 'Yerel kayıtlar açılamadı',
     'storage.startup_retry': 'Yeniden yükle',
     'storage.startup_detail':

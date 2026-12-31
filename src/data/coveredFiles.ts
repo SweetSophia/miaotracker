@@ -15,6 +15,7 @@ export function sourceLabel(file: string) {
 }
 
 const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttracker/';
+const disguiseSourceRoot = `${nativeRoot}disguise/`;
 const documentSourceRoot = `${nativeRoot}files/`;
 const hapticsSourceRoot = `${nativeRoot}haptics/`;
 const reminderSourceRoot = `${nativeRoot}reminders/`;
@@ -30,6 +31,7 @@ export const coveredFiles = [
     'src/application/nativeRuntime.ts',
     'src/components/MobileLicenses.tsx',
     'src/data/coveredFiles.ts',
+    'src/hooks/useAndroidAppDisguise.ts',
     'src/hooks/useAndroidDoseReminders.ts',
     'src/hooks/useAndroidUpdates.ts',
     'src/hooks/useDoseWidgets.ts',
@@ -37,6 +39,7 @@ export const coveredFiles = [
     'src/platform/back.ts',
     'src/platform/capacitor/androidLanguage.ts',
     'src/platform/capacitor/androidUpdates.ts',
+    'src/platform/capacitor/appDisguise.ts',
     'src/platform/capacitor/bridge.ts',
     'src/platform/capacitor/doseReminders.ts',
     'src/platform/capacitor/doseWidgets.ts',
@@ -53,6 +56,8 @@ export const coveredFiles = [
     'src/platform/doseWidgets.ts',
     'src/platform/haptics.ts',
     'src/platform/launcherShortcuts.ts',
+    `${disguiseSourceRoot}AppDisguise.java`,
+    `${disguiseSourceRoot}HrtAppDisguisePlugin.java`,
     `${documentSourceRoot}DocumentIo.java`,
     `${documentSourceRoot}HrtNativeDocumentsPlugin.java`,
     `${hapticsSourceRoot}HrtHapticsPlugin.java`,

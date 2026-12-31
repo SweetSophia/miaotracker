@@ -39,11 +39,13 @@ export const createAppConfig =
                       resolve: {
                           alias: {
                               './androidLanguage': webAndroidFeatures,
+                              './hooks/useAndroidAppDisguise': webAndroidFeatures,
                               './hooks/useAndroidDoseReminders': webAndroidFeatures,
                               './hooks/useAndroidUpdates': webAndroidFeatures,
                               './hooks/useDoseWidgets': webAndroidFeatures,
                               './hooks/useHormoneWidget': webAndroidFeatures,
                               '../platform/capacitor/androidLanguage': webAndroidFeatures,
+                              '../platform/capacitor/appDisguise': webAndroidFeatures,
                               '../platform/capacitor/doseReminders': webAndroidFeatures,
                               '../platform/back': webAndroidFeatures,
                               './platform/haptics': webAndroidFeatures,
