@@ -39,14 +39,22 @@ public final class HrtAppDisguisePlugin extends Plugin {
         try {
             bridge.execute(() -> {
                 if (destroyed) return;
+                Context context = getContext();
+                boolean disguised;
                 try {
-                    boolean disguised = ensureStartupRepaired(getContext());
-                    bridge.executeOnMainThread(() -> {
-                        if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
-                    });
-                } catch (RuntimeException ignored) {
-                    // Startup repair and Recents branding are best-effort and never block launch.
+                    disguised = ensureStartupRepaired(context);
+                } catch (RuntimeException unavailable) {
+                    // Never let a repair write failure suppress Recents branding.
+                    try {
+                        disguised = AppDisguise.isDisguised(context);
+                    } catch (RuntimeException ignored) {
+                        return;
+                    }
                 }
+                boolean finalDisguised = disguised;
+                bridge.executeOnMainThread(() -> {
+                    if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), finalDisguised);
+                });
             });
         } catch (RuntimeException ignored) {
             // Startup worker scheduling is best-effort and never blocks launch.

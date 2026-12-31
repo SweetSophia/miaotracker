@@ -30,21 +30,18 @@ public final class AppDisguise {
     public static final String ADD_DOSE_SHORTCUT_ID = "add-dose";
     private static final Object SWITCH_LOCK = new Object();
 
-    enum Alias {
-        DEFAULT,
-        DISCREET,
-    }
-
     enum RepairAction {
+        /** Aliases are already valid or externally disabled by the user/system; make no changes. */
         NONE,
+        /** Both aliases are enabled; disable MainActivityDefault so the neutral alias survives (fail closed). */
         DISABLE_DEFAULT,
-        DISABLE_DISCREET,
+        /** Neither alias is enabled; re-enable MainActivityDefault so a launcher entry is restored. */
         ENABLE_DEFAULT,
     }
 
     interface Gateway {
-        int getState(Alias alias);
-        void setState(Alias alias, int newState);
+        int getState(String aliasClassName);
+        void setState(String aliasClassName, int newState, int flags);
         void clearAddDoseShortcut();
     }
 
@@ -60,19 +57,14 @@ public final class AppDisguise {
 
     private static Gateway systemGateway(Context context) {
         PackageManager pm = context.getPackageManager();
-        ComponentName defaultComp = defaultAlias(context);
-        ComponentName discreetComp = discreetAlias(context);
+        String packageName = context.getPackageName();
         return new Gateway() {
-            private ComponentName componentFor(Alias alias) {
-                return alias == Alias.DISCREET ? discreetComp : defaultComp;
+            @Override public int getState(String aliasClassName) {
+                return pm.getComponentEnabledSetting(new ComponentName(packageName, aliasClassName));
             }
 
-            @Override public int getState(Alias alias) {
-                return pm.getComponentEnabledSetting(componentFor(alias));
-            }
-
-            @Override public void setState(Alias alias, int newState) {
-                pm.setComponentEnabledSetting(componentFor(alias), newState, PackageManager.DONT_KILL_APP);
+            @Override public void setState(String aliasClassName, int newState, int flags) {
+                pm.setComponentEnabledSetting(new ComponentName(packageName, aliasClassName), newState, flags);
             }
 
             @Override public void clearAddDoseShortcut() {
@@ -90,6 +82,11 @@ public final class AppDisguise {
         return discreetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     }
 
+    private static boolean isExternallyDisabled(int state) {
+        return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+            || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED;
+    }
+
     /**
      * Pure state resolver over PackageManager component states.
      * Manifest defaults: MainActivityDefault enabled=true, MainActivityDiscreet enabled=false.
@@ -99,18 +96,17 @@ public final class AppDisguise {
     }
 
     /**
-     * Determines whether an interrupted switch left both aliases enabled or both disabled.
-     * (DEFAULT, ENABLED) can only arise when an initial switch TO disguise was interrupted
-     * before disabling MainActivityDefault, so repair completes the requested disguise instead
-     * of failing open.
+     * Selects the repair action for an interrupted alias switch; the returned action decides
+     * which launcher alias survives. User/system-disabled states are treated as terminal, and
+     * any dual-enabled state fails closed by keeping the neutral alias active.
      */
     static RepairAction repairAction(int defaultState, int discreetState) {
+        if (isExternallyDisabled(defaultState) || isExternallyDisabled(discreetState)) {
+            return RepairAction.NONE;
+        }
         boolean defaultEnabled = isDefaultEnabled(defaultState);
         boolean discreetEnabled = isDiscreetEnabled(discreetState);
-        if (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && discreetEnabled) {
-            return RepairAction.DISABLE_DEFAULT;
-        }
-        if (defaultEnabled && discreetEnabled) return RepairAction.DISABLE_DISCREET;
+        if (defaultEnabled && discreetEnabled) return RepairAction.DISABLE_DEFAULT;
         if (!defaultEnabled && !discreetEnabled) return RepairAction.ENABLE_DEFAULT;
         return RepairAction.NONE;
     }
@@ -126,7 +122,7 @@ public final class AppDisguise {
     }
 
     static boolean isDisguised(Gateway gateway) {
-        return resolveDisguised(gateway.getState(Alias.DEFAULT), gateway.getState(Alias.DISCREET));
+        return resolveDisguised(gateway.getState(DEFAULT_ALIAS_CLASS), gateway.getState(DISCREET_ALIAS_CLASS));
     }
 
     /**
@@ -140,15 +136,21 @@ public final class AppDisguise {
     }
 
     static boolean repairIfNeeded(Gateway gateway) {
-        int defaultState = gateway.getState(Alias.DEFAULT);
-        int discreetState = gateway.getState(Alias.DISCREET);
+        int defaultState = gateway.getState(DEFAULT_ALIAS_CLASS);
+        int discreetState = gateway.getState(DISCREET_ALIAS_CLASS);
         RepairAction action = repairAction(defaultState, discreetState);
         if (action == RepairAction.DISABLE_DEFAULT) {
-            gateway.setState(Alias.DEFAULT, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
-        } else if (action == RepairAction.DISABLE_DISCREET) {
-            gateway.setState(Alias.DISCREET, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+            gateway.setState(
+                DEFAULT_ALIAS_CLASS,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            );
         } else if (action == RepairAction.ENABLE_DEFAULT) {
-            gateway.setState(Alias.DEFAULT, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+            gateway.setState(
+                DEFAULT_ALIAS_CLASS,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            );
         }
         boolean disguised = isDisguised(gateway);
         if (disguised) gateway.clearAddDoseShortcut();
@@ -166,17 +168,17 @@ public final class AppDisguise {
     }
 
     static boolean setDisguised(Gateway gateway, boolean disguised) {
-        int defaultState = gateway.getState(Alias.DEFAULT);
-        int discreetState = gateway.getState(Alias.DISCREET);
+        int defaultState = gateway.getState(DEFAULT_ALIAS_CLASS);
+        int discreetState = gateway.getState(DISCREET_ALIAS_CLASS);
         boolean current = resolveDisguised(defaultState, discreetState);
         if (current == disguised && !needsRepair(defaultState, discreetState)) {
             if (disguised) gateway.clearAddDoseShortcut();
             return disguised;
         }
-        Alias enable = disguised ? Alias.DISCREET : Alias.DEFAULT;
-        Alias disable = disguised ? Alias.DEFAULT : Alias.DISCREET;
-        gateway.setState(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
-        gateway.setState(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+        String enable = disguised ? DISCREET_ALIAS_CLASS : DEFAULT_ALIAS_CLASS;
+        String disable = disguised ? DEFAULT_ALIAS_CLASS : DISCREET_ALIAS_CLASS;
+        gateway.setState(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        gateway.setState(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
         if (disguised) {
             gateway.clearAddDoseShortcut();
         }

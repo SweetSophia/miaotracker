@@ -122,6 +122,7 @@ describe('APP_DISGUISE_COPY and Android resource parity', () => {
         const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
         const mainActivity = extractManifestElement(manifest, 'activity', '.MainActivity');
         expect(mainActivity).toContain('android:exported="true"');
+        expect(mainActivity).not.toMatch(/android:enabled\s*=\s*"false"/);
         expect(mainActivity).not.toContain('android.intent.category.LAUNCHER');
 
         const defaultAlias = extractManifestElement(

@@ -15,6 +15,9 @@ public final class AppDisguiseTest {
     private static final int DEFAULT = PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
     private static final int ENABLED = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
     private static final int DISABLED = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+    private static final int DISABLED_USER = PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER;
+    private static final int DISABLED_UNTIL_USED = PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED;
+    private static final int DONT_KILL = PackageManager.DONT_KILL_APP;
 
     private static final class FakeGateway implements AppDisguise.Gateway {
         int defaultState;
@@ -26,14 +29,17 @@ public final class AppDisguiseTest {
             this.discreetState = discreetState;
         }
 
-        @Override public int getState(AppDisguise.Alias alias) {
-            return alias == AppDisguise.Alias.DISCREET ? discreetState : defaultState;
+        @Override public int getState(String aliasClassName) {
+            if (AppDisguise.DISCREET_ALIAS_CLASS.equals(aliasClassName)) return discreetState;
+            if (AppDisguise.DEFAULT_ALIAS_CLASS.equals(aliasClassName)) return defaultState;
+            throw new IllegalArgumentException("Unexpected alias: " + aliasClassName);
         }
 
-        @Override public void setState(AppDisguise.Alias alias, int newState) {
-            if (alias == AppDisguise.Alias.DISCREET) discreetState = newState;
-            else defaultState = newState;
-            log.add("set:" + alias.name() + "=" + newState);
+        @Override public void setState(String aliasClassName, int newState, int flags) {
+            if (AppDisguise.DISCREET_ALIAS_CLASS.equals(aliasClassName)) discreetState = newState;
+            else if (AppDisguise.DEFAULT_ALIAS_CLASS.equals(aliasClassName)) defaultState = newState;
+            else throw new IllegalArgumentException("Unexpected alias: " + aliasClassName);
+            log.add("set:" + aliasClassName + "=" + newState + ":" + flags);
         }
 
         @Override public void clearAddDoseShortcut() {
@@ -64,30 +70,44 @@ public final class AppDisguiseTest {
         assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(ENABLED, DISABLED));
         assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DISABLED, ENABLED));
 
-        // Interrupted initial switch TO disguise completes the disguise instead of failing open.
+        // Any dual-enabled state fails closed so the neutral alias survives instead of exposing the brand.
         assertTrue(AppDisguise.needsRepair(DEFAULT, ENABLED));
         assertEquals(AppDisguise.RepairAction.DISABLE_DEFAULT, AppDisguise.repairAction(DEFAULT, ENABLED));
-
         assertTrue(AppDisguise.needsRepair(ENABLED, ENABLED));
-        assertEquals(AppDisguise.RepairAction.DISABLE_DISCREET, AppDisguise.repairAction(ENABLED, ENABLED));
+        assertEquals(AppDisguise.RepairAction.DISABLE_DEFAULT, AppDisguise.repairAction(ENABLED, ENABLED));
 
         assertTrue(AppDisguise.needsRepair(DISABLED, DISABLED));
         assertEquals(AppDisguise.RepairAction.ENABLE_DEFAULT, AppDisguise.repairAction(DISABLED, DISABLED));
         assertEquals(AppDisguise.RepairAction.ENABLE_DEFAULT, AppDisguise.repairAction(DISABLED, DEFAULT));
+
+        // Externally disabled components (user hide / system standby) are terminal and never overridden.
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DISABLED_USER, DISABLED));
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DISABLED, DISABLED_USER));
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DISABLED_UNTIL_USED, DEFAULT));
     }
 
     @Test public void setDisguisedEnablesTargetBeforeDisablingPreviousAndClearsShortcutWhenDisguised() {
         FakeGateway enableFlow = new FakeGateway(DEFAULT, DEFAULT);
         assertTrue(AppDisguise.setDisguised(enableFlow, true));
         assertEquals(
-            Arrays.asList("set:DISCREET=" + ENABLED, "set:DEFAULT=" + DISABLED, "clearShortcut"),
+            Arrays.asList(
+                "set:" + AppDisguise.DISCREET_ALIAS_CLASS + "=" + ENABLED + ":" + DONT_KILL,
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
+                "clearShortcut"
+            ),
             enableFlow.log
         );
 
         // Disabling disguise enables default BEFORE disabling discreet and skips shortcut removal.
         FakeGateway disableFlow = new FakeGateway(DISABLED, ENABLED);
         assertFalse(AppDisguise.setDisguised(disableFlow, false));
-        assertEquals(Arrays.asList("set:DEFAULT=" + ENABLED, "set:DISCREET=" + DISABLED), disableFlow.log);
+        assertEquals(
+            Arrays.asList(
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + ENABLED + ":" + DONT_KILL,
+                "set:" + AppDisguise.DISCREET_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL
+            ),
+            disableFlow.log
+        );
 
         // Already-matching clean default state issues zero PackageManager writes.
         FakeGateway noopDefault = new FakeGateway(DEFAULT, DEFAULT);
@@ -101,20 +121,40 @@ public final class AppDisguiseTest {
     }
 
     @Test public void repairIfNeededHealsInterruptedStatesAndClearsShortcutWhenResultIsDisguised() {
-        // Interrupted initial switch to disguise finishes disabling default and clears the Add dose shortcut.
-        FakeGateway interruptedEnable = new FakeGateway(DEFAULT, ENABLED);
-        assertTrue(AppDisguise.repairIfNeeded(interruptedEnable));
-        assertEquals(Arrays.asList("set:DEFAULT=" + DISABLED, "clearShortcut"), interruptedEnable.log);
+        // Interrupted initial switch to disguise fails closed and clears the Add dose shortcut.
+        FakeGateway interruptedInitial = new FakeGateway(DEFAULT, ENABLED);
+        assertTrue(AppDisguise.repairIfNeeded(interruptedInitial));
+        assertEquals(
+            Arrays.asList(
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
+                "clearShortcut"
+            ),
+            interruptedInitial.log
+        );
 
-        // Ambiguous both-enabled state falls back to default without touching shortcuts.
+        // Subsequent interrupted dual-enabled state also fails closed instead of exposing the brand.
         FakeGateway bothEnabled = new FakeGateway(ENABLED, ENABLED);
-        assertFalse(AppDisguise.repairIfNeeded(bothEnabled));
-        assertEquals(Collections.singletonList("set:DISCREET=" + DISABLED), bothEnabled.log);
+        assertTrue(AppDisguise.repairIfNeeded(bothEnabled));
+        assertEquals(
+            Arrays.asList(
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
+                "clearShortcut"
+            ),
+            bothEnabled.log
+        );
 
         // Zero-icon interrupted state restores default.
         FakeGateway bothDisabled = new FakeGateway(DISABLED, DISABLED);
         assertFalse(AppDisguise.repairIfNeeded(bothDisabled));
-        assertEquals(Collections.singletonList("set:DEFAULT=" + ENABLED), bothDisabled.log);
+        assertEquals(
+            Collections.singletonList("set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + ENABLED + ":" + DONT_KILL),
+            bothDisabled.log
+        );
+
+        // User-disabled state is untouched on startup repair.
+        FakeGateway userDisabled = new FakeGateway(DISABLED, DISABLED_USER);
+        assertFalse(AppDisguise.repairIfNeeded(userDisabled));
+        assertEquals(Collections.emptyList(), userDisabled.log);
 
         // Already clean disguised state ensures shortcut stays cleared without modifying aliases.
         FakeGateway cleanDisguised = new FakeGateway(DISABLED, ENABLED);
