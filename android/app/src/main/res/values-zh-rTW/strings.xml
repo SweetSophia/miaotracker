@@ -1,4 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name_miao">喵值</string>
+    <string name="app_name_discreet">日常筆記</string>
 </resources>

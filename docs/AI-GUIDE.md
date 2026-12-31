@@ -431,8 +431,11 @@ Treat these as hard constraints, not suggestions:
 ### Web and Android source boundaries
 
 Only the Android build packages the sources listed in `src/data/coveredFiles.ts`.
-Web builds use Vite aliases for the Android language, Back, haptics, launcher,
-reminder, update and widget integrations and the Android license viewer.
+Web builds use Vite aliases for the Android language, Back, app disguise, haptics,
+launcher, reminder, update and widget integrations and the Android license viewer.
+Keep `.MainActivity` permanently enabled without a `LAUNCHER` filter; launcher
+entry lives on `MainActivityDefault` and `MainActivityDiscreet` aliases so widgets,
+reminders, and direct launches never fail when neutral icon disguise is toggled.
 Keep `useLauncherShortcut` shared. Its editor guard protects drafts when
 Quick Log falls back to inline entry on browsers without native dialogs.
 Substitute the launcher port instead. A runtime platform check alone can

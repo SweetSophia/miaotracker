@@ -39,11 +39,13 @@ describe('web/mobile build boundary', () => {
         const stub = resolve('src/platform/web/androidFeatures.ts');
         expect(web.resolve?.alias).toEqual({
             './androidLanguage': stub,
+            './hooks/useAndroidAppDisguise': stub,
             './hooks/useAndroidDoseReminders': stub,
             './hooks/useAndroidUpdates': stub,
             './hooks/useDoseWidgets': stub,
             './hooks/useHormoneWidget': stub,
             '../platform/capacitor/androidLanguage': stub,
+            '../platform/capacitor/appDisguise': stub,
             '../platform/capacitor/doseReminders': stub,
             '../platform/back': stub,
             './platform/haptics': stub,

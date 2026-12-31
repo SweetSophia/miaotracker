@@ -59,6 +59,7 @@ import { appBackOwners, BACK_PRIORITY } from './application/backNavigation';
 import { hasLauncherShortcutBlocker, useLauncherShortcut } from './hooks/useLauncherShortcut';
 import { triggerHaptic } from './platform/haptics';
 import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
+import { useAndroidAppDisguise } from './hooks/useAndroidAppDisguise';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
 import { useDoseWidgets } from './hooks/useDoseWidgets';
 import { useHormoneWidget } from './hooks/useHormoneWidget';
@@ -453,25 +454,31 @@ const AppContent = ({ session }: { session: UiSession }) => {
         setOfferPastDoses(false);
         setDoseSheet(source);
     };
-    useLauncherShortcut(showOnboarding || !localeReady ? null : t('btn.add'), action => {
-        if (showOnboarding || (!isQuickLogSheetOpen && currentView === 'history' && isQuickAddOpen)) return;
-        if (
-            isSteppingBack() ||
-            hasLauncherShortcutBlocker() ||
-            (currentView === 'lab' && isQuickAddLabOpen) ||
-            editFromOverview ||
-            appBackOwners.hasActiveOwner()
-        ) {
-            if (action === 'add-dose') setShortcutNotice(attempt => attempt + 1);
-            return;
-        }
-        if (action === 'overview') {
-            refreshCurrentTime();
-            handleViewChange('home');
-            return;
-        }
-        openDoseEntry();
-    });
+    const androidAppDisguise = useAndroidAppDisguise();
+    useLauncherShortcut(
+        showOnboarding || !localeReady || (androidAppDisguise !== null && androidAppDisguise.disguised !== false)
+            ? null
+            : t('btn.add'),
+        action => {
+            if (showOnboarding || (!isQuickLogSheetOpen && currentView === 'history' && isQuickAddOpen)) return;
+            if (
+                isSteppingBack() ||
+                hasLauncherShortcutBlocker() ||
+                (currentView === 'lab' && isQuickAddLabOpen) ||
+                editFromOverview ||
+                appBackOwners.hasActiveOwner()
+            ) {
+                if (action === 'add-dose') setShortcutNotice(attempt => attempt + 1);
+                return;
+            }
+            if (action === 'overview') {
+                refreshCurrentTime();
+                handleViewChange('home');
+                return;
+            }
+            openDoseEntry();
+        },
+    );
     const doseReminders = useAndroidDoseReminders(
         session.reminderSchedule,
         mode,
@@ -1496,6 +1503,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                         {currentView === 'settings' && (
                             <Settings
                                 androidUpdates={androidUpdates}
+                                appDisguise={androidAppDisguise}
                                 doseReminders={doseReminders}
                                 t={t}
                                 languageLabel={languageOptions.find(option => option.value === choice)?.label ?? lang}

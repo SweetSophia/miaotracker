@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package org.askarys.hrttracker.disguise;
+
+import android.app.Activity;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Bundle;
+import androidx.webkit.WebViewFeature;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Collections;
+
+/**
+ * Native Capacitor bridge for toggling the neutral Android launcher icon disguise.
+ * Restricted to the bundled https://localhost WebView origin with WebMessageListener active.
+ */
+@CapacitorPlugin(name = "HrtAppDisguise")
+public final class HrtAppDisguisePlugin extends Plugin {
+    private boolean supported;
+    private volatile boolean destroyed;
+
+    @Override public void load() {
+        try {
+            bridge.getWebView().removeJavascriptInterface("androidBridge");
+            supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                && !bridge.getConfig().isUsingLegacyBridge()
+                && bridge.getServerUrl() == null
+                && bridge.getAllowedOriginRules().equals(Collections.singleton("https://localhost"));
+        } catch (RuntimeException unavailable) {
+            supported = false;
+        }
+    }
+
+    private boolean allowed() {
+        if (destroyed || !supported) return false;
+        String url = bridge.getWebView().getUrl();
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        return "https".equals(uri.getScheme())
+            && "localhost".equals(uri.getHost())
+            && uri.getPort() == -1
+            && uri.getUserInfo() == null;
+    }
+
+    @PluginMethod public void getState(PluginCall call) {
+        bridge.executeOnMainThread(() -> {
+            if (!allowed()) {
+                reject(call);
+                return;
+            }
+            bridge.execute(() -> {
+                if (destroyed) {
+                    reject(call);
+                    return;
+                }
+                try {
+                    boolean disguised = AppDisguise.isDisguised(getContext());
+                    JSObject result = new JSObject();
+                    result.put("disguised", disguised);
+                    call.resolve(result);
+                } catch (RuntimeException unavailable) {
+                    reject(call);
+                }
+            });
+        });
+    }
+
+    @PluginMethod public void setDisguised(PluginCall call) {
+        Boolean requested = call.getBoolean("disguised");
+        if (requested == null) {
+            call.reject("Invalid disguise state.", "INVALID_DISGUISE_STATE");
+            return;
+        }
+        bridge.executeOnMainThread(() -> {
+            if (!allowed()) {
+                reject(call);
+                return;
+            }
+            bridge.execute(() -> {
+                if (destroyed) {
+                    reject(call);
+                    return;
+                }
+                try {
+                    Context context = getContext();
+                    boolean actual = AppDisguise.setDisguised(context, requested);
+                    bridge.executeOnMainThread(() -> {
+                        if (!destroyed) {
+                            Activity activity = getActivity();
+                            AppDisguise.applyTaskDescription(activity, actual);
+                        }
+                    });
+                    JSObject result = new JSObject();
+                    result.put("disguised", actual);
+                    call.resolve(result);
+                } catch (RuntimeException unavailable) {
+                    reject(call);
+                }
+            });
+        });
+    }
+
+    private static void reject(PluginCall call) {
+        call.reject("App disguise unavailable.", "DISGUISE_UNAVAILABLE");
+    }
+
+    @Override protected Bundle saveInstanceState() { return null; }
+
+    @Override protected void handleOnDestroy() { destroyed = true; }
+}

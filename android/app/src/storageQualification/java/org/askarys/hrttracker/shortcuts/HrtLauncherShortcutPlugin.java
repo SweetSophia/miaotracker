@@ -18,6 +18,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Collections;
 import java.util.regex.Pattern;
+import org.askarys.hrttracker.disguise.AppDisguise;
 import org.askarys.hrttracker.spike.MainActivity;
 import org.askarys.hrttracker.spike.R;
 
@@ -85,19 +86,26 @@ public final class HrtLauncherShortcutPlugin extends Plugin {
             Context context = getContext();
             ShortcutManager manager = context.getSystemService(ShortcutManager.class);
             if (manager == null) { reject(call); return; }
+            // Keep the disguised neutral launcher icon free of HRT-specific long-press actions.
+            if (AppDisguise.isDisguised(context)) {
+                AppDisguise.clearAddDoseShortcut(context);
+                call.resolve();
+                return;
+            }
             // Explicit to the installed variant's MainActivity so every
             // application ID resolves the same action. No task-clearing flags:
             // a warm launch must reuse the current task and its draft.
             ComponentName target = new ComponentName(context, MainActivity.class.getName());
+            ComponentName launcherActivity = AppDisguise.defaultAlias(context);
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(ADD_DOSE_URI));
             intent.setComponent(target);
             // Skip the rate-limited write when Android already has the intended shortcut.
             // Android refreshes resource-backed shortcut icons by name on package updates.
-            if (alreadyPublished(manager, label, intent)) { call.resolve(); return; }
+            if (alreadyPublished(manager, label, launcherActivity, intent)) { call.resolve(); return; }
             ShortcutInfo shortcut = new ShortcutInfo.Builder(context, ADD_DOSE_ID)
                 .setShortLabel(label).setLongLabel(label)
                 .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
-                .setActivity(target)
+                .setActivity(launcherActivity)
                 .setIntents(new Intent[]{intent})
                 .build();
             // addDynamicShortcuts updates a shortcut with the same ID in place.
@@ -107,11 +115,16 @@ public final class HrtLauncherShortcutPlugin extends Plugin {
     }
 
     @RequiresApi(Build.VERSION_CODES.N_MR1)
-    private static boolean alreadyPublished(ShortcutManager manager, String label, Intent intended) {
+    private static boolean alreadyPublished(
+        ShortcutManager manager,
+        String label,
+        ComponentName launcherActivity,
+        Intent intended
+    ) {
         for (ShortcutInfo entry : manager.getDynamicShortcuts()) {
             if (!ADD_DOSE_ID.equals(entry.getId())) continue;
             if (!entry.isEnabled() || !TextUtils.equals(label, entry.getShortLabel())
-                || !TextUtils.equals(label, entry.getLongLabel()) || !intended.getComponent().equals(entry.getActivity())) {
+                || !TextUtils.equals(label, entry.getLongLabel()) || !launcherActivity.equals(entry.getActivity())) {
                 return false;
             }
             Intent[] stored = entry.getIntents();

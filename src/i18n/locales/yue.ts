@@ -1,3 +1,4 @@
+import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
@@ -18,6 +19,7 @@ export const YUE = {
     ...DOSE_WIDGET_COPY.yue,
     ...CHECK_IN_COPY.yue,
     ...SITE_AND_TROUGH_COPY.yue,
+    ...APP_DISGUISE_COPY.yue,
     'export.pdf.title': 'HRT 記錄報告',
     'export.pdf.generated_on': '報告日期：',
     'export.pdf.history': '用藥記錄',

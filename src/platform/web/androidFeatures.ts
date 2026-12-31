@@ -1,4 +1,12 @@
 // Web builds have no Android ports. The hooks skip subscriptions when their port is null.
+export function getAndroidAppDisguise() {
+    return null;
+}
+
+export function useAndroidAppDisguise() {
+    return null;
+}
+
 export function getAndroidDoseReminders() {
     return null;
 }

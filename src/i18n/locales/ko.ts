@@ -1,3 +1,4 @@
+import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
@@ -16,6 +17,7 @@ export const KO = {
     ...DOSE_WIDGET_COPY.ko,
     ...CHECK_IN_COPY.ko,
     ...SITE_AND_TROUGH_COPY.ko,
+    ...APP_DISGUISE_COPY.ko,
     'storage.startup_title': '기기에 저장된 기록을 열 수 없습니다',
     'storage.startup_retry': '새로고침',
     'storage.startup_detail':

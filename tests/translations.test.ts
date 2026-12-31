@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { APP_THEMES } from '../src/constants';
 import { PK_SANDBOX_MODELS } from '../src/domain/pkSandbox';
 import { Route } from '../src/domain/types';
+import { APP_DISGUISE_COPY } from '../src/i18n/appDisguiseCopy';
 import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
 import { BOOTSTRAP_COPY, BOOTSTRAP_COPY_KEYS } from '../src/i18n/bootstrapCopy';
 import { DOSE_WIDGET_COPY } from '../src/i18n/doseWidgetCopy';
@@ -286,6 +287,7 @@ describe('complete language packs', () => {
             ...DOSE_WIDGET_COPY.de,
             ...CHECK_IN_COPY.de,
             ...SITE_AND_TROUGH_COPY.de,
+            ...APP_DISGUISE_COPY.de,
         },
         ru: TRANSLATIONS.ru,
         uk: TRANSLATIONS.uk,

@@ -7,6 +7,8 @@ import android.os.SystemClock;
 import android.view.Window;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
+import org.askarys.hrttracker.disguise.AppDisguise;
+import org.askarys.hrttracker.disguise.HrtAppDisguisePlugin;
 import org.askarys.hrttracker.files.HrtNativeDocumentsPlugin;
 import org.askarys.hrttracker.haptics.HrtHapticsPlugin;
 import org.askarys.hrttracker.language.HrtAppLanguagePlugin;
@@ -32,6 +34,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(HrtNativeStoragePlugin.class);
         registerPlugin(HrtNativeDocumentsPlugin.class);
         registerPlugin(HrtAppLanguagePlugin.class);
+        registerPlugin(HrtAppDisguisePlugin.class);
         registerPlugin(HrtHapticsPlugin.class);
         registerPlugin(HrtLauncherShortcutPlugin.class);
         registerPlugin(HrtDoseRemindersPlugin.class);
@@ -39,6 +42,7 @@ public class MainActivity extends BridgeActivity {
         // Update checks exist only in the released application id, never in qualification builds.
         if ("org.askarys.hrttracker".equals(getPackageName())) registerPlugin(HrtReleaseUpdatesPlugin.class);
         super.onCreate(state);
+        AppDisguise.applyTaskDescription(this);
     }
 
     /** Called once the bundled WebView paints its initial screen so the splash hands off cleanly. */
