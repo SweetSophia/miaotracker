@@ -31,7 +31,7 @@ import org.askarys.hrttracker.spike.R;
 @CapacitorPlugin(name = "HrtLauncherShortcut")
 public final class HrtLauncherShortcutPlugin extends Plugin {
     /** Stable shortcut identity the web side relies on; never rename these. */
-    public static final String ADD_DOSE_ID = "add-dose";
+    public static final String ADD_DOSE_ID = AppDisguise.ADD_DOSE_SHORTCUT_ID;
     static final String ADD_DOSE_URI = "hrttracker://add-dose";
     private static final int MAX_LABEL_LENGTH = 100;
     private static final Pattern LABEL_CONTROL_CHARACTERS = Pattern.compile("[\\x00-\\x1f]");

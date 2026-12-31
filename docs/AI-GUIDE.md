@@ -436,7 +436,7 @@ launcher, reminder, update and widget integrations and the Android license viewe
 Keep `.MainActivity` permanently enabled without a `LAUNCHER` filter; launcher
 entry lives on `MainActivityDefault` and `MainActivityDiscreet` aliases so widgets,
 reminders, and direct launches never fail when neutral icon disguise is toggled.
-Android keeps `<application android:label>` static in App Info and notification headers.
+Android keeps `<application android:label>` static in App Info and notification headers, and cannot programmatically unpin user-pinned home-screen shortcuts.
 Keep `useLauncherShortcut` shared. Its editor guard protects drafts when
 Quick Log falls back to inline entry on browsers without native dialogs.
 Substitute the launcher port instead. A runtime platform check alone can

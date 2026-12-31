@@ -102,19 +102,33 @@ describe('APP_DISGUISE_COPY and Android resource parity', () => {
         }
     });
 
+    function extractManifestElement(manifest: string, tag: 'activity' | 'activity-alias', name: string): string {
+        const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const openRe = new RegExp(`<${tag}\\b(?![-\\w])[^>]*android:name="${escapedName}"[^>]*>`, 'g');
+        const matches = [...manifest.matchAll(openRe)];
+        expect(matches, `${tag} ${name} match count`).toHaveLength(1);
+        const openTag = matches[0][0];
+        const start = matches[0].index!;
+        if (openTag.endsWith('/>')) return openTag;
+        const closeTag = `</${tag}>`;
+        const closeIdx = manifest.indexOf(closeTag, start + openTag.length);
+        expect(closeIdx, `${tag} ${name} closing tag`).toBeGreaterThan(-1);
+        const block = manifest.slice(start, closeIdx + closeTag.length);
+        expect(block.slice(openTag.length), `${tag} ${name} single element`).not.toContain(`<${tag}`);
+        return block;
+    }
+
     it('keeps MainActivity permanently enabled and moves LAUNCHER intent filters onto default and discreet aliases', () => {
         const manifest = readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
-        const mainActivity = manifest.match(
-            /<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?(?:\/>|<\/activity>)/,
-        );
-        expect(mainActivity?.[0]).toBeTruthy();
-        expect(mainActivity?.[0]).toContain('android:exported="true"');
-        expect(mainActivity?.[0]).not.toContain('android.intent.category.LAUNCHER');
+        const mainActivity = extractManifestElement(manifest, 'activity', '.MainActivity');
+        expect(mainActivity).toContain('android:exported="true"');
+        expect(mainActivity).not.toContain('android.intent.category.LAUNCHER');
 
-        const defaultAlias = manifest.match(
-            /<activity-alias[\s\S]*?android:name="org\.askarys\.hrttracker\.spike\.MainActivityDefault"[\s\S]*?<\/activity-alias>/,
-        )?.[0];
-        expect(defaultAlias).toBeTruthy();
+        const defaultAlias = extractManifestElement(
+            manifest,
+            'activity-alias',
+            'org.askarys.hrttracker.spike.MainActivityDefault',
+        );
         expect(defaultAlias).toContain('android:targetActivity=".MainActivity"');
         expect(defaultAlias).toContain('android:enabled="true"');
         expect(defaultAlias).toContain('android:exported="true"');
@@ -124,10 +138,11 @@ describe('APP_DISGUISE_COPY and Android resource parity', () => {
         expect(defaultAlias).toContain('android.intent.action.MAIN');
         expect(defaultAlias).toContain('android.intent.category.LAUNCHER');
 
-        const discreetAlias = manifest.match(
-            /<activity-alias[\s\S]*?android:name="org\.askarys\.hrttracker\.spike\.MainActivityDiscreet"[\s\S]*?<\/activity-alias>/,
-        )?.[0];
-        expect(discreetAlias).toBeTruthy();
+        const discreetAlias = extractManifestElement(
+            manifest,
+            'activity-alias',
+            'org.askarys.hrttracker.spike.MainActivityDiscreet',
+        );
         expect(discreetAlias).toContain('android:targetActivity=".MainActivity"');
         expect(discreetAlias).toContain('android:enabled="false"');
         expect(discreetAlias).toContain('android:exported="true"');

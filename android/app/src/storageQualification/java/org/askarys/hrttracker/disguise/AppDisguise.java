@@ -11,10 +11,11 @@ import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import java.util.Collections;
-import org.askarys.hrttracker.shortcuts.HrtLauncherShortcutPlugin;
 import org.askarys.hrttracker.spike.MainActivity;
 import org.askarys.hrttracker.spike.R;
 
@@ -25,12 +26,26 @@ import org.askarys.hrttracker.spike.R;
 public final class AppDisguise {
     public static final String DEFAULT_ALIAS_CLASS = MainActivity.class.getName() + "Default";
     public static final String DISCREET_ALIAS_CLASS = MainActivity.class.getName() + "Discreet";
+    /** Stable launcher shortcut ID shared with HrtLauncherShortcutPlugin without circular package imports. */
+    public static final String ADD_DOSE_SHORTCUT_ID = "add-dose";
     private static final Object SWITCH_LOCK = new Object();
+
+    enum Alias {
+        DEFAULT,
+        DISCREET,
+    }
 
     enum RepairAction {
         NONE,
+        DISABLE_DEFAULT,
         DISABLE_DISCREET,
         ENABLE_DEFAULT,
+    }
+
+    interface Gateway {
+        int getState(Alias alias);
+        void setState(Alias alias, int newState);
+        void clearAddDoseShortcut();
     }
 
     private AppDisguise() {}
@@ -41,6 +56,29 @@ public final class AppDisguise {
 
     public static ComponentName discreetAlias(Context context) {
         return new ComponentName(context.getPackageName(), DISCREET_ALIAS_CLASS);
+    }
+
+    private static Gateway systemGateway(Context context) {
+        PackageManager pm = context.getPackageManager();
+        ComponentName defaultComp = defaultAlias(context);
+        ComponentName discreetComp = discreetAlias(context);
+        return new Gateway() {
+            private ComponentName componentFor(Alias alias) {
+                return alias == Alias.DISCREET ? discreetComp : defaultComp;
+            }
+
+            @Override public int getState(Alias alias) {
+                return pm.getComponentEnabledSetting(componentFor(alias));
+            }
+
+            @Override public void setState(Alias alias, int newState) {
+                pm.setComponentEnabledSetting(componentFor(alias), newState, PackageManager.DONT_KILL_APP);
+            }
+
+            @Override public void clearAddDoseShortcut() {
+                AppDisguise.clearAddDoseShortcut(context);
+            }
+        };
     }
 
     private static boolean isDefaultEnabled(int defaultState) {
@@ -60,10 +98,18 @@ public final class AppDisguise {
         return isDiscreetEnabled(discreetState) && !isDefaultEnabled(defaultState);
     }
 
-    /** Determines whether an interrupted switch left both aliases enabled or both disabled. */
+    /**
+     * Determines whether an interrupted switch left both aliases enabled or both disabled.
+     * (DEFAULT, ENABLED) can only arise when an initial switch TO disguise was interrupted
+     * before disabling MainActivityDefault, so repair completes the requested disguise instead
+     * of failing open.
+     */
     static RepairAction repairAction(int defaultState, int discreetState) {
         boolean defaultEnabled = isDefaultEnabled(defaultState);
         boolean discreetEnabled = isDiscreetEnabled(discreetState);
+        if (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && discreetEnabled) {
+            return RepairAction.DISABLE_DEFAULT;
+        }
         if (defaultEnabled && discreetEnabled) return RepairAction.DISABLE_DISCREET;
         if (!defaultEnabled && !discreetEnabled) return RepairAction.ENABLE_DEFAULT;
         return RepairAction.NONE;
@@ -74,11 +120,13 @@ public final class AppDisguise {
     }
 
     public static boolean isDisguised(Context context) {
-        PackageManager pm = context.getPackageManager();
-        return resolveDisguised(
-            pm.getComponentEnabledSetting(defaultAlias(context)),
-            pm.getComponentEnabledSetting(discreetAlias(context))
-        );
+        synchronized (SWITCH_LOCK) {
+            return isDisguised(systemGateway(context));
+        }
+    }
+
+    static boolean isDisguised(Gateway gateway) {
+        return resolveDisguised(gateway.getState(Alias.DEFAULT), gateway.getState(Alias.DISCREET));
     }
 
     /**
@@ -87,29 +135,24 @@ public final class AppDisguise {
      */
     public static boolean repairIfNeeded(Context context) {
         synchronized (SWITCH_LOCK) {
-            PackageManager pm = context.getPackageManager();
-            ComponentName defaultComp = defaultAlias(context);
-            ComponentName discreetComp = discreetAlias(context);
-            int defaultState = pm.getComponentEnabledSetting(defaultComp);
-            int discreetState = pm.getComponentEnabledSetting(discreetComp);
-            RepairAction action = repairAction(defaultState, discreetState);
-            if (action == RepairAction.DISABLE_DISCREET) {
-                pm.setComponentEnabledSetting(
-                    discreetComp,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-                );
-            } else if (action == RepairAction.ENABLE_DEFAULT) {
-                pm.setComponentEnabledSetting(
-                    defaultComp,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP
-                );
-            }
-            boolean disguised = isDisguised(context);
-            if (disguised) clearAddDoseShortcut(context);
-            return disguised;
+            return repairIfNeeded(systemGateway(context));
         }
+    }
+
+    static boolean repairIfNeeded(Gateway gateway) {
+        int defaultState = gateway.getState(Alias.DEFAULT);
+        int discreetState = gateway.getState(Alias.DISCREET);
+        RepairAction action = repairAction(defaultState, discreetState);
+        if (action == RepairAction.DISABLE_DEFAULT) {
+            gateway.setState(Alias.DEFAULT, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+        } else if (action == RepairAction.DISABLE_DISCREET) {
+            gateway.setState(Alias.DISCREET, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+        } else if (action == RepairAction.ENABLE_DEFAULT) {
+            gateway.setState(Alias.DEFAULT, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+        }
+        boolean disguised = isDisguised(gateway);
+        if (disguised) gateway.clearAddDoseShortcut();
+        return disguised;
     }
 
     /**
@@ -118,33 +161,26 @@ public final class AppDisguise {
      */
     public static boolean setDisguised(Context context, boolean disguised) {
         synchronized (SWITCH_LOCK) {
-            PackageManager pm = context.getPackageManager();
-            ComponentName defaultComp = defaultAlias(context);
-            ComponentName discreetComp = discreetAlias(context);
-            int defaultState = pm.getComponentEnabledSetting(defaultComp);
-            int discreetState = pm.getComponentEnabledSetting(discreetComp);
-            boolean current = resolveDisguised(defaultState, discreetState);
-            if (current == disguised && !needsRepair(defaultState, discreetState)) {
-                if (disguised) clearAddDoseShortcut(context);
-                return disguised;
-            }
-            ComponentName enable = disguised ? discreetComp : defaultComp;
-            ComponentName disable = disguised ? defaultComp : discreetComp;
-            pm.setComponentEnabledSetting(
-                enable,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            );
-            pm.setComponentEnabledSetting(
-                disable,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            );
-            if (disguised) {
-                clearAddDoseShortcut(context);
-            }
-            return isDisguised(context);
+            return setDisguised(systemGateway(context), disguised);
         }
+    }
+
+    static boolean setDisguised(Gateway gateway, boolean disguised) {
+        int defaultState = gateway.getState(Alias.DEFAULT);
+        int discreetState = gateway.getState(Alias.DISCREET);
+        boolean current = resolveDisguised(defaultState, discreetState);
+        if (current == disguised && !needsRepair(defaultState, discreetState)) {
+            if (disguised) gateway.clearAddDoseShortcut();
+            return disguised;
+        }
+        Alias enable = disguised ? Alias.DISCREET : Alias.DEFAULT;
+        Alias disable = disguised ? Alias.DEFAULT : Alias.DISCREET;
+        gateway.setState(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+        gateway.setState(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED);
+        if (disguised) {
+            gateway.clearAddDoseShortcut();
+        }
+        return isDisguised(gateway);
     }
 
     /** Remove the "Add dose" long-press shortcut so the disguised launcher icon stays neutral. */
@@ -153,7 +189,7 @@ public final class AppDisguise {
         try {
             ShortcutManager manager = context.getSystemService(ShortcutManager.class);
             if (manager != null) {
-                manager.removeDynamicShortcuts(Collections.singletonList(HrtLauncherShortcutPlugin.ADD_DOSE_ID));
+                manager.removeDynamicShortcuts(Collections.singletonList(ADD_DOSE_SHORTCUT_ID));
             }
         } catch (RuntimeException ignored) {
             // Shortcut cleanup failure never blocks launcher disguise toggling.
@@ -161,11 +197,6 @@ public final class AppDisguise {
     }
 
     /** Aligns Android Recents task label and icon with the active launcher disguise. */
-    public static void applyTaskDescription(Activity activity) {
-        if (activity == null) return;
-        applyTaskDescription(activity, isDisguised(activity));
-    }
-
     @SuppressWarnings("deprecation")
     public static void applyTaskDescription(Activity activity, boolean disguised) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -192,7 +223,7 @@ public final class AppDisguise {
         }
     }
 
-    /** Renders both legacy PNGs (API 24-25) and AdaptiveIconDrawables (API 26-27) to a Recents bitmap. */
+    /** Renders legacy PNGs (API 24-25) and masked AdaptiveIconDrawables (API 26-27) to a Recents bitmap. */
     private static Bitmap decodeLegacyIcon(Activity activity, int iconRes) {
         Bitmap decoded = BitmapFactory.decodeResource(activity.getResources(), iconRes);
         if (decoded != null) return decoded;
@@ -205,6 +236,9 @@ public final class AppDisguise {
         );
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        Path clip = new Path();
+        clip.addRoundRect(new RectF(0, 0, width, height), width * 0.22f, height * 0.22f, Path.Direction.CW);
+        canvas.clipPath(clip);
         drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
         drawable.draw(canvas);
         return bitmap;

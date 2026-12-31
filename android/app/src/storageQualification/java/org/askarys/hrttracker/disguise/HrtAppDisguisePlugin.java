@@ -20,8 +20,10 @@ import java.util.Collections;
  */
 @CapacitorPlugin(name = "HrtAppDisguise")
 public final class HrtAppDisguisePlugin extends Plugin {
+    private final Object startupLock = new Object();
     private boolean supported;
     private volatile boolean destroyed;
+    private volatile boolean startupRepaired;
 
     @Override public void load() {
         try {
@@ -30,22 +32,34 @@ public final class HrtAppDisguisePlugin extends Plugin {
                 && !bridge.getConfig().isUsingLegacyBridge()
                 && bridge.getServerUrl() == null
                 && bridge.getAllowedOriginRules().equals(Collections.singleton("https://localhost"));
-            if (supported) {
-                // Heal any interrupted alias transition off the UI thread at startup.
-                bridge.execute(() -> {
-                    if (destroyed) return;
-                    try {
-                        boolean disguised = AppDisguise.repairIfNeeded(getContext());
-                        bridge.executeOnMainThread(() -> {
-                            if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
-                        });
-                    } catch (RuntimeException ignored) {
-                        // Startup repair is best-effort and never blocks launch.
-                    }
-                });
-            }
         } catch (RuntimeException unavailable) {
             supported = false;
+        }
+        // Heal any interrupted alias transition and align Recents off the UI thread at startup.
+        try {
+            bridge.execute(() -> {
+                if (destroyed) return;
+                try {
+                    boolean disguised = ensureStartupRepaired(getContext());
+                    bridge.executeOnMainThread(() -> {
+                        if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
+                    });
+                } catch (RuntimeException ignored) {
+                    // Startup repair and Recents branding are best-effort and never block launch.
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Startup worker scheduling is best-effort and never blocks launch.
+        }
+    }
+
+    private boolean ensureStartupRepaired(Context context) {
+        if (startupRepaired) return AppDisguise.isDisguised(context);
+        synchronized (startupLock) {
+            if (startupRepaired) return AppDisguise.isDisguised(context);
+            boolean disguised = AppDisguise.repairIfNeeded(context);
+            startupRepaired = true;
+            return disguised;
         }
     }
 
@@ -80,7 +94,7 @@ public final class HrtAppDisguisePlugin extends Plugin {
                     return;
                 }
                 try {
-                    boolean disguised = AppDisguise.repairIfNeeded(getContext());
+                    boolean disguised = ensureStartupRepaired(getContext());
                     JSObject result = new JSObject();
                     result.put("disguised", disguised);
                     call.resolve(result);
