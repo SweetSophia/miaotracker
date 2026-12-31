@@ -51,10 +51,6 @@ public final class AppDisguise {
         return new ComponentName(context.getPackageName(), DEFAULT_ALIAS_CLASS);
     }
 
-    public static ComponentName discreetAlias(Context context) {
-        return new ComponentName(context.getPackageName(), DISCREET_ALIAS_CLASS);
-    }
-
     private static Gateway systemGateway(Context context) {
         PackageManager pm = context.getPackageManager();
         String packageName = context.getPackageName();
