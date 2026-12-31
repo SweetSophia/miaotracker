@@ -164,7 +164,12 @@ export function expectedDoseIntervalH(
                     const prevGap = nearestIdx > 0 ? slots[nearestIdx].ms - slots[nearestIdx - 1].ms : Infinity;
                     const nextGap = slots[nearestIdx + 1].ms - slots[nearestIdx].ms;
                     const tolerance = Math.min(4 * HOUR_MS, Math.min(prevGap, nextGap) / 2);
-                    if (!spansUntimed && nearestOffset <= tolerance && nextGap > 0) {
+                    // Allow small early entries (up to 1 h early) to match their intended slot without
+                    // snapping mid-gap entries hours ahead to a future slot.
+                    const maxEarlyMs = Math.min(HOUR_MS, tolerance);
+                    const diffMs = eventMs - slots[nearestIdx].ms;
+                    const withinTolerance = diffMs >= 0 ? diffMs <= tolerance : -diffMs <= maxEarlyMs;
+                    if (!spansUntimed && withinTolerance && nextGap > 0) {
                         return nextGap / HOUR_MS;
                     }
                 }

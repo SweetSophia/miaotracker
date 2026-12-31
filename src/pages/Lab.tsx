@@ -123,7 +123,7 @@ const Lab: React.FC<LabProps> = ({
     }, [copied]);
     const copyDetails = async () => {
         try {
-            await copyText(labDetailsText(visible, events, simulation));
+            await copyText(labDetailsText(visible, events, simulation, plan));
             setCopied(true);
         } catch {
             /* the clipboard was refused; the button stays as it was */

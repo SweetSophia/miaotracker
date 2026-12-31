@@ -3,6 +3,8 @@ import { DoseEvent, LabResult, SimulationResult, labDoseContext, labInModelUnit,
 import { hasDefaultHormoneDose } from '../domain/dispatch';
 import { fill } from './regimenText';
 import { formatRecordSummary } from './recordDecimal';
+import { getLabTroughContext } from './labTiming';
+import type { PlanItem } from './plan';
 
 type T = (key: string) => string;
 
@@ -53,7 +55,12 @@ const ASSAY_TEXT = { lcms: 'LC-MS/MS', immuno: 'immunoassay', chemi: 'chemilumin
  * The last two columns flag reconstructed timing and hormone history through the draw.
  * The history flag accompanies a raw comparison.
  */
-export function labDetailsText(labs: LabResult[], events: DoseEvent[], sim: SimulationResult | null): string {
+export function labDetailsText(
+    labs: LabResult[],
+    events: DoseEvent[],
+    sim: SimulationResult | null,
+    plan: readonly PlanItem[] = [],
+): string {
     const header = [
         'drawn',
         'hormone',
@@ -78,7 +85,11 @@ export function labDetailsText(labs: LabResult[], events: DoseEvent[], sim: Simu
         .map(lab => {
             const marker = labMarker(lab);
             const isT = marker === 'T';
-            const ctx = labDoseContext(lab, events);
+            const legacy = labDoseContext(lab, events);
+            const trough = getLabTroughContext(lab, events, plan);
+            const lastEvent = trough?.event ?? legacy?.event ?? null;
+            const hoursBefore = trough ? trough.hoursSinceDose : (legacy?.hoursBefore ?? null);
+            const holdMin = lastEvent && legacy?.event.id === lastEvent.id ? legacy.holdMin : null;
             const model = rawModelAtLab(sim, lab);
             const measured = labInModelUnit(lab);
             const pct = model != null && measured != null ? labVsModelPct(measured, model) : null;
@@ -88,15 +99,15 @@ export function labDetailsText(labs: LabResult[], events: DoseEvent[], sim: Simu
                 String(lab.concValue),
                 lab.unit,
                 lab.assay ? ASSAY_TEXT[lab.assay] : 'not sure',
-                ctx ? ctx.event.route : '',
-                ctx ? ctx.event.ester : '',
-                ctx ? String(ctx.event.doseMG) : '',
-                ctx?.holdMin != null ? String(ctx.holdMin) : '',
-                ctx ? trim1(ctx.hoursBefore) : '',
+                lastEvent ? lastEvent.route : '',
+                lastEvent ? lastEvent.ester : '',
+                lastEvent ? String(lastEvent.doseMG) : '',
+                holdMin != null ? String(holdMin) : '',
+                hoursBefore != null ? trim1(hoursBefore) : '',
                 model != null ? (isT ? String(Math.round(model)) : trim1(model)) : '',
                 isT ? 'ng/dL' : marker === 'E2' ? 'pg/mL' : '',
                 pct != null ? `${pct > 0 ? '+' : ''}${pct}%` : '',
-                ctx ? yesNo(!!ctx.event.reconstructedBatchId) : '',
+                lastEvent ? yesNo(!!lastEvent.reconstructedBatchId) : '',
                 model != null ? yesNo(hasReconstructedHormoneHistory(lab)) : '',
             ];
         });

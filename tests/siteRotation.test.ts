@@ -356,6 +356,19 @@ describe('site persistence, sync, backup, and share privacy', () => {
         });
         expect(checked.error).toBeUndefined();
         expect(checked.snapshot?.events).toHaveLength(1);
+
+        // Even if an event still carries `site` directly into sanitizeShareSnapshot, the allowlist strips it.
+        const rawChecked = sanitizeShareSnapshot({
+            version: 1,
+            mode: 'transfem',
+            timezone: 'UTC',
+            createdAt: Date.now(),
+            events: [{ ...events[0], site: 'left_glute' }],
+            simulation: null,
+        });
+        expect(rawChecked.error).toBeUndefined();
+        expect(rawChecked.snapshot?.events).toHaveLength(1);
+        expect('site' in rawChecked.snapshot!.events[0]).toBe(false);
     });
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { baseStorage, seedStorage } from '../helpers';
+import { baseStorage, readStorage, seedStorage } from '../helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -31,7 +31,9 @@ test('site rotation suggests the opposite side on injection logs, displays in Hi
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
-    // History row shows the logged site cleanly.
+    // History row shows the logged site cleanly and localStorage persists it across reads.
+    const persisted = await readStorage<{ site?: string }[]>(page, 'hrt-events');
+    expect(persisted?.[0]?.site).toBe('left_thigh');
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await expect(page.locator('[data-event-id]').filter({ hasText: 'Left thigh' })).toHaveCount(1);
 

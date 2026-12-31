@@ -8,6 +8,7 @@ import {
     getLabTroughContextForTime,
     getNextTroughWindow,
 } from '../src/utils/labTiming';
+import { labDetailsText } from '../src/utils/labReport';
 import type { PlanItem } from '../src/utils/plan';
 import { NOW_H, dose, lab } from './helpers';
 
@@ -144,9 +145,21 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         expect(expectedDoseIntervalH(tuSeries[1], [], tuSeries)).toBe(84 * 24);
         expect(getLabTroughContextForTime(NOW_H, 'T', tuSeries, [])?.phase).toBe('near_trough');
 
-        // Standard weekly TE does NOT inherit TU's 126-day lookback even if a TU plan exists.
+        // Standard weekly TE does NOT inherit TU's 126-day lookback even if a TU plan exists,
+        // and standard lookback stays pinned at 30 days (29 d inside, 31 d outside).
         const oldTe = dose(Route.injection, Ester.TE, 50, NOW_H - 50 * 24);
         expect(getLabTroughContextForTime(NOW_H, 'T', [oldTe], tuPlan)).toBeNull();
+        expect(findLastHormoneDose(NOW_H, 'E2', [dose(Route.injection, Ester.EV, 5, NOW_H - 29 * 24)])).not.toBeNull();
+        expect(findLastHormoneDose(NOW_H, 'E2', [dose(Route.injection, Ester.EV, 5, NOW_H - 31 * 24)])).toBeNull();
+
+        // Copy-details TSV shares the extended >30-day depot lookback when a matching plan is supplied.
+        const tuLab: LabResult = { id: 'lab-tu-80', timeH: NOW_H, concValue: 350, unit: 'ng/dl', analyte: 'T' };
+        const tsv = labDetailsText([tuLab], [tuDay80], null, tuPlan);
+        const [, dataRow] = tsv.split('\n');
+        const cols = dataRow.split('\t');
+        expect(cols[5]).toBe(Route.injection);
+        expect(cols[6]).toBe(Ester.TU);
+        expect(cols[9]).toBe('1920');
     });
 
     it('ignores split doses below the route cadence floor and non-model lab markers', () => {
@@ -227,6 +240,13 @@ describe('expectedDoseIntervalH & getLabTroughContext', () => {
         expect(getLabTroughContextForTime(morningH + 7.75, 'E2', [morningDose], unevenOralPlan)?.phase).toBe(
             'near_trough',
         );
+
+        // Slightly early log (15 min before 08:00) still matches 08:00 -> 8 h gap,
+        // while a mid-gap log 3 h before 16:00 (13:00) does not snap forward to 16:00 and falls back to 12 h.
+        const earlyMorningH = new Date(2026, 9, 10, 7, 45).getTime() / HOUR_MS;
+        expect(expectedDoseIntervalH(dose(Route.oral, Ester.E2, 2, earlyMorningH), unevenOralPlan, [])).toBe(8);
+        const midGapH = new Date(2026, 9, 10, 13, 0).getTime() / HOUR_MS;
+        expect(expectedDoseIntervalH(dose(Route.oral, Ester.E2, 2, midGapH), unevenOralPlan, [])).toBe(12);
 
         // Afternoon dose at 16:00 -> next scheduled slot is 08:00 next day (16 h gap), so 00:00 is mid-cycle and 07:30 is near trough.
         const afternoonH = new Date(2026, 9, 10, 16, 0).getTime() / HOUR_MS;

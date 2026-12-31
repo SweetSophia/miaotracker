@@ -162,7 +162,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': '시기 참고용이며 의학적 조언이 아닙니다.',
         'lab.trough_window.title': '다음 최저치 채혈 참고 시점',
         'lab.trough_window.before_dose': '{when} 예정된 {drug} 투여 직전.',
-        'lab.trough_window.due_now': '예정된 {drug} 투여 전 ({when}).',
+        'lab.trough_window.due_now': '이미 시간이 된 {drug} 투여 전 ({when}).',
         'lab.trough_window.note':
             '예정된 투여 직전에 채혈하면 최저치 수준을 반영합니다. 시기 참고용이며 의학적 조언이 아닙니다.',
     },
@@ -193,7 +193,7 @@ export const SITE_AND_TROUGH_COPY = {
     ru: {
         'site.label': 'Место (необязательно)',
         'site.next': 'Далее',
-        'site.hint_rotation': 'В прошлый раз: {last}. Рекомендуемое далее: {next}.',
+        'site.hint_rotation': 'В прошлый раз: {last}. Рекомендуемое место: {next}.',
         'site.left_thigh': 'Левое бедро',
         'site.right_thigh': 'Правое бедро',
         'site.left_glute': 'Левая ягодица',
@@ -210,7 +210,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Только временной контекст, не медицинская рекомендация.',
         'lab.trough_window.title': 'Следующее окно для анализа на минимуме',
         'lab.trough_window.before_dose': 'Непосредственно перед дозой {when} ({drug}).',
-        'lab.trough_window.due_now': 'Перед очередной дозой {drug} ({when}).',
+        'lab.trough_window.due_now': 'Перед дозой {drug}, подошедшей к сроку ({when}).',
         'lab.trough_window.note':
             'Кровь, сданная прямо перед плановой дозой, отражает минимальный уровень. Только временной контекст, не медицинская рекомендация.',
     },
@@ -234,7 +234,7 @@ export const SITE_AND_TROUGH_COPY = {
         'lab.timing.context_note': 'Лише часовий контекст, не медична порада.',
         'lab.trough_window.title': 'Наступне вікно для аналізу на мінімумі',
         'lab.trough_window.before_dose': 'Безпосередньо перед дозою {when} ({drug}).',
-        'lab.trough_window.due_now': 'Перед черговою дозою {drug} ({when}).',
+        'lab.trough_window.due_now': 'Перед дозою {drug}, що підійшла за розкладом ({when}).',
         'lab.trough_window.note':
             'Кров, здана перед плановою дозою, відображає мінімальний рівень. Лише часовий контекст, не медична порада.',
     },

@@ -224,6 +224,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
 
     const [gelSite, setGelSite] = useState(0); // Index in GEL_SITE_ORDER
     const [site, setSite] = useState<AdministrationSite | undefined>(undefined);
+    const [siteTouched, setSiteTouched] = useState(false);
     const [openedAtH] = useState(() => Date.now() / 3_600_000);
 
     const [slTier, setSlTier] = useState(2);
@@ -282,6 +283,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
     const fillFrom = (preset: Pick<DoseTemplate, 'route' | 'ester' | 'doseMG' | 'extras'>, withAmount: boolean) => {
         setReplacePreviousPatch(false);
         setSite(undefined);
+        setSiteTouched(false);
         setPelletMode('rate');
         setRoute(preset.route);
         setEster(preset.ester);
@@ -368,6 +370,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
                 setGelSite(0);
             }
             setSite(isSiteRotationRoute(eventToEdit.route) ? eventToEdit.site : undefined);
+            setSiteTouched(false);
 
             const wearH = eventToEdit.extras[ExtraKey.patchWearH];
             if (
@@ -392,6 +395,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
             setPatchWearDays('');
             setGelSite(0);
             setSite(undefined);
+            setSiteTouched(false);
             setLastEditedField('bio');
 
             // Most people log the same thing again, so a new dose starts on the
@@ -1080,11 +1084,18 @@ const DoseForm: React.FC<DoseFormProps> = ({
                     label={t('field.route')}
                     value={route}
                     onChange={val => {
-                        if (val !== route) {
+                        const nextRoute = val as Route;
+                        if (nextRoute !== route) {
                             setReplacePreviousPatch(false);
-                            setSite(val === eventToEdit?.route ? eventToEdit.site : undefined);
+                            setSite(prev =>
+                                prev && isSiteAllowedForRoute(nextRoute, prev)
+                                    ? prev
+                                    : nextRoute === eventToEdit?.route && !siteTouched
+                                      ? eventToEdit.site
+                                      : undefined,
+                            );
                         }
-                        setRoute(val as Route);
+                        setRoute(nextRoute);
                     }}
                     options={availableRoutes.map(r => ({
                         value: r,
@@ -1256,6 +1267,7 @@ const DoseForm: React.FC<DoseFormProps> = ({
                                     value={effectiveSite}
                                     onChange={nextSite => {
                                         triggerHaptic('select');
+                                        setSiteTouched(true);
                                         setSite(nextSite);
                                     }}
                                     hint={siteRotationHint}
