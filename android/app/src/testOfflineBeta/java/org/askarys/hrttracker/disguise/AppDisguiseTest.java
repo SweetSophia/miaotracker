@@ -37,11 +37,11 @@ public final class AppDisguiseTest {
         }
 
         @Override public void setState(String aliasClassName, int newState, int flags) {
+            log.add("set:" + aliasClassName + "=" + newState + ":" + flags);
             if (throwOnSetState) throw new SecurityException("Simulated PackageManager write failure");
             if (AppDisguise.DISCREET_ALIAS_CLASS.equals(aliasClassName)) discreetState = newState;
             else if (AppDisguise.DEFAULT_ALIAS_CLASS.equals(aliasClassName)) defaultState = newState;
             else throw new IllegalArgumentException("Unexpected alias: " + aliasClassName);
-            log.add("set:" + aliasClassName + "=" + newState + ":" + flags);
         }
 
         @Override public void clearAddDoseShortcut() {
@@ -122,6 +122,26 @@ public final class AppDisguiseTest {
         assertEquals(Collections.singletonList("clearShortcut"), noopDisguised.log);
     }
 
+    @Test public void shortcutPublicationStaysSuppressedAfterFailedStartupRepair() {
+        FakeGateway gateway = new FakeGateway(ENABLED, ENABLED);
+        gateway.throwOnSetState = true;
+
+        assertTrue(AppDisguise.repairForStartup(gateway, true));
+        assertEquals(
+            Arrays.asList(
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
+                "clearShortcut"
+            ),
+            gateway.log
+        );
+        assertFalse(AppDisguise.isDisguised(gateway));
+        assertTrue(AppDisguise.shouldSuppressAddDoseShortcut(gateway));
+
+        gateway.throwOnSetState = false;
+        assertFalse(AppDisguise.setDisguised(gateway, false));
+        assertFalse(AppDisguise.shouldSuppressAddDoseShortcut(gateway));
+    }
+
     @Test public void repairForStartupHealsInterruptedStatesAndFailsClosedOnWriteFailure() {
         // Interrupted initial switch to disguise fails closed and clears the Add dose shortcut.
         FakeGateway interruptedInitial = new FakeGateway(DEFAULT, ENABLED);
@@ -149,7 +169,13 @@ public final class AppDisguiseTest {
         FakeGateway failingDualWrite = new FakeGateway(ENABLED, ENABLED);
         failingDualWrite.throwOnSetState = true;
         assertTrue(AppDisguise.repairForStartup(failingDualWrite, true));
-        assertEquals(Collections.singletonList("clearShortcut"), failingDualWrite.log);
+        assertEquals(
+            Arrays.asList(
+                "set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + DISABLED + ":" + DONT_KILL,
+                "clearShortcut"
+            ),
+            failingDualWrite.log
+        );
 
         // When unsupported (allowDisguiseRepair=false), dual-enabled does NOT lock the user into disguise.
         FakeGateway unsupportedDual = new FakeGateway(ENABLED, ENABLED);
@@ -168,7 +194,10 @@ public final class AppDisguiseTest {
         FakeGateway failingZeroWrite = new FakeGateway(DISABLED, DISABLED);
         failingZeroWrite.throwOnSetState = true;
         assertFalse(AppDisguise.repairForStartup(failingZeroWrite, true));
-        assertEquals(Collections.emptyList(), failingZeroWrite.log);
+        assertEquals(
+            Collections.singletonList("set:" + AppDisguise.DEFAULT_ALIAS_CLASS + "=" + ENABLED + ":" + DONT_KILL),
+            failingZeroWrite.log
+        );
 
         // User-disabled state is untouched on startup repair.
         FakeGateway userDisabled = new FakeGateway(DISABLED, DISABLED_USER);
@@ -184,5 +213,17 @@ public final class AppDisguiseTest {
         FakeGateway cleanDefault = new FakeGateway(DEFAULT, DEFAULT);
         assertFalse(AppDisguise.repairForStartup(cleanDefault, true));
         assertEquals(Collections.emptyList(), cleanDefault.log);
+    }
+
+    @Test public void reappliesRecentsBrandingOnlyWhenLocaleChangesAfterInitialBranding() {
+        // Before initial branding settles, config changes do not guess a disguise state.
+        assertFalse(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(null, null, "de-DE,en-US"));
+        // Non-locale config changes (orientation, dark mode) skip redundant Recents updates.
+        assertFalse(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(true, "en-US", "en-US"));
+        assertFalse(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(false, "de-DE", ""));
+        assertFalse(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(false, "de-DE", null));
+        // Warm locale changes refresh the localized Recents label while keeping the chosen disguise state.
+        assertTrue(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(true, "en-US", "de-DE,en-US"));
+        assertTrue(HrtAppDisguisePlugin.shouldReapplyBrandingForLocale(false, "en-US", "zh-CN"));
     }
 }

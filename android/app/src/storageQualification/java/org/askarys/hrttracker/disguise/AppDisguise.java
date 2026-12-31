@@ -121,6 +121,17 @@ public final class AppDisguise {
         return resolveDisguised(gateway.getState(DEFAULT_ALIAS_CLASS), gateway.getState(DISCREET_ALIAS_CLASS));
     }
 
+    /** Suppresses Add dose while the neutral alias is enabled, including during an incomplete switch. */
+    public static boolean shouldSuppressAddDoseShortcut(Context context) {
+        synchronized (SWITCH_LOCK) {
+            return shouldSuppressAddDoseShortcut(systemGateway(context));
+        }
+    }
+
+    static boolean shouldSuppressAddDoseShortcut(Gateway gateway) {
+        return isDiscreetEnabled(gateway.getState(DISCREET_ALIAS_CLASS));
+    }
+
     /**
      * Startup repair and Recents branding resolver:
      * - Zero-icon rescue (ENABLE_DEFAULT) always runs so an unreachable app is restored even if the
@@ -172,8 +183,8 @@ public final class AppDisguise {
     }
 
     /**
-     * Switches the active launcher alias atomically: enables the target alias FIRST
-     * before disabling the previous alias so the app is never left with zero launcher entries.
+     * Enables the target launcher alias before disabling the previous alias.
+     * An interrupted switch can leave both aliases enabled for startup repair.
      */
     public static boolean setDisguised(Context context, boolean disguised) {
         synchronized (SWITCH_LOCK) {

@@ -4,6 +4,7 @@ package org.askarys.hrttracker.disguise;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.webkit.WebViewFeature;
@@ -22,6 +23,8 @@ import java.util.Collections;
 public final class HrtAppDisguisePlugin extends Plugin {
     private boolean supported;
     private volatile boolean destroyed;
+    private Boolean lastAppliedDisguised;
+    private String lastLocaleTags;
 
     @Override public void load() {
         try {
@@ -40,9 +43,7 @@ public final class HrtAppDisguisePlugin extends Plugin {
                 if (destroyed) return;
                 try {
                     boolean disguised = AppDisguise.repairForStartup(getContext(), allowDisguiseRepair);
-                    bridge.executeOnMainThread(() -> {
-                        if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
-                    });
+                    bridge.executeOnMainThread(() -> applyBranding(disguised));
                 } catch (RuntimeException ignored) {
                     // Startup repair and Recents branding are best-effort and never block launch.
                 }
@@ -50,6 +51,32 @@ public final class HrtAppDisguisePlugin extends Plugin {
         } catch (RuntimeException ignored) {
             // Startup worker scheduling is best-effort and never blocks launch.
         }
+    }
+
+    private void applyBranding(boolean disguised) {
+        if (destroyed) return;
+        Activity activity = getActivity();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        lastAppliedDisguised = disguised;
+        lastLocaleTags = localeTagsOf(
+            activity.getResources() != null ? activity.getResources().getConfiguration() : null
+        );
+        AppDisguise.applyTaskDescription(activity, disguised);
+    }
+
+    private static String localeTagsOf(Configuration config) {
+        return config == null || config.getLocales() == null ? "" : config.getLocales().toLanguageTags();
+    }
+
+    static boolean shouldReapplyBrandingForLocale(
+        Boolean lastDisguised,
+        String lastLocaleTags,
+        String nextLocaleTags
+    ) {
+        return lastDisguised != null
+            && nextLocaleTags != null
+            && !nextLocaleTags.isEmpty()
+            && !nextLocaleTags.equals(lastLocaleTags);
     }
 
     private boolean allowed() {
@@ -121,12 +148,7 @@ public final class HrtAppDisguisePlugin extends Plugin {
                 try {
                     Context context = getContext();
                     boolean actual = AppDisguise.setDisguised(context, requested);
-                    bridge.executeOnMainThread(() -> {
-                        if (!destroyed) {
-                            Activity activity = getActivity();
-                            AppDisguise.applyTaskDescription(activity, actual);
-                        }
-                    });
+                    bridge.executeOnMainThread(() -> applyBranding(actual));
                     JSObject result = new JSObject();
                     result.put("disguised", actual);
                     call.resolve(result);
@@ -143,6 +165,14 @@ public final class HrtAppDisguisePlugin extends Plugin {
 
     private static void rejectUnsupported(PluginCall call) {
         call.reject("App disguise unsupported.", "DISGUISE_UNSUPPORTED");
+    }
+
+    @Override protected void handleOnConfigurationChanged(Configuration newConfig) {
+        if (destroyed || newConfig == null) return;
+        String nextLocaleTags = localeTagsOf(newConfig);
+        if (!shouldReapplyBrandingForLocale(lastAppliedDisguised, lastLocaleTags, nextLocaleTags)) return;
+        lastLocaleTags = nextLocaleTags;
+        AppDisguise.applyTaskDescription(getActivity(), lastAppliedDisguised);
     }
 
     @Override protected Bundle saveInstanceState() { return null; }

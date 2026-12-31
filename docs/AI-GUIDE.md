@@ -436,8 +436,11 @@ launcher, reminder, update and widget integrations and the Android license viewe
 Keep `.MainActivity` permanently enabled without a `LAUNCHER` filter; launcher
 entry lives on `MainActivityDefault` and `MainActivityDiscreet` aliases so widgets,
 reminders, and direct launches never fail when neutral icon disguise is toggled.
-`values-v31/styles.xml` intentionally omits `windowSplashScreenAnimatedIcon` so
-Android 12+ resolves the active launcher alias icon (verified on API 33 and 36).
+`values-v31/styles.xml` omits `windowSplashScreenAnimatedIcon` so the system can
+use the icon of the component that starts the activity. On API 33, a cold
+launch through the discreet alias shows the neutral icon. A cold launch
+directly through `.MainActivity`, as widgets and reminders do, can still show
+the branded icon before the app sets the neutral Recents description.
 Android keeps `<application android:label>` static in App Info and notification headers, and cannot programmatically unpin user-pinned home-screen shortcuts.
 Keep `useLauncherShortcut` shared. Its editor guard protects drafts when
 Quick Log falls back to inline entry on browsers without native dialogs.

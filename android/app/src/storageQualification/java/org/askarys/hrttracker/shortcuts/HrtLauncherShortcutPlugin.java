@@ -87,7 +87,7 @@ public final class HrtLauncherShortcutPlugin extends Plugin {
             ShortcutManager manager = context.getSystemService(ShortcutManager.class);
             if (manager == null) { reject(call); return; }
             // Keep the disguised neutral launcher icon free of HRT-specific long-press actions.
-            if (AppDisguise.isDisguised(context)) {
+            if (AppDisguise.shouldSuppressAddDoseShortcut(context)) {
                 AppDisguise.clearAddDoseShortcut(context);
                 call.resolve();
                 return;
