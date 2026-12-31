@@ -333,9 +333,17 @@ export function getNextTroughWindow(
         if (item.schedule?.length) {
             const agenda = planAgenda(item, events, nowMs);
             if (agenda) {
-                const pendingToday = agenda.today.filter(row => row.status === 'pending').sort((a, b) => a.ms - b.ms);
+                const pendingToday = agenda.today
+                    .filter(row => row.status === 'pending')
+                    .map(row => ({
+                        ms:
+                            row.scheduledEvent && Number.isFinite(row.scheduledEvent.timeH)
+                                ? Math.round(row.scheduledEvent.timeH * HOUR_MS)
+                                : row.ms,
+                    }))
+                    .sort((a, b) => a.ms - b.ms);
                 if (pendingToday.length) {
-                    const dueSlot = pendingToday.find(row => row.ms <= nowMs) ?? pendingToday[0];
+                    const dueSlot = pendingToday.find(entry => entry.ms <= nowMs) ?? pendingToday[0];
                     consider({
                         hormone,
                         item,

@@ -318,6 +318,56 @@ describe('getNextTroughWindow', () => {
         expect(nextCycle?.dueNow).toBe(false);
         expect(nextCycle?.nextDoseMs).toBe(new Date(2026, 9, 11, 8, 0).getTime());
 
+        // Pre-logged pending timed dose uses the recorded scheduledEvent timestamp (both earlier and later shifts,
+        // and when ordering multiple pending slots).
+        const preloggedEarlierMs = new Date(2026, 9, 6, 6, 0).getTime();
+        const preloggedEarlier: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, preloggedEarlierMs / HOUR_MS), id: 'd-early' },
+        ];
+        const beforeEarly = getNextTroughWindow(
+            'E2',
+            [planItem],
+            preloggedEarlier,
+            new Date(2026, 9, 6, 5, 0).getTime(),
+        );
+        expect(beforeEarly?.dueNow).toBe(false);
+        expect(beforeEarly?.nextDoseMs).toBe(preloggedEarlierMs);
+
+        const preloggedLaterMs = new Date(2026, 9, 6, 10, 0).getTime();
+        const preloggedLater: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, preloggedLaterMs / HOUR_MS), id: 'd-late' },
+        ];
+        const beforeLate = getNextTroughWindow('E2', [planItem], preloggedLater, new Date(2026, 9, 6, 9, 0).getTime());
+        expect(beforeLate?.dueNow).toBe(false);
+        expect(beforeLate?.nextDoseMs).toBe(preloggedLaterMs);
+
+        const linkedMultiSlot = makePlan({
+            route: Route.oral,
+            ester: Ester.E2,
+            doseMG: 2,
+            everyDays: 1,
+            timesPerDay: 2,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 1,
+                    timesPerDay: 2,
+                    clockTimes: ['08:00', '16:00'],
+                },
+            ],
+            outcomes: [{ slot: '2026-10-06T16:00', eventId: 'd-linked-early' }],
+        });
+        const linkedEarlyMs = new Date(2026, 9, 6, 7, 0).getTime();
+        const linkedOrdered = getNextTroughWindow(
+            'E2',
+            [linkedMultiSlot],
+            [{ ...dose(Route.oral, Ester.E2, 2, linkedEarlyMs / HOUR_MS), id: 'd-linked-early' }],
+            new Date(2026, 9, 6, 5, 0).getTime(),
+        );
+        expect(linkedOrdered?.dueNow).toBe(false);
+        expect(linkedOrdered?.nextDoseMs).toBe(linkedEarlyMs);
+
         // Switching a timed plan to untimed starting tomorrow after logging today's slot must NOT resurrect
         // today's already-logged 08:00 slot as dueNow; it projects the next untimed dose instead.
         const transitioning = makePlan({
