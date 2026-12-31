@@ -20,10 +20,8 @@ import java.util.Collections;
  */
 @CapacitorPlugin(name = "HrtAppDisguise")
 public final class HrtAppDisguisePlugin extends Plugin {
-    private final Object startupLock = new Object();
     private boolean supported;
     private volatile boolean destroyed;
-    private volatile boolean startupRepaired;
 
     @Override public void load() {
         try {
@@ -35,36 +33,33 @@ public final class HrtAppDisguisePlugin extends Plugin {
         } catch (RuntimeException unavailable) {
             supported = false;
         }
-        // Heal any interrupted alias transition and align Recents off the UI thread at startup.
+        // Heal any interrupted alias transition (when supported) and align Recents off the UI thread.
+        boolean repairAllowed = supported;
         try {
             bridge.execute(() -> {
                 if (destroyed) return;
+                Context context = getContext();
+                boolean disguised;
                 try {
-                    boolean disguised = ensureStartupRepaired(getContext());
-                    bridge.executeOnMainThread(() -> {
-                        if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), disguised);
-                    });
-                } catch (RuntimeException ignored) {
-                    // Startup repair and Recents branding are best-effort and never block launch.
+                    disguised = repairAllowed
+                        ? AppDisguise.repairIfNeeded(context)
+                        : AppDisguise.isDisguised(context);
+                } catch (RuntimeException repairFailed) {
+                    if (!repairAllowed) return;
+                    // Never let a repair write failure suppress Recents branding.
+                    try {
+                        disguised = AppDisguise.isDisguised(context);
+                    } catch (RuntimeException ignored) {
+                        return;
+                    }
                 }
+                boolean finalDisguised = disguised;
+                bridge.executeOnMainThread(() -> {
+                    if (!destroyed) AppDisguise.applyTaskDescription(getActivity(), finalDisguised);
+                });
             });
         } catch (RuntimeException ignored) {
             // Startup worker scheduling is best-effort and never blocks launch.
-        }
-    }
-
-    private boolean ensureStartupRepaired(Context context) {
-        if (startupRepaired) return AppDisguise.isDisguised(context);
-        synchronized (startupLock) {
-            if (startupRepaired) return AppDisguise.isDisguised(context);
-            try {
-                return AppDisguise.repairIfNeeded(context);
-            } catch (RuntimeException repairFailed) {
-                // Never let a repair write failure suppress Recents branding or lock out reads.
-                return AppDisguise.isDisguised(context);
-            } finally {
-                startupRepaired = true;
-            }
         }
     }
 
@@ -99,7 +94,7 @@ public final class HrtAppDisguisePlugin extends Plugin {
                     return;
                 }
                 try {
-                    boolean disguised = ensureStartupRepaired(getContext());
+                    boolean disguised = AppDisguise.isDisguised(getContext());
                     JSObject result = new JSObject();
                     result.put("disguised", disguised);
                     call.resolve(result);
