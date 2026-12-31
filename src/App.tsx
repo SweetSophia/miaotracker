@@ -456,9 +456,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
     };
     const androidAppDisguise = useAndroidAppDisguise();
     useLauncherShortcut(
-        showOnboarding || !localeReady || (androidAppDisguise !== null && androidAppDisguise.disguised !== false)
-            ? null
-            : t('btn.add'),
+        showOnboarding || !localeReady || androidAppDisguise?.disguised === true ? null : t('btn.add'),
         action => {
             if (showOnboarding || (!isQuickLogSheetOpen && currentView === 'history' && isQuickAddOpen)) return;
             if (

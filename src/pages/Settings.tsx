@@ -18,7 +18,6 @@ import { voteStatusAt } from '../../communityVote';
 import type { AndroidUpdates } from '../hooks/useAndroidUpdates';
 import type { AndroidAppDisguise } from '../hooks/useAndroidAppDisguise';
 import type { AndroidDoseReminders } from '../hooks/useAndroidDoseReminders';
-import { triggerHaptic } from '../platform/haptics';
 import { useMobileCategoryNavigation } from '../hooks/useMobileCategoryNavigation';
 
 interface SettingsProps {
@@ -213,7 +212,7 @@ const AndroidUpdateSection = ({ updates, t }: { updates: AndroidUpdates; t: Sett
 
 const AppDisguiseSection = ({ disguise, t }: { disguise: AndroidAppDisguise; t: SettingsProps['t'] }) => {
     const id = React.useId();
-    const gradId = React.useId();
+    const gradId = `disguise-${React.useId().replace(/:/g, '')}`;
     const name = t('disguise.name');
     const title = t('disguise.title');
     const desc = fill(t('disguise.desc'), { name });
@@ -222,6 +221,12 @@ const AppDisguiseSection = ({ disguise, t }: { disguise: AndroidAppDisguise; t: 
             ? fill(t('disguise.status_enabled'), { name })
             : disguise.feedback === 'disabled'
               ? t('disguise.status_disabled')
+              : '';
+    const errorText =
+        disguise.feedback === 'readError'
+            ? t('disguise.status_read_error')
+            : disguise.feedback === 'writeError'
+              ? t('disguise.status_error')
               : null;
     return (
         <div>
@@ -281,26 +286,24 @@ const AppDisguiseSection = ({ disguise, t }: { disguise: AndroidAppDisguise; t: 
                             id={id}
                             checked={disguise.disguised === true}
                             disabled={disguise.disguised === null || disguise.pending}
-                            onChange={next => {
-                                triggerHaptic('select');
-                                disguise.setDisguised(next);
-                            }}
+                            onChange={disguise.setDisguised}
                             label={title}
                             describedBy={`${id}-desc`}
                         />
                     </div>
                 </div>
+                {disguise.feedback === 'readError' && (
+                    <NavRow label={t('disguise.retry')} onClick={disguise.retry} disabled={disguise.pending} />
+                )}
             </div>
-            {disguise.feedback === 'error' && (
+            {errorText && (
                 <p role="alert" className="mt-1 text-sm text-[var(--danger)]">
-                    {t('disguise.status_error')}
+                    {errorText}
                 </p>
             )}
-            {statusText && (
-                <p role="status" aria-live="polite" className={`mt-1 text-sm ${muted}`}>
-                    {statusText}
-                </p>
-            )}
+            <p role="status" aria-live="polite" className={`mt-1 text-sm ${muted} empty:mt-0`}>
+                {statusText}
+            </p>
         </div>
     );
 };

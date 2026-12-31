@@ -1,6 +1,11 @@
-// Web builds have no Android ports. The hooks skip subscriptions when their port is null.
+// Web builds have no Android ports. Keep this stub mirrored to every export of
+// the Android-only modules replaced by vite.config.ts aliases.
 export function getAndroidAppDisguise() {
     return null;
+}
+
+export async function onAndroidDisguiseResume() {
+    return { remove: async () => undefined };
 }
 
 export function useAndroidAppDisguise() {

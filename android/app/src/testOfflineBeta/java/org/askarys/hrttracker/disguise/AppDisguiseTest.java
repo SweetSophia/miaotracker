@@ -28,13 +28,18 @@ public final class AppDisguiseTest {
         assertFalse(AppDisguise.resolveDisguised(DISABLED, DISABLED));
     }
 
-    @Test public void detectsInterruptedAliasStatesForRepair() {
+    @Test public void selectsRepairActionForInterruptedAliasStates() {
         assertFalse(AppDisguise.needsRepair(DEFAULT, DEFAULT));
-        assertFalse(AppDisguise.needsRepair(ENABLED, DISABLED));
-        assertFalse(AppDisguise.needsRepair(DISABLED, ENABLED));
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DEFAULT, DEFAULT));
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(ENABLED, DISABLED));
+        assertEquals(AppDisguise.RepairAction.NONE, AppDisguise.repairAction(DISABLED, ENABLED));
+
         assertTrue(AppDisguise.needsRepair(ENABLED, ENABLED));
-        assertTrue(AppDisguise.needsRepair(DEFAULT, ENABLED));
+        assertEquals(AppDisguise.RepairAction.DISABLE_DISCREET, AppDisguise.repairAction(ENABLED, ENABLED));
+        assertEquals(AppDisguise.RepairAction.DISABLE_DISCREET, AppDisguise.repairAction(DEFAULT, ENABLED));
+
         assertTrue(AppDisguise.needsRepair(DISABLED, DISABLED));
-        assertTrue(AppDisguise.needsRepair(DISABLED, DEFAULT));
+        assertEquals(AppDisguise.RepairAction.ENABLE_DEFAULT, AppDisguise.repairAction(DISABLED, DISABLED));
+        assertEquals(AppDisguise.RepairAction.ENABLE_DEFAULT, AppDisguise.repairAction(DISABLED, DEFAULT));
     }
 }

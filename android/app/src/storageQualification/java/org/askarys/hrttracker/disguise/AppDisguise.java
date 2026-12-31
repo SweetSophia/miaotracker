@@ -8,8 +8,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import java.util.Collections;
+import org.askarys.hrttracker.shortcuts.HrtLauncherShortcutPlugin;
 import org.askarys.hrttracker.spike.MainActivity;
 import org.askarys.hrttracker.spike.R;
 
@@ -20,8 +23,13 @@ import org.askarys.hrttracker.spike.R;
 public final class AppDisguise {
     public static final String DEFAULT_ALIAS_CLASS = MainActivity.class.getName() + "Default";
     public static final String DISCREET_ALIAS_CLASS = MainActivity.class.getName() + "Discreet";
-    private static final String ADD_DOSE_SHORTCUT_ID = "add-dose";
     private static final Object SWITCH_LOCK = new Object();
+
+    enum RepairAction {
+        NONE,
+        DISABLE_DISCREET,
+        ENABLE_DEFAULT,
+    }
 
     private AppDisguise() {}
 
@@ -33,25 +41,34 @@ public final class AppDisguise {
         return new ComponentName(context.getPackageName(), DISCREET_ALIAS_CLASS);
     }
 
+    private static boolean isDefaultEnabled(int defaultState) {
+        return defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            || defaultState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
+    private static boolean isDiscreetEnabled(int discreetState) {
+        return discreetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+    }
+
     /**
      * Pure state resolver over PackageManager component states.
      * Manifest defaults: MainActivityDefault enabled=true, MainActivityDiscreet enabled=false.
      */
     static boolean resolveDisguised(int defaultState, int discreetState) {
-        boolean discreetEnabled = discreetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-        boolean defaultEnabled =
-            defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                || defaultState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-        return discreetEnabled && !defaultEnabled;
+        return isDiscreetEnabled(discreetState) && !isDefaultEnabled(defaultState);
     }
 
-    /** True when both aliases are enabled or both are disabled (e.g. interrupted prior switch). */
+    /** Determines whether an interrupted switch left both aliases enabled or both disabled. */
+    static RepairAction repairAction(int defaultState, int discreetState) {
+        boolean defaultEnabled = isDefaultEnabled(defaultState);
+        boolean discreetEnabled = isDiscreetEnabled(discreetState);
+        if (defaultEnabled && discreetEnabled) return RepairAction.DISABLE_DISCREET;
+        if (!defaultEnabled && !discreetEnabled) return RepairAction.ENABLE_DEFAULT;
+        return RepairAction.NONE;
+    }
+
     static boolean needsRepair(int defaultState, int discreetState) {
-        boolean discreetEnabled = discreetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-        boolean defaultEnabled =
-            defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                || defaultState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
-        return discreetEnabled == defaultEnabled;
+        return repairAction(defaultState, discreetState) != RepairAction.NONE;
     }
 
     public static boolean isDisguised(Context context) {
@@ -60,6 +77,35 @@ public final class AppDisguise {
             pm.getComponentEnabledSetting(defaultAlias(context)),
             pm.getComponentEnabledSetting(discreetAlias(context))
         );
+    }
+
+    /**
+     * Heals an interrupted alias switch so the launcher never shows both icons
+     * or zero icons, and returns the resulting disguised state.
+     */
+    public static boolean repairIfNeeded(Context context) {
+        synchronized (SWITCH_LOCK) {
+            PackageManager pm = context.getPackageManager();
+            ComponentName defaultComp = defaultAlias(context);
+            ComponentName discreetComp = discreetAlias(context);
+            int defaultState = pm.getComponentEnabledSetting(defaultComp);
+            int discreetState = pm.getComponentEnabledSetting(discreetComp);
+            RepairAction action = repairAction(defaultState, discreetState);
+            if (action == RepairAction.DISABLE_DISCREET) {
+                pm.setComponentEnabledSetting(
+                    discreetComp,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                );
+            } else if (action == RepairAction.ENABLE_DEFAULT) {
+                pm.setComponentEnabledSetting(
+                    defaultComp,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                );
+            }
+            return isDisguised(context);
+        }
     }
 
     /**
@@ -103,7 +149,7 @@ public final class AppDisguise {
         try {
             ShortcutManager manager = context.getSystemService(ShortcutManager.class);
             if (manager != null) {
-                manager.removeDynamicShortcuts(Collections.singletonList(ADD_DOSE_SHORTCUT_ID));
+                manager.removeDynamicShortcuts(Collections.singletonList(HrtLauncherShortcutPlugin.ADD_DOSE_ID));
             }
         } catch (RuntimeException ignored) {
             // Shortcut cleanup failure never blocks launcher disguise toggling.
@@ -131,7 +177,10 @@ public final class AppDisguise {
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 description = new ActivityManager.TaskDescription(label, iconRes);
             } else {
-                description = new ActivityManager.TaskDescription(label);
+                Bitmap iconBitmap = BitmapFactory.decodeResource(activity.getResources(), iconRes);
+                description = iconBitmap != null
+                    ? new ActivityManager.TaskDescription(label, iconBitmap)
+                    : new ActivityManager.TaskDescription(label);
             }
             activity.setTaskDescription(description);
         } catch (RuntimeException ignored) {

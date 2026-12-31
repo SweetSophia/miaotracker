@@ -111,11 +111,31 @@ describe('APP_DISGUISE_COPY and Android resource parity', () => {
         expect(mainActivity?.[0]).toContain('android:exported="true"');
         expect(mainActivity?.[0]).not.toContain('android.intent.category.LAUNCHER');
 
-        expect(manifest).toContain('android:name="org.askarys.hrttracker.spike.MainActivityDefault"');
-        expect(manifest).toContain('android:name="org.askarys.hrttracker.spike.MainActivityDiscreet"');
-        expect(manifest).toContain('android:label="@string/app_name_discreet"');
-        expect(manifest).toContain('android:icon="@mipmap/ic_launcher_discreet"');
-        expect(manifest).toContain('android:roundIcon="@mipmap/ic_launcher_discreet_round"');
+        const defaultAlias = manifest.match(
+            /<activity-alias[\s\S]*?android:name="org\.askarys\.hrttracker\.spike\.MainActivityDefault"[\s\S]*?<\/activity-alias>/,
+        )?.[0];
+        expect(defaultAlias).toBeTruthy();
+        expect(defaultAlias).toContain('android:targetActivity=".MainActivity"');
+        expect(defaultAlias).toContain('android:enabled="true"');
+        expect(defaultAlias).toContain('android:exported="true"');
+        expect(defaultAlias).toContain('android:label="@string/app_name"');
+        expect(defaultAlias).toContain('android:icon="@mipmap/ic_launcher"');
+        expect(defaultAlias).toContain('android:roundIcon="@mipmap/ic_launcher_round"');
+        expect(defaultAlias).toContain('android.intent.action.MAIN');
+        expect(defaultAlias).toContain('android.intent.category.LAUNCHER');
+
+        const discreetAlias = manifest.match(
+            /<activity-alias[\s\S]*?android:name="org\.askarys\.hrttracker\.spike\.MainActivityDiscreet"[\s\S]*?<\/activity-alias>/,
+        )?.[0];
+        expect(discreetAlias).toBeTruthy();
+        expect(discreetAlias).toContain('android:targetActivity=".MainActivity"');
+        expect(discreetAlias).toContain('android:enabled="false"');
+        expect(discreetAlias).toContain('android:exported="true"');
+        expect(discreetAlias).toContain('android:label="@string/app_name_discreet"');
+        expect(discreetAlias).toContain('android:icon="@mipmap/ic_launcher_discreet"');
+        expect(discreetAlias).toContain('android:roundIcon="@mipmap/ic_launcher_discreet_round"');
+        expect(discreetAlias).toContain('android.intent.action.MAIN');
+        expect(discreetAlias).toContain('android.intent.category.LAUNCHER');
 
         // Verify adaptive icon XMLs, vectors, and all legacy density PNGs exist.
         const requiredAssets = [

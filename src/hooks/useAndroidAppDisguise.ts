@@ -3,15 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { getAndroidAppDisguise, onAndroidDisguiseResume } from '../platform/capacitor/appDisguise';
+import { triggerHaptic } from '../platform/haptics';
 
-export type AppDisguiseFeedback = 'enabled' | 'disabled' | 'error' | null;
+export type AppDisguiseFeedback = 'enabled' | 'disabled' | 'readError' | 'writeError' | null;
 
 export interface AndroidAppDisguise {
-    /** Null while the initial Android PackageManager read is in flight. */
+    /** Null while the initial Android PackageManager read is in flight or failed. */
     disguised: boolean | null;
     pending: boolean;
     feedback: AppDisguiseFeedback;
     setDisguised(next: boolean): void;
+    retry(): void;
 }
 
 export function useAndroidAppDisguise(): AndroidAppDisguise | null {
@@ -23,26 +25,28 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
     const stopped = useRef(false);
     const seq = useRef(0);
 
+    const refresh = useCallback(() => {
+        if (!port || updating.current) return;
+        const requestId = ++seq.current;
+        void port
+            .getState()
+            .then(state => {
+                if (!stopped.current && !updating.current && seq.current === requestId) {
+                    setDisguisedState(Boolean(state?.disguised));
+                    setFeedback(prev => (prev === 'readError' ? null : prev));
+                }
+            })
+            .catch(() => {
+                if (!stopped.current && !updating.current && seq.current === requestId) {
+                    setFeedback('readError');
+                }
+            });
+    }, [port]);
+
     useEffect(() => {
         if (!port) return;
         stopped.current = false;
         let resumeHandle: PluginListenerHandle | null = null;
-        const refresh = () => {
-            if (updating.current) return;
-            const requestId = ++seq.current;
-            void port
-                .getState()
-                .then(state => {
-                    if (!stopped.current && !updating.current && seq.current === requestId) {
-                        setDisguisedState(Boolean(state?.disguised));
-                    }
-                })
-                .catch(() => {
-                    if (!stopped.current && !updating.current && seq.current === requestId) {
-                        setFeedback('error');
-                    }
-                });
-        };
         refresh();
         void onAndroidDisguiseResume(refresh)
             .then(handle => {
@@ -54,7 +58,7 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
             stopped.current = true;
             if (resumeHandle) void resumeHandle.remove();
         };
-    }, [port]);
+    }, [port, refresh]);
 
     const setDisguised = useCallback(
         (next: boolean) => {
@@ -70,11 +74,18 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
                         if (stopped.current || seq.current !== requestId) return;
                         const actual = Boolean(result?.disguised);
                         setDisguisedState(actual);
-                        setFeedback(actual === next ? (actual ? 'enabled' : 'disabled') : 'error');
+                        if (actual === next) {
+                            triggerHaptic('confirm');
+                            setFeedback(actual ? 'enabled' : 'disabled');
+                        } else {
+                            triggerHaptic('warning');
+                            setFeedback('writeError');
+                        }
                     },
                     () => {
                         if (stopped.current || seq.current !== requestId) return;
-                        setFeedback('error');
+                        triggerHaptic('warning');
+                        setFeedback('writeError');
                     },
                 )
                 .finally(() => {
@@ -85,6 +96,12 @@ export function useAndroidAppDisguise(): AndroidAppDisguise | null {
         [port],
     );
 
+    const retry = useCallback(() => {
+        if (!port || updating.current) return;
+        setFeedback(null);
+        refresh();
+    }, [port, refresh]);
+
     if (!port) return null;
-    return { disguised, pending, feedback, setDisguised };
+    return { disguised, pending, feedback, setDisguised, retry };
 }
