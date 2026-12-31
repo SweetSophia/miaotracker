@@ -10,10 +10,21 @@ import Tick from '../components/Tick';
 import Switch from '../components/Switch';
 import Doodle from '../components/Doodle';
 import { v4 as uuidv4 } from 'uuid';
-import { DoseEvent, Route, Ester, ExtraKey, getToE2Factor, isEstradiolEster, isTestosteroneEster } from '../../logic';
+import {
+    DoseEvent,
+    Route,
+    Ester,
+    ExtraKey,
+    getToE2Factor,
+    isAdministrationSite,
+    isEstradiolEster,
+    isSiteRotationRoute,
+    isTestosteroneEster,
+} from '../../logic';
 import { patchRemovalPairs } from '../domain/shared/patch';
 import { LOCALE_MAP, createDayLabelFormatter, formatTime, formatWearDays } from '../utils/helpers';
 import { formatRecordDecimal, formatRecordSummary, parseRecordDecimal } from '../utils/recordDecimal';
+import { siteTranslationKey } from '../utils/siteRotation';
 import { drugLabel, fill } from '../utils/regimenText';
 import { useDialog } from '../contexts/DialogContext';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -418,9 +429,11 @@ const History: React.FC<HistoryProps> = ({
         if (batchOn && !batchIsValid) return false;
         const list = [e];
         if (batchOn) {
+            const { site: _site, ...repeatedBase } = e;
+            void _site;
             for (let k = 1; k < count; k++) {
                 list.push({
-                    ...e,
+                    ...repeatedBase,
                     id: uuidv4(),
                     timeH: e.timeH + k * interval * 24,
                     extras: { ...e.extras },
@@ -599,6 +612,9 @@ const History: React.FC<HistoryProps> = ({
                                             <span className="text-[var(--text)]">{`${formatWearDays(ev.extras[ExtraKey.patchWearH]! / 24, locale)} ${t('unit.day_short')}`}</span>
                                         </>
                                     )}
+                                {ev.site && isSiteRotationRoute(ev.route) && isAdministrationSite(ev.site) && (
+                                    <span className="truncate">{t(siteTranslationKey(ev.site))}</span>
+                                )}
                             </div>
                         )}
                     </div>

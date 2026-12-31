@@ -10,6 +10,7 @@ import {
     EVENT_TIME_H_MAX,
     EVENT_TIME_H_MIN,
     isDrugCode,
+    isAdministrationSite,
     isLabAssay,
     sanitizePKParams,
     isPlausibleBodyWeightKG,
@@ -20,6 +21,7 @@ import {
 } from '../domain/engine';
 import { MODE_KEYS, ModeKey, SyncState, Tombstones, pruneTombstones, sanitizeTombstones } from './syncMerge';
 import { cleanDoseMG } from './cleanDose';
+import { isSiteAllowedForRoute } from './siteRotation';
 import { isReconstructedBatchId, MAX_IMPORT_ENTRIES } from './backupRecords';
 import { legacyCpaItem, normalizePlanItem, type PlanItem } from './plan';
 
@@ -276,6 +278,8 @@ export const sanitizeImportedEvents = (raw: any): DoseEvent[] => {
             const doseNum = Number(doseMG);
             const validEster = isDrugCode(ester) ? ester : Ester.E2;
             const sanitizedExtras = extras && typeof extras === 'object' ? extras : {};
+            const site =
+                isAdministrationSite(item.site) && isSiteAllowedForRoute(route, item.site) ? item.site : undefined;
             return {
                 id: typeof item.id === 'string' ? item.id : uuidv4(),
                 route,
@@ -283,6 +287,7 @@ export const sanitizeImportedEvents = (raw: any): DoseEvent[] => {
                 doseMG: Number.isFinite(doseNum) ? cleanDoseMG(Math.min(DOSE_MG_MAX, Math.max(0, doseNum))) : 0,
                 ester: validEster,
                 extras: sanitizedExtras,
+                ...(site !== undefined ? { site } : {}),
                 ...(target !== undefined ? { patchApplicationId: target } : {}),
                 ...(isReconstructedBatchId(reconstructedBatchId) ? { reconstructedBatchId } : {}),
                 updatedAt: keepStamp(item),

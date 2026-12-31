@@ -2,6 +2,7 @@ import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
 import { CHECK_IN_COPY } from '../checkInCopy';
+import { SITE_AND_TROUGH_COPY } from '../siteAndTroughCopy';
 import { MOBILE_CREDITS } from '../mobileCredits';
 import { REGIMEN_FORMS } from '../regimenForms';
 import { REPORT_COPY } from '../reportCopy';
@@ -14,6 +15,7 @@ export const JA = {
     ...HELP_COPY.ja,
     ...DOSE_WIDGET_COPY.ja,
     ...CHECK_IN_COPY.ja,
+    ...SITE_AND_TROUGH_COPY.ja,
     'storage.startup_title': '端末内の記録を開けませんでした',
     'storage.startup_retry': '再読み込み',
     'storage.startup_detail':

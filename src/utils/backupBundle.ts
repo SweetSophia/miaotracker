@@ -29,6 +29,7 @@ import {
     EVENT_TIME_H_MAX,
     EVENT_TIME_H_MIN,
     Route,
+    isAdministrationSite,
     isLabAssay,
     isDrugCode,
     isPlausibleBirthYear,
@@ -49,6 +50,7 @@ import { readPlanOutcomes, readPlanSchedule, readWidgetUndoReceipt } from './pla
 import { quickWidgetUndo, widgetRemovalId } from './doseWidgets';
 import { normalizeSupply, type Pack, type Supply } from './regimen';
 import { cleanDoseMG } from './cleanDose';
+import { isSiteAllowedForRoute } from './siteRotation';
 import { canonical, conflictingPatchRemovals, isObject, isReconstructedBatchId } from './backupRecords';
 import {
     MAX_IMPORT_ENTRIES,
@@ -459,6 +461,11 @@ const validateEvent = (raw: unknown, path: string, now?: number): Validation<Dos
         ester: raw.ester,
         extras: extras as DoseEvent['extras'],
     };
+    if (raw.site !== undefined && raw.site !== null) {
+        if (!isAdministrationSite(raw.site) || !isSiteAllowedForRoute(raw.route, raw.site))
+            return { error: `${path}: invalid site` };
+        value.site = raw.site;
+    }
     if (raw.patchApplicationId !== undefined) {
         if (raw.route !== Route.patchRemove || !isRecordId(raw.patchApplicationId))
             return { error: `${path}: invalid patchApplicationId` };

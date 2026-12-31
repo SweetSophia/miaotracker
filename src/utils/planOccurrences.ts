@@ -229,7 +229,7 @@ export function revisePlanSchedule(
 }
 
 export function planScheduleOn(
-    schedule: PlanScheduleRevision[] | undefined,
+    schedule: readonly PlanScheduleRevision[] | undefined,
     day: string,
 ): PlanScheduleRevision | undefined {
     if (!schedule) return undefined;
@@ -356,7 +356,7 @@ export const matchesItem = (item: Pick<PlanItem, 'route' | 'ester'>, event: Dose
 /** Match today's slots and distinguish taken doses from doses already entered for later. */
 export function planAgenda(
     item: AgendaItem,
-    events: DoseEvent[],
+    events: readonly DoseEvent[],
     nowMs: number,
 ): { today: PlanOccurrenceRow[]; next?: PlanOccurrence; offDayDose?: DoseEvent } | null {
     if (!item.schedule) return null;

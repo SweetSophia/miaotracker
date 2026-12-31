@@ -2,6 +2,7 @@ import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
 import { DOSE_WIDGET_COPY } from '../doseWidgetCopy';
 import { CHECK_IN_COPY } from '../checkInCopy';
+import { SITE_AND_TROUGH_COPY } from '../siteAndTroughCopy';
 import { MOBILE_CREDITS } from '../mobileCredits';
 import { REGIMEN_FORMS } from '../regimenForms';
 import { REPORT_COPY } from '../reportCopy';
@@ -1673,5 +1674,6 @@ export const EN = {
     ...HELP_COPY.en,
     ...DOSE_WIDGET_COPY.en,
     ...CHECK_IN_COPY.en,
+    ...SITE_AND_TROUGH_COPY.en,
     'app.title': 'MiaoTracker',
 } as const;

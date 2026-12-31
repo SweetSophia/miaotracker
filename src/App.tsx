@@ -1459,6 +1459,8 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 setIsQuickAddLabOpen={setIsQuickAddLabOpen}
                                 labResults={labResults}
                                 events={events}
+                                plan={plan}
+                                nowMs={currentTime.getTime()}
                                 simulation={simulation}
                                 onSaveLabResult={saveLabResults}
                                 onDeleteLabResult={deleteLabResult}

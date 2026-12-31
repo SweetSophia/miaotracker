@@ -1,12 +1,13 @@
 import type { MergeResult, MergeStats, RecordKind, SyncState, TombstoneMap, Tombstones } from './types';
 import { emptySyncState, hasOwn, MODE_KEYS, RECORD_KINDS } from './types';
-import { Route } from '../../domain/types';
+import { Route, isAdministrationSite } from '../../domain/types';
+import { isSiteAllowedForRoute } from '../siteRotation';
 import { asTimestamp, mergeTombstoneMaps } from './tombstones';
 import { cleanDoseMG } from '../cleanDose';
 import { isReconstructedBatchId } from '../backupRecords';
 
 const CONTENT_FIELDS: Record<RecordKind, readonly string[]> = {
-    events: ['route', 'ester', 'doseMG', 'timeH', 'extras', 'patchApplicationId', 'reconstructedBatchId'],
+    events: ['route', 'ester', 'doseMG', 'timeH', 'extras', 'patchApplicationId', 'reconstructedBatchId', 'site'],
     labResults: ['unit', 'concValue', 'timeH', 'assay', 'analyte', 'drawId'],
     doseTemplates: ['name', 'route', 'ester', 'doseMG', 'extras'],
 };
@@ -34,6 +35,11 @@ function contentFingerprint(kind: RecordKind, record: any): string {
             // These IDs are opaque, including when they look like numbers.
             if (f === 'patchApplicationId' || f === 'drawId') return JSON.stringify(value ?? null);
             if (f === 'reconstructedBatchId') return isReconstructedBatchId(value) ? JSON.stringify(value) : '';
+            // Like LabResult.assay, `site` is user-clearable and resolves by LWW rather than provenance healing.
+            if (f === 'site')
+                return isAdministrationSite(value) && isSiteAllowedForRoute(record?.route, value)
+                    ? JSON.stringify(value)
+                    : '';
             // Imports tidy float tails off doses (cleanDoseMG), so a tidied copy
             // and an untidied one of the same record must still read as equal.
             return stableString(f === 'doseMG' && typeof value === 'number' ? cleanDoseMG(value) : value);

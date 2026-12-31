@@ -13,15 +13,18 @@ export function anonymizeShareEvents(
     events.forEach((event, i) => {
         if (event.route === Route.patchApply) patchIds.set(event.id, patchIds.has(event.id) ? null : ids[i]);
     });
-    return events.map(({ patchApplicationId, reconstructedBatchId, reconstructed, ...event }, i) => ({
-        ...event,
-        id: ids[i],
-        extras: { ...event.extras },
-        ...(reconstructed === true || reconstructedBatchId ? { reconstructed: true as const } : {}),
-        ...(event.route === Route.patchRemove && typeof patchApplicationId === 'string'
-            ? { patchApplicationId: patchIds.get(patchApplicationId) ?? uuidv4() }
-            : {}),
-    }));
+    return events.map(({ patchApplicationId, reconstructedBatchId, reconstructed, site: _site, ...event }, i) => {
+        void _site;
+        return {
+            ...event,
+            id: ids[i],
+            extras: { ...event.extras },
+            ...(reconstructed === true || reconstructedBatchId ? { reconstructed: true as const } : {}),
+            ...(event.route === Route.patchRemove && typeof patchApplicationId === 'string'
+                ? { patchApplicationId: patchIds.get(patchApplicationId) ?? uuidv4() }
+                : {}),
+        };
+    });
 }
 
 const evenlySampleRange = (start: number, end: number, count: number): number[] => {

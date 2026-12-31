@@ -322,6 +322,13 @@ Rules for model changes:
 - `DoseEvent.reconstructedBatchId` carries an optional, non-empty batch ID in
   complete and records-only backups. Cloud sync keeps a known batch ID when an
   older client edits the same dose without it.
+- `DoseEvent.site` carries an optional `AdministrationSite` allowed for
+  `injection`, `sc`, or `patchApply` events for local site-rotation tracking.
+  Complete backups and records-only backups preserve valid route-matched sites
+  (complete backups treat `site: null` as absent), cloud sync merges `site` by
+  last-write-wins (like `LabResult.assay`, so edits from an older client without
+  `site` support can clear it), and public dosage share snapshots strip it
+  before encryption.
 - `useAppData` persists through namespaced `localStorage` keys. Account and mode
   namespaces are deliberate; do not collapse them.
 - `src/utils/backupState.ts` owns the stored shapes and migration of old keys.

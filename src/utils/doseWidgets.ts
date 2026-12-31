@@ -59,8 +59,12 @@ export const widgetKey = (mode: HRTMode, item: PlanItem) =>
 export const widgetRemovalId = (eventId: string) => uuidv5(JSON.stringify(['removal', eventId]), WIDGET_NAMESPACE);
 
 function widgetUndoContentHash(records: readonly DoseEvent[]) {
-    const contents = records.map(({ id, route, timeH, doseMG, ester, extras, patchApplicationId }) =>
-        canonical([id, route, timeH, doseMG, ester, extras, patchApplicationId ?? null]),
+    const contents = records.map(({ id, route, timeH, doseMG, ester, extras, patchApplicationId, site }) =>
+        canonical(
+            site !== undefined
+                ? [id, route, timeH, doseMG, ester, extras, patchApplicationId ?? null, site]
+                : [id, route, timeH, doseMG, ester, extras, patchApplicationId ?? null],
+        ),
     );
     return bytesToHex(sha256(utf8ToBytes(JSON.stringify(contents.sort()))));
 }
