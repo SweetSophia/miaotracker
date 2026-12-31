@@ -13,7 +13,7 @@ import {
     planScheduleOn,
     type PlanScheduleRevision,
 } from './planOccurrences';
-import { hormoneOf } from './regimen';
+import { hormoneOf, lapseH } from './regimen';
 
 const HOUR_MS = 3_600_000;
 const LAB_DOSE_LOOKBACK_H = 30 * 24;
@@ -150,8 +150,8 @@ export function expectedDoseIntervalH(
                     }
                 }
                 if (nearestIdx >= 0 && nearestIdx + 1 < slots.length) {
-                    const matchedDay = localPlanDay(slots[nearestIdx].ms);
-                    const nextSlotDay = localPlanDay(slots[nearestIdx + 1].ms);
+                    const matchedDay = slots[nearestIdx].slot.slice(0, 10);
+                    const nextSlotDay = slots[nearestIdx + 1].slot.slice(0, 10);
                     const spansUntimed =
                         nextSlotDay > matchedDay &&
                         Boolean(
@@ -280,12 +280,16 @@ export function getLabTroughContext(
 const interveningUntimedRevision = (
     schedule: readonly PlanScheduleRevision[],
     fromDay: string,
-    beforeDay: string,
+    beforeDay?: string,
 ): PlanScheduleRevision | undefined => {
+    if (beforeDay !== undefined && fromDay >= beforeDay) return undefined;
     const startRev = planScheduleOn(schedule, fromDay);
     if (startRev && startRev.clockTimes.length === 0) return startRev;
     return schedule.find(
-        rev => rev.effectiveOn > fromDay && rev.effectiveOn < beforeDay && rev.clockTimes.length === 0,
+        rev =>
+            rev.effectiveOn > fromDay &&
+            (beforeDay === undefined || rev.effectiveOn < beforeDay) &&
+            rev.clockTimes.length === 0,
     );
 };
 
@@ -325,6 +329,7 @@ export function getNextTroughWindow(
         const activeToday = item.schedule?.length ? planScheduleOn(item.schedule, today) : undefined;
         let untimedRhythm: Pick<PlanItem, 'everyDays' | 'timesPerDay'> = activeToday ?? item;
         let projectingFutureUntimed = false;
+        let hasUpcomingTimed = false;
         if (item.schedule?.length) {
             const agenda = planAgenda(item, events, nowMs);
             if (agenda) {
@@ -342,6 +347,7 @@ export function getNextTroughWindow(
                 }
                 const next = agenda.next ?? nextPlanOccurrence(item, tomorrow);
                 if (next) {
+                    hasUpcomingTimed = true;
                     consider({
                         hormone,
                         item,
@@ -356,14 +362,17 @@ export function getNextTroughWindow(
                     untimedRhythm = untimedGap;
                     projectingFutureUntimed = true;
                 } else {
-                    // Today's timed slots are done and the plan transitions to untimed tomorrow.
-                    untimedRhythm = planScheduleOn(item.schedule, tomorrow) ?? item;
+                    // Today's timed slots are done and no later timed slot exists; find the upcoming untimed revision.
+                    const futureUntimed = interveningUntimedRevision(item.schedule, tomorrow);
+                    if (!futureUntimed) continue;
+                    untimedRhythm = futureUntimed;
                     projectingFutureUntimed = true;
                 }
             } else {
                 // Today is untimed (or before the first schedule revision); a future timed revision may still follow.
                 const upcomingTimed = nextPlanOccurrence(item, tomorrow);
                 if (upcomingTimed) {
+                    hasUpcomingTimed = true;
                     consider({
                         hormone,
                         item,
@@ -383,22 +392,23 @@ export function getNextTroughWindow(
             }
         }
 
-        if (rhythmIntervalH(untimedRhythm) === null) continue;
-        // Consider a future-logged matching dose on an untimed plan alongside rhythm projection
+        const untimedIntervalH = rhythmIntervalH(untimedRhythm);
+        if (untimedIntervalH === null) continue;
+        // Consider future-logged matching doses on an untimed plan alongside rhythm projection
         // so an earlier pre-logged dose wins without letting a far-future entry hide a closer dose.
-        const nextLoggedFuture = events
+        const futureEvents = events
             .filter(ev => matchesItem(item, ev) && Number.isFinite(ev.timeH) && ev.timeH > nowH)
-            .sort((a, b) => a.timeH - b.timeH)[0];
-        let hasValidFuture = false;
-        if (nextLoggedFuture) {
-            const futureMs = Math.round(nextLoggedFuture.timeH * HOUR_MS);
+            .sort((a, b) => a.timeH - b.timeH);
+        let hasPlannedFuture = false;
+        for (const futureEvent of futureEvents) {
+            const futureMs = Math.round(futureEvent.timeH * HOUR_MS);
             const futureDay = localPlanDay(futureMs);
             const futureRev = item.schedule?.length ? planScheduleOn(item.schedule, futureDay) : undefined;
-            const validFuture = projectingFutureUntimed
+            const validUntimedFuture = projectingFutureUntimed
                 ? futureDay >= tomorrow && futureRev !== undefined && futureRev.clockTimes.length === 0
                 : !futureRev || futureRev.clockTimes.length === 0;
-            if (validFuture) {
-                hasValidFuture = true;
+            if (validUntimedFuture) {
+                hasPlannedFuture = true;
                 consider({
                     hormone,
                     item,
@@ -406,6 +416,10 @@ export function getNextTroughWindow(
                     hasClockTime: true,
                     dueNow: false,
                 });
+                break;
+            }
+            if (hasUpcomingTimed && futureRev && futureRev.clockTimes.length > 0) {
+                hasPlannedFuture = true;
             }
         }
         // Untimed day-based plan: project from the latest matching logged doses.
@@ -414,6 +428,8 @@ export function getNextTroughWindow(
             .sort((a, b) => b.timeH - a.timeH);
         const last = history[0];
         if (!last) continue;
+        // Do not let an abandoned untimed plan emit months-old dueNow windows or hijack active plans.
+        if (nowH - last.timeH > lapseH(untimedIntervalH)) continue;
         const prior = history[1];
         const nextH =
             untimedRhythm.everyDays <= 1 && untimedRhythm.timesPerDay > 1
@@ -422,7 +438,7 @@ export function getNextTroughWindow(
         const nextDoseMs = Math.round(nextH * HOUR_MS);
         if (!Number.isFinite(nextDoseMs)) continue;
         // An overdue projection is superseded once the user has already logged a later dose.
-        if (hasValidFuture && nextDoseMs <= nowMs) continue;
+        if (hasPlannedFuture && nextDoseMs <= nowMs) continue;
         if (item.schedule?.length) {
             const projectedDay = localPlanDay(nextDoseMs);
             const projectedRev = planScheduleOn(item.schedule, projectedDay);

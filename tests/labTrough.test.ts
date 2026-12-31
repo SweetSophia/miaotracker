@@ -567,6 +567,170 @@ describe('getNextTroughWindow', () => {
         expect(combined?.nextDoseMs).toBe(new Date(2026, 9, 6, 8, 0).getTime());
     });
 
+    it('uses the upcoming untimed revision rhythm, scans past invalid future logs, and ignores lapsed untimed plans', () => {
+        // P2 #1: Multi-day timed revision (every 14 d) cut off by a later untimed revision (every 5 d, starting Oct 8).
+        const cutOffTimedToUntimed = makePlan({
+            id: 'cutoff-untimed',
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 14,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+                {
+                    effectiveOn: '2026-10-08',
+                    firstDay: '2026-10-08',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: [],
+                },
+            ],
+        });
+        const oct4Dose: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 9, 4, 8, 0).getTime() / HOUR_MS), id: 'ev-oct4' },
+        ];
+        const cutOffWindow = getNextTroughWindow(
+            'E2',
+            [cutOffTimedToUntimed],
+            oct4Dose,
+            new Date(2026, 9, 6, 10, 0).getTime(),
+        );
+        expect(cutOffWindow?.dueNow).toBe(false);
+        expect(cutOffWindow?.nextDoseMs).toBe(new Date(2026, 9, 9, 8, 0).getTime());
+
+        // P2 #2A: An extra future dose later today on a timed day must not mask a valid pre-logged untimed dose on Oct 9.
+        const timedToUntimedTomorrow = makePlan({
+            id: 'timed-to-untimed',
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-01',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+                {
+                    effectiveOn: '2026-10-07',
+                    firstDay: '2026-10-07',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: [],
+                },
+            ],
+        });
+        const multiFutureEvents: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 9, 6, 8, 5).getTime() / HOUR_MS), id: 'd-done' },
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 9, 6, 18, 0).getTime() / HOUR_MS), id: 'd-extra' },
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 9, 9, 9, 0).getTime() / HOUR_MS), id: 'd-oct9' },
+        ];
+        const scannedFuture = getNextTroughWindow(
+            'E2',
+            [timedToUntimedTomorrow],
+            multiFutureEvents,
+            new Date(2026, 9, 6, 10, 0).getTime(),
+        );
+        expect(scannedFuture?.dueNow).toBe(false);
+        expect(scannedFuture?.hasClockTime).toBe(true);
+        expect(scannedFuture?.nextDoseMs).toBe(new Date(2026, 9, 9, 9, 0).getTime());
+
+        // P2 #2B: An overdue untimed projection yields when the user already pre-logged tomorrow's timed revision slot.
+        const untimedToTimedTomorrow = makePlan({
+            id: 'untimed-to-timed',
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-09-20',
+                    firstDay: '2026-09-20',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: [],
+                },
+                {
+                    effectiveOn: '2026-10-07',
+                    firstDay: '2026-10-07',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+            ],
+        });
+        const preloggedTimedEvents: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 8, 29, 8, 0).getTime() / HOUR_MS), id: 'd-sep29' },
+            { ...dose(Route.injection, Ester.EV, 5, new Date(2026, 9, 7, 8, 0).getTime() / HOUR_MS), id: 'd-oct7' },
+        ];
+        const yieldsToPreloggedTimed = getNextTroughWindow(
+            'E2',
+            [untimedToTimedTomorrow],
+            preloggedTimedEvents,
+            new Date(2026, 9, 6, 12, 0).getTime(),
+        );
+        expect(yieldsToPreloggedTimed?.dueNow).toBe(false);
+        expect(yieldsToPreloggedTimed?.nextDoseMs).toBe(new Date(2026, 9, 7, 8, 0).getTime());
+
+        // P2 #3: A 3-month-lapsed untimed oral plan must not emit an ancient dueNow window or hijack an active EV plan.
+        const abandonedOral = makePlan({
+            id: 'abandoned-oral',
+            route: Route.oral,
+            ester: Ester.E2,
+            doseMG: 2,
+            everyDays: 1,
+            timesPerDay: 1,
+        });
+        const activeTimedEv = makePlan({
+            id: 'active-ev',
+            route: Route.injection,
+            ester: Ester.EV,
+            doseMG: 5,
+            everyDays: 5,
+            timesPerDay: 1,
+            schedule: [
+                {
+                    effectiveOn: '2026-10-01',
+                    firstDay: '2026-10-07',
+                    everyDays: 5,
+                    timesPerDay: 1,
+                    clockTimes: ['08:00'],
+                },
+            ],
+        });
+        const lapsedEvents: DoseEvent[] = [
+            { ...dose(Route.oral, Ester.E2, 2, new Date(2026, 6, 1, 8, 0).getTime() / HOUR_MS), id: 'oral-jul' },
+        ];
+        const activeWins = getNextTroughWindow(
+            'E2',
+            [abandonedOral, activeTimedEv],
+            lapsedEvents,
+            new Date(2026, 9, 6, 12, 0).getTime(),
+        );
+        expect(activeWins?.item.id).toBe('active-ev');
+        expect(activeWins?.dueNow).toBe(false);
+        expect(activeWins?.nextDoseMs).toBe(new Date(2026, 9, 7, 8, 0).getTime());
+        expect(
+            getNextTroughWindow('E2', [abandonedOral], lapsedEvents, new Date(2026, 9, 6, 12, 0).getTime()),
+        ).toBeNull();
+    });
+
+    it('breaks equal-timestamp dose ties deterministically in findLastHormoneDose', () => {
+        const tied: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, NOW_H - 12), id: 'a', updatedAt: 100 },
+            { ...dose(Route.injection, Ester.EV, 6, NOW_H - 12), id: 'b', updatedAt: 100 },
+            { ...dose(Route.injection, Ester.EV, 4, NOW_H - 12), id: 'c', updatedAt: 50 },
+        ];
+        expect(findLastHormoneDose(NOW_H, 'E2', tied)?.id).toBe('b');
+        const newerStamp: DoseEvent[] = [
+            { ...dose(Route.injection, Ester.EV, 5, NOW_H - 12), id: 'z', updatedAt: 100 },
+            { ...dose(Route.injection, Ester.EV, 6, NOW_H - 12), id: 'a', updatedAt: 200 },
+        ];
+        expect(findLastHormoneDose(NOW_H, 'E2', newerStamp)?.id).toBe('a');
+    });
+
     it('ignores non-matching hormones and pellet plans', () => {
         const nowMs = new Date(2026, 9, 6, 6, 0).getTime();
         const cpaPlan = makePlan({

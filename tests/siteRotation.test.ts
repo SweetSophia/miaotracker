@@ -20,7 +20,8 @@ import {
     type CompleteBackupContext,
 } from '../src/utils/backupBundle';
 import { sanitizeImportedEvents, type StorageLike } from '../src/utils/backupState';
-import { createWidgetUndoReceipt } from '../src/utils/doseWidgets';
+import { createWidgetUndoReceipt, widgetUndoIds } from '../src/utils/doseWidgets';
+import type { PlanItem } from '../src/utils/plan';
 import {
     getSiteRotationHint,
     isSiteAllowedForRoute,
@@ -240,6 +241,30 @@ describe('site persistence, sync, backup, and share privacy', () => {
             storage: createMemoryStorage(),
         });
         expect(nullSiteMerged.modes.transfem?.events?.[0].site).toBeUndefined();
+
+        // Equal-timestamp divergence on `site` triggers a conflict block in complete-backup merge,
+        // while a newer timestamp propagates updates and clears cleanly.
+        const divergentLocal: CompleteBackupActive = {
+            ...sourceActive,
+            events: [{ ...sitedEvent, site: 'right_glute' }],
+        };
+        const conflictPreview = inspectCompleteBackupBundle(bundle, {
+            ...targetCtx,
+            storage: createMemoryStorage(),
+            active: divergentLocal,
+        });
+        expect(conflictPreview.blocked).toContain('transfem.events');
+
+        const newerClearedBundle = structuredClone(bundle);
+        delete newerClearedBundle.modes.transfem.events![0].site;
+        newerClearedBundle.modes.transfem.events![0].updatedAt = sitedEvent.updatedAt! + 1000;
+        const clearedMerge = mergeCompleteBackupBundleToStorage(newerClearedBundle, {
+            ...targetCtx,
+            storage: createMemoryStorage(),
+            active: sourceActive,
+        });
+        expect(clearedMerge.blocked).toEqual([]);
+        expect(clearedMerge.modes.transfem?.events?.[0].site).toBeUndefined();
     });
 
     it('syncs site additions, edits, and clears while treating omitted site identically to undefined', () => {
@@ -281,17 +306,37 @@ describe('site persistence, sync, backup, and share privacy', () => {
         expect(cleared.merged.modes.transfem.events[0].site).toBeUndefined();
     });
 
-    it('keeps widget undo receipts backward compatible when site is omitted and changes hash when site is set', () => {
-        const plain: DoseEvent = { ...dose(Route.injection, Ester.EV, 5, NOW_H), id: 'w-1' };
+    it('keeps widget undo receipts backward compatible when site is omitted and invalidates undo after a site edit', () => {
+        const plain: DoseEvent = { ...dose(Route.injection, Ester.EV, 5, NOW_H), id: 'w-1', updatedAt: 1000 };
         const withUndefined: DoseEvent = { ...plain, site: undefined };
         const withSite: DoseEvent = { ...plain, site: 'left_thigh' };
 
-        expect(createWidgetUndoReceipt(1000, [plain]).contentHash).toBe(
-            createWidgetUndoReceipt(1000, [withUndefined]).contentHash,
-        );
-        expect(createWidgetUndoReceipt(1000, [withSite]).contentHash).not.toBe(
-            createWidgetUndoReceipt(1000, [plain]).contentHash,
-        );
+        const plainReceipt = createWidgetUndoReceipt(1000, [plain]);
+        expect(plainReceipt.contentHash).toBe(createWidgetUndoReceipt(1000, [withUndefined]).contentHash);
+        expect(createWidgetUndoReceipt(1000, [withSite]).contentHash).not.toBe(plainReceipt.contentHash);
+
+        const slot = '2026-10-06T08:00';
+        const item: PlanItem = {
+            id: 'plan-w1',
+            route: Route.injection,
+            ester: Ester.EV,
+            doseMG: 5,
+            everyDays: 5,
+            timesPerDay: 1,
+            extras: {},
+            outcomes: [{ slot, eventId: plain.id, widgetUndo: plainReceipt }],
+        };
+        const row = {
+            id: 'plan-w1',
+            slot,
+            day: '2026-10-06',
+            time: '08:00',
+            ms: Math.round(NOW_H * 3_600_000),
+            status: 'logged' as const,
+            event: plain,
+        };
+        expect(widgetUndoIds(item, row, [plain])).toEqual([plain.id]);
+        expect(widgetUndoIds(item, { ...row, event: withSite }, [withSite])).toBeUndefined();
     });
 
     it('strips personal site tags before sealing public dosage share snapshots', () => {

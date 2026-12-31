@@ -18,6 +18,7 @@ import {
     getToE2Factor,
     isAdministrationSite,
     isEstradiolEster,
+    isSiteRotationRoute,
     isTestosteroneEster,
 } from '../../logic';
 import { patchRemovalPairs } from '../domain/shared/patch';
@@ -611,7 +612,7 @@ const History: React.FC<HistoryProps> = ({
                                             <span className="text-[var(--text)]">{`${formatWearDays(ev.extras[ExtraKey.patchWearH]! / 24, locale)} ${t('unit.day_short')}`}</span>
                                         </>
                                     )}
-                                {ev.site && isAdministrationSite(ev.site) && (
+                                {ev.site && isSiteRotationRoute(ev.route) && isAdministrationSite(ev.site) && (
                                     <span className="truncate">{t(siteTranslationKey(ev.site))}</span>
                                 )}
                             </div>

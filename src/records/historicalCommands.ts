@@ -127,6 +127,7 @@ function sameSavedDose(saved: DoseEvent | undefined, reviewed: DoseEvent): boole
         saved.ester === reviewed.ester &&
         saved.doseMG === reviewed.doseMG &&
         saved.patchApplicationId === reviewed.patchApplicationId &&
+        saved.site === reviewed.site &&
         Object.keys(saved.extras ?? {}).length === Object.keys(reviewed.extras ?? {}).length &&
         Object.entries(saved.extras ?? {}).every(
             ([key, value]) => reviewed.extras?.[key as keyof DoseEvent['extras']] === value,
