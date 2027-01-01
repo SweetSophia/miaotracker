@@ -59,6 +59,8 @@ final class RefillReminders {
     private static final int MAX_SNAPSHOT_CHARS = 65_536;
     private static final int MIN_DAY = -719528;
     private static final int MAX_DAY = 2932896;
+    /** Delivered markers for rules that disappeared stay for this long before they are pruned. */
+    private static final int RETAIN_DELIVERED_DAYS = 30;
 
     record Rule(String supplyKey, int remindDay, int minuteOfDay) {}
     private record Copy(String title, String body, String channel) {}
@@ -136,12 +138,26 @@ final class RefillReminders {
         if (!enabled(context)) return SyncResult.READY;
         SharedPreferences preferences = prefs(context);
         Copy copy = new Copy(copyText(text, "title"), copyText(text, "body"), copyText(text, "channel"));
+        String previousConfig = preferences.getString("config", null);
+        Map<String, Rule> previousRules = new HashMap<>();
+        for (Rule rule : config(preferences).rules()) previousRules.put(rule.supplyKey(), rule);
+        Set<String> delivered = new HashSet<>();
+        for (Delivery delivery : deliveries(preferences)) delivered.add(delivery.supplyKey());
+        int today = ReminderSchedule.dayAt(System.currentTimeMillis(), TimeZone.getDefault());
         JSONArray savedRules = new JSONArray();
         Set<String> seenKeys = new HashSet<>();
         int count = Math.min(incomingRules.length(), MAX_RULES);
         for (int i = 0; i < count; i++) {
-            Rule rule = readRule(incomingRules.getJSONObject(i));
-            if (!seenKeys.add(rule.supplyKey())) continue;
+            Rule incoming = readRule(incomingRules.getJSONObject(i));
+            if (!seenKeys.add(incoming.supplyKey())) continue;
+            Rule rule = new Rule(
+                incoming.supplyKey(),
+                stableRemindDay(
+                    incoming,
+                    previousRules.get(incoming.supplyKey()),
+                    today,
+                    delivered.contains(incoming.supplyKey())),
+                incoming.minuteOfDay());
             savedRules.put(new JSONObject()
                 .put("supplyKey", rule.supplyKey())
                 .put("remindDay", rule.remindDay())
@@ -155,7 +171,6 @@ final class RefillReminders {
         String serialized = snapshot.toString();
         if (serialized.length() > MAX_SNAPSHOT_CHARS) throw new JSONException("Refill schedule exceeds cap");
 
-        String previousConfig = preferences.getString("config", null);
         if (!Objects.equals(serialized, previousConfig)) {
             armRecovery(context, 0);
             if (!preferences.edit().putString("config", serialized).commit()) {
@@ -212,13 +227,22 @@ final class RefillReminders {
         TimeZone zone = TimeZone.getDefault();
         int today = ReminderSchedule.dayAt(now, zone);
 
-        Set<String> activeKeys = new HashSet<>();
-        for (Rule rule : config.rules()) activeKeys.add(rule.supplyKey());
-
+        Map<String, Rule> rulesByKey = new HashMap<>();
+        for (Rule rule : config.rules()) rulesByKey.put(rule.supplyKey(), rule);
         Map<String, Delivery> ledger = new HashMap<>();
         for (Delivery existing : deliveries(preferences)) {
-            if (!activeKeys.contains(existing.supplyKey())) {
-                // Supply was restocked, deleted, or leadDays changed: retract any stale alert.
+            Rule rule = rulesByKey.get(existing.supplyKey());
+            if (rule == null) {
+                // Restocked, deleted, or leadDays changed: retract the alert. A delivered marker
+                // survives for a while, because switching modes also hides an unchanged episode.
+                cancelNotification(context, existing);
+                if (retainDelivered(existing, today)) {
+                    ledger.put(existing.supplyKey(),
+                        new Delivery(existing.supplyKey(), existing.remindDay(), "", DeliveryState.POSTED));
+                }
+                continue;
+            }
+            if (pendingExpired(existing, rule, now, zone)) {
                 cancelNotification(context, existing);
                 continue;
             }
@@ -275,6 +299,31 @@ final class RefillReminders {
             return ReminderSchedule.atTime(today + 1, rule.minuteOfDay(), zone);
         }
         return at;
+    }
+
+    /**
+     * Keeps an already-due slot for an unchanged episode. Once 09:00 has passed, the web layer
+     * moves a low supply to tomorrow, and a re-sync in that state must not replace today's alarm
+     * before Android delivers it. Only the tomorrow deferral of a slot due on or before today is
+     * kept, and only while nothing has been delivered for the key.
+     */
+    static int stableRemindDay(Rule incoming, Rule previous, int today, boolean delivered) {
+        if (delivered || previous == null) return incoming.remindDay();
+        if (previous.remindDay() <= today && incoming.remindDay() == today + 1) return previous.remindDay();
+        return incoming.remindDay();
+    }
+
+    /** A posted marker for a rule that disappeared still counts as delivered for a bounded time. */
+    static boolean retainDelivered(Delivery delivery, int today) {
+        return delivery.posted()
+            && delivery.remindDay() <= today
+            && delivery.remindDay() >= today - RETAIN_DELIVERED_DAYS;
+    }
+
+    /** A claim that could not be posted inside the late window is stale and may be scheduled again. */
+    static boolean pendingExpired(Delivery delivery, Rule rule, long now, TimeZone zone) {
+        return delivery.pending()
+            && ReminderSchedule.atTime(delivery.remindDay(), rule.minuteOfDay(), zone) < now - LATE_WINDOW_MS;
     }
 
     private static boolean postPending(
@@ -469,9 +518,14 @@ final class RefillReminders {
 
     private static List<Delivery> deliveries(SharedPreferences preferences) {
         List<Delivery> result = new ArrayList<>();
+        JSONArray rows;
         try {
-            JSONArray rows = new JSONArray(preferences.getString("deliveries", "[]"));
-            for (int i = 0; i < rows.length(); i++) {
+            rows = new JSONArray(preferences.getString("deliveries", "[]"));
+        } catch (JSONException invalid) {
+            return result;
+        }
+        for (int i = 0; i < rows.length(); i++) {
+            try {
                 JSONObject row = rows.getJSONObject(i);
                 DeliveryState state = row.optBoolean("posted", true) ? DeliveryState.POSTED : DeliveryState.PENDING;
                 result.add(new Delivery(
@@ -479,9 +533,9 @@ final class RefillReminders {
                     row.getInt("remindDay"),
                     row.getString("token"),
                     state));
+            } catch (JSONException malformedRow) {
+                // One unreadable row must not discard the delivery history of every other supply.
             }
-        } catch (JSONException invalid) {
-            result.clear();
         }
         return result;
     }

@@ -156,4 +156,46 @@ describe('scheduleRefillReminders', () => {
         expect(rules[0].supplyKey).toBe(refillReminderSupplyKey('transfem', activeSupply, 14));
         expect(rules[0].remindDay).toBe(today + 6);
     });
+
+    it('counts the lead time in civil days across a DST transition', () => {
+        const previousTz = process.env.TZ;
+        process.env.TZ = 'America/New_York';
+        try {
+            // 00:30 on 25 October 2026 in New York (EDT). Fifteen 24-hour days later the
+            // instant lands at 23:30 on 8 November (EST), because the clocks went back on 1 November.
+            const now = new Date(2026, 9, 25, 0, 30, 0, 0);
+            const today = civilDayOf(now);
+            const supply: Supply = {
+                id: 'sup-dst',
+                route: Route.injection,
+                ester: Ester.EV,
+                pack: { kind: 'bulk' },
+                count: 15, // 15 mg at 1 mg/day -> runs out on 8 November at 23:30 local.
+                startedAt: now.getTime(),
+            };
+
+            const rules = scheduleRefillReminders('transfem', [supply], [], [makeRegimen()], 14, now.getTime());
+
+            // 8 November minus 14 civil days is 25 October, so the supply is already due today.
+            expect(rules).toHaveLength(1);
+            expect(rules[0].remindDay).toBe(today);
+        } finally {
+            if (previousTz === undefined) delete process.env.TZ;
+            else process.env.TZ = previousTz;
+        }
+    });
+
+    it('ignores supplies whose run-out lands beyond the supported calendar range', () => {
+        const now = new Date(2026, 6, 10, 10, 0, 0, 0);
+        const astronomical: Supply = {
+            id: 'sup-astronomical',
+            route: Route.injection,
+            ester: Ester.EV,
+            pack: { kind: 'bulk' },
+            count: 1e15, // 1e15 mg at 1 mg/day is far outside JavaScript's Date range.
+            startedAt: now.getTime(),
+        };
+
+        expect(scheduleRefillReminders('transfem', [astronomical], [], [makeRegimen()], 14, now.getTime())).toEqual([]);
+    });
 });

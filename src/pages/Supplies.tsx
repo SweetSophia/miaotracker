@@ -559,7 +559,7 @@ const Supplies: React.FC<SuppliesProps> = ({
                                     className={`${rowBleed} w-full min-h-12 py-3.5 flex items-center justify-between gap-3 text-start text-sm font-medium ${on} cursor-pointer`}
                                 >
                                     <span>{t('refillReminder.notificationsSettings')}</span>
-                                    <ChevronRight size={16} className={`${muted} shrink-0`} />
+                                    <ChevronRight size={16} className={`${muted} shrink-0 rtl:-scale-x-100`} />
                                 </button>
                             )}
                             {(refillReminders.error || refillReminders.status?.cleanupPending) && (
@@ -574,25 +574,19 @@ const Supplies: React.FC<SuppliesProps> = ({
                                             ? t('refillReminder.cleanupRetry')
                                             : t('refillReminder.retry')}
                                     </span>
-                                    <ChevronRight size={16} className={`${muted} shrink-0`} />
+                                    <ChevronRight size={16} className={`${muted} shrink-0 rtl:-scale-x-100`} />
                                 </button>
                             )}
                         </section>
-                        {refillReminders.status?.cleanupPending && (
-                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
-                                {t('refillReminder.cleanupPending')}
-                            </p>
-                        )}
-                        {refillReminders.status?.enabled && !refillReminders.status.notificationsAllowed && (
-                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
-                                {t('refillReminder.blocked')}
-                            </p>
-                        )}
-                        {refillReminders.settingsError && (
-                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
-                                {t('refillReminder.settingsUnavailable')}
-                            </p>
-                        )}
+                        <p role="status" aria-live="polite" className={`mt-1.5 text-sm ${muted} empty:mt-0`}>
+                            {refillReminders.settingsError
+                                ? t('refillReminder.settingsUnavailable')
+                                : refillReminders.status?.cleanupPending
+                                  ? t('refillReminder.cleanupPending')
+                                  : refillReminders.status?.enabled && !refillReminders.status.notificationsAllowed
+                                    ? t('refillReminder.blocked')
+                                    : ''}
+                        </p>
                     </div>
                 )}
             </div>

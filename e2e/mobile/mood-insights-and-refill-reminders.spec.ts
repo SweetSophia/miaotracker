@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { Ester, Route } from '../../src/domain/types';
-import { localCivilDate, type DailyCheckIn, type MoodLevel } from '../../src/utils/checkIns';
+import type { DailyCheckIn, MoodLevel } from '../../src/utils/checkIns';
 import type {
     RefillReminderOpen,
     RefillReminderRule,
@@ -10,6 +10,9 @@ import type {
 import { baseStorage, seedStorage } from '../helpers';
 
 test.use({ timezoneId: 'UTC', viewport: { width: 390, height: 844 } });
+
+// The browser runs in UTC, so fixtures must use UTC civil dates regardless of the host timezone.
+const utcCivilDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 interface RefillHarness {
     setEnabledCalls: boolean[];
@@ -162,7 +165,7 @@ test('History gates 30-day mood insights behind 7 check-ins', async ({ page, con
         const ms = nowMs - daysAgo * dayMs;
         return {
             id: `ci-${daysAgo}`,
-            date: localCivilDate(ms),
+            date: utcCivilDate(ms),
             timeH: ms / hourMs,
             mood,
             tags,
@@ -208,7 +211,7 @@ test('History shows full 30-day mood and cycle insights once 7+ check-ins exist'
         const ms = nowMs - daysAgo * dayMs;
         return {
             id: `ci-${daysAgo}`,
-            date: localCivilDate(ms),
+            date: utcCivilDate(ms),
             timeH: ms / hourMs,
             mood,
             tags,
@@ -273,67 +276,66 @@ test('History shows full 30-day mood and cycle insights once 7+ check-ins exist'
     await expect(insightsSection.getByText(/Most often noted near your next dose: Low energy/)).toBeVisible();
 });
 
+function refillFixture(nowMs: number) {
+    const hourMs = 3_600_000;
+    const dayMs = 86_400_000;
+    return baseStorage({
+        'hrt-plan': JSON.stringify([
+            {
+                id: 'plan-ev',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                extras: {},
+                everyDays: 4,
+                timesPerDay: 1,
+            },
+        ]),
+        'hrt-events': JSON.stringify([
+            {
+                id: 'd1',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                timeH: (nowMs - 8 * dayMs) / hourMs,
+                extras: {},
+            },
+            {
+                id: 'd2',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                timeH: (nowMs - 4 * dayMs) / hourMs,
+                extras: {},
+            },
+            {
+                id: 'd3',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                timeH: (nowMs - 1 * hourMs) / hourMs,
+                extras: {},
+            },
+        ]),
+        'hrt-supplies': JSON.stringify([
+            {
+                id: 'vial-estradiol-secret',
+                route: Route.injection,
+                ester: Ester.EV,
+                pack: { kind: 'bulk' },
+                count: 25,
+                startedAt: nowMs - dayMs,
+            },
+        ]),
+    });
+}
+
 test('Supplies toggles offline Android refill reminders with opaque keys and handles notification taps', async ({
     page,
     context,
 }) => {
-    const nowMs = Date.now();
-    const hourMs = 3_600_000;
-    const dayMs = 86_400_000;
-
     await installRefillBridge(context, { notificationsAllowed: true });
-    await seedStorage(
-        context,
-        baseStorage({
-            'hrt-plan': JSON.stringify([
-                {
-                    id: 'plan-ev',
-                    route: Route.injection,
-                    ester: Ester.EV,
-                    doseMG: 4,
-                    extras: {},
-                    everyDays: 4,
-                    timesPerDay: 1,
-                },
-            ]),
-            'hrt-events': JSON.stringify([
-                {
-                    id: 'd1',
-                    route: Route.injection,
-                    ester: Ester.EV,
-                    doseMG: 4,
-                    timeH: (nowMs - 8 * dayMs) / hourMs,
-                    extras: {},
-                },
-                {
-                    id: 'd2',
-                    route: Route.injection,
-                    ester: Ester.EV,
-                    doseMG: 4,
-                    timeH: (nowMs - 4 * dayMs) / hourMs,
-                    extras: {},
-                },
-                {
-                    id: 'd3',
-                    route: Route.injection,
-                    ester: Ester.EV,
-                    doseMG: 4,
-                    timeH: (nowMs - 1 * hourMs) / hourMs,
-                    extras: {},
-                },
-            ]),
-            'hrt-supplies': JSON.stringify([
-                {
-                    id: 'vial-estradiol-secret',
-                    route: Route.injection,
-                    ester: Ester.EV,
-                    pack: { kind: 'bulk' },
-                    count: 25,
-                    startedAt: nowMs - dayMs,
-                },
-            ]),
-        }),
-    );
+    await seedStorage(context, refillFixture(Date.now()));
 
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -344,6 +346,8 @@ test('Supplies toggles offline Android refill reminders with opaque keys and han
     const refillSwitch = page.getByRole('switch', { name: 'Refill reminders' });
     await expect(refillSwitch).toBeVisible();
     await expect(refillSwitch).toHaveAttribute('aria-checked', 'false');
+    // Off by default: nothing reaches Android until the user opts in.
+    expect(await page.evaluate(() => window.__refillHarness?.syncs.length)).toBe(0);
 
     await refillSwitch.click();
     await expect(refillSwitch).toHaveAttribute('aria-checked', 'true');
@@ -381,6 +385,33 @@ test('Supplies toggles offline Android refill reminders with opaque keys and han
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
     const token = '11111111-2222-4333-8444-555555555555';
     await page.evaluate(t => window.__refillHarness?.triggerOpen(t), token);
+    await expect(page.getByRole('heading', { name: /Supplies/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__refillHarness?.acknowledged ?? [])).toContain(token);
+});
+
+test('Supplies replays a refill tap that arrived while an editor owned Back, and acknowledges it then', async ({
+    page,
+    context,
+}) => {
+    await installRefillBridge(context, { notificationsAllowed: true });
+    await seedStorage(context, refillFixture(Date.now()));
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Quick log dose', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add dose', exact: true });
+    await expect(sheet).toBeVisible();
+
+    // The tap arrives while the sheet owns Back. The current screen stays and the notification waits.
+    const token = '11111111-2222-4333-8444-555555555555';
+    await page.evaluate(t => window.__refillHarness?.triggerOpen(t), token);
+    await expect(sheet).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Supplies/ })).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__refillHarness?.acknowledged ?? [])).toEqual([]);
+
+    // Closing the sheet releases Back, so the deferred tap opens Supplies and is acknowledged.
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /Supplies/ })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__refillHarness?.acknowledged ?? [])).toContain(token);
 });

@@ -155,6 +155,54 @@ describe('computeCheckInInsights', () => {
         });
     });
 
+    it('names the tag noted most often near the trough even when a rarer tag has the larger lift', () => {
+        const plan: PlanItem[] = [
+            {
+                id: 'ev-5d-tags',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                extras: {},
+                everyDays: 5,
+                timesPerDay: 1,
+            },
+        ];
+        const events: DoseEvent[] = [20, 15, 10, 5, 0].map(daysAgo => ({
+            id: `dose-${daysAgo}`,
+            route: Route.injection,
+            ester: Ester.EV,
+            doseMG: 4,
+            timeH: civilDateDaysAgo(daysAgo).timeH - 4,
+            extras: {},
+        }));
+        // Near trough (days 16, 11, 6, 1): low_energy 4/4, headache 2/4.
+        // Earlier in the cycle (days 18, 17, 13, 8, 3): low_energy 3/5, headache 0/5.
+        // headache has the larger lift (0.5 against 0.4); low_energy is noted more often.
+        const entries: DailyCheckIn[] = [
+            makeCheckIn(18, 5, { tags: ['good_energy'] }),
+            makeCheckIn(17, 3, { tags: ['low_energy'] }),
+            makeCheckIn(16, 2, { tags: ['low_energy', 'headache'] }),
+            makeCheckIn(13, 4, { tags: ['low_energy'] }),
+            makeCheckIn(11, 2, { tags: ['low_energy'] }),
+            makeCheckIn(8, 5, { tags: ['low_energy'] }),
+            makeCheckIn(6, 2, { tags: ['low_energy', 'headache'] }),
+            makeCheckIn(3, 4, { tags: ['calm'] }),
+            makeCheckIn(1, 3, { tags: ['low_energy'] }),
+        ];
+
+        const result = computeCheckInInsights(entries, events, plan, 'transfem', NOW_MS);
+        if (!result || !result.ready) throw new Error('expected ready insights');
+
+        expect(result.cycleComparison?.nearTroughCount).toBe(4);
+        expect(result.cycleComparison?.earlierCount).toBe(5);
+        expect(result.cycleComparison?.troughTag).toEqual({
+            kind: 'builtin',
+            tag: 'low_energy',
+            count: 4,
+            share: 1,
+        });
+    });
+
     it('reports steady cycle mood when difference is small and skips daily oral regimens', () => {
         const weeklyPlan: PlanItem[] = [
             {
@@ -216,6 +264,81 @@ describe('computeCheckInInsights', () => {
         expect(dailyResult?.ready).toBe(true);
         if (dailyResult?.ready) {
             expect(dailyResult.cycleComparison).toBeNull();
+        }
+    });
+
+    it('keeps cycle comparisons scoped to one regimen instead of pooling across a regimen switch', () => {
+        const plan: PlanItem[] = [
+            {
+                id: 'ev-5d',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                extras: {},
+                everyDays: 5,
+                timesPerDay: 1,
+            },
+            {
+                id: 'patch-4d',
+                route: Route.patchApply,
+                ester: Ester.E2,
+                doseMG: 0,
+                extras: {},
+                everyDays: 4,
+                timesPerDay: 1,
+            },
+        ];
+        // Earlier in the month: two EV injections; later in the month: switched to patches.
+        // Neither regimen alone has >= 2 trough AND >= 2 earlier check-ins, though pooled they would.
+        const events: DoseEvent[] = [
+            {
+                id: 'inj-1',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                timeH: civilDateDaysAgo(20).timeH - 4,
+                extras: {},
+            },
+            {
+                id: 'inj-2',
+                route: Route.injection,
+                ester: Ester.EV,
+                doseMG: 4,
+                timeH: civilDateDaysAgo(15).timeH - 4,
+                extras: {},
+            },
+            {
+                id: 'patch-1',
+                route: Route.patchApply,
+                ester: Ester.E2,
+                doseMG: 0,
+                timeH: civilDateDaysAgo(8).timeH - 4,
+                extras: { releaseRateUGPerDay: 100 },
+            },
+            {
+                id: 'patch-2',
+                route: Route.patchApply,
+                ester: Ester.E2,
+                doseMG: 0,
+                timeH: civilDateDaysAgo(4).timeH - 4,
+                extras: { releaseRateUGPerDay: 100 },
+            },
+        ];
+        // Injection check-ins: only trough (days 16, 11). Patch check-ins: only earlier (days 7, 6, 3, 2, 1).
+        const entries: DailyCheckIn[] = [
+            makeCheckIn(16, 2),
+            makeCheckIn(11, 2),
+            makeCheckIn(7, 5),
+            makeCheckIn(6, 5),
+            makeCheckIn(3, 5),
+            makeCheckIn(2, 5),
+            makeCheckIn(1, 5),
+        ];
+
+        const result = computeCheckInInsights(entries, events, plan, 'transfem', NOW_MS);
+        expect(result?.ready).toBe(true);
+        if (result?.ready) {
+            expect(result.cycleComparison).toBeNull();
         }
     });
 });

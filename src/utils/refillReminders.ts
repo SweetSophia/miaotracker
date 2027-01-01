@@ -48,16 +48,18 @@ export function scheduleRefillReminders(
     const byKey = new Map<string, RefillReminderRule>();
 
     for (const supply of supplies) {
-        const status = supplyStatus(supply, [...events], [...regimens], nowH);
+        const status = supplyStatus(supply, events, regimens, nowH);
         if (status.dailyUse === null || status.runOutH === null || !Number.isFinite(status.runOutH)) continue;
 
         let remindDay: number;
         if (status.remaining <= 0) {
             remindDay = nowMinute < REFILL_REMINDER_MINUTE ? today : today + 1;
         } else {
-            const thresholdMs = (status.runOutH - safeLeadDays * 24) * HOUR_MS;
-            if (!Number.isFinite(thresholdMs)) continue;
-            const thresholdDay = civilDay(localPlanDay(thresholdMs));
+            // Count the lead time in civil days from the run-out date. Subtracting 24-hour
+            // instants instead moves the date by one across a DST transition near midnight.
+            const runOutDay = civilDay(localPlanDay(status.runOutH * HOUR_MS));
+            if (!Number.isFinite(runOutDay)) continue;
+            const thresholdDay = runOutDay - safeLeadDays;
             if (thresholdDay > today + MAX_HORIZON_DAYS) continue;
             if (thresholdDay > today) {
                 remindDay = thresholdDay;

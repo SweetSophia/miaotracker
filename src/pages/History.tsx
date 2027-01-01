@@ -1024,18 +1024,17 @@ const History: React.FC<HistoryProps> = ({
             {!selectMode &&
                 checkIns.length > 0 &&
                 (activeRouteFilter === 'all' || activeRouteFilter === 'check-ins') && (
-                    <div className={`${PAGE_COLUMN} mb-4`}>
-                        <CheckInInsightsCard
-                            key={activeRouteFilter === 'check-ins' ? 'check-ins' : 'all'}
-                            checkIns={checkIns}
-                            events={events ?? allEvents}
-                            plan={plan}
-                            mode={activeMode}
-                            nowMs={nowMs ?? nowH * 3600000}
-                            defaultOpen={activeRouteFilter === 'check-ins'}
-                            t={t}
-                        />
-                    </div>
+                    <CheckInInsightsCard
+                        key={activeRouteFilter === 'check-ins' ? 'check-ins' : 'all'}
+                        checkIns={checkIns}
+                        events={events ?? allEvents}
+                        plan={plan}
+                        mode={activeMode}
+                        nowMs={nowMs ?? nowH * 3600000}
+                        defaultOpen={activeRouteFilter === 'check-ins'}
+                        wrapperClassName={`${PAGE_COLUMN} mb-4`}
+                        t={t}
+                    />
                 )}
 
             {historyDays.length > 0 && (

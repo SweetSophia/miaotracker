@@ -416,6 +416,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
     const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding(runtime));
     const [offerPastDoses, setOfferPastDoses] = useState(false);
     const pendingRefillOpenRef = useRef(false);
+    const hasActiveBackOwner = useSyncExternalStore(appBackOwners.subscribe, () => appBackOwners.hasActiveOwner());
     const reminderReview = session.reminderReview;
     const reminder = useSyncExternalStore(reminderReview.subscribe, reminderReview.getSnapshot);
     const reminderTarget = reminder?.target;
@@ -512,6 +513,17 @@ const AppContent = ({ session }: { session: UiSession }) => {
             handleViewChange('home');
         },
     );
+    const refillOpenBlocked = useCallback(
+        () =>
+            isSteppingBack() ||
+            hasLauncherShortcutBlocker() ||
+            (currentView === 'history' && isQuickAddOpen) ||
+            (currentView === 'lab' && isQuickAddLabOpen) ||
+            editFromOverview ||
+            hasActiveBackOwner ||
+            appBackOwners.hasActiveOwner(),
+        [currentView, isQuickAddOpen, isQuickAddLabOpen, editFromOverview, hasActiveBackOwner],
+    );
     const refillReminders = useAndroidRefillReminders(
         mode,
         supplies,
@@ -527,25 +539,36 @@ const AppContent = ({ session }: { session: UiSession }) => {
               }
             : { title: '', body: '', channel: '' },
         () => {
-            if (!hasCurrentRecords()) return;
+            if (!hasCurrentRecords()) return false;
             if (showOnboarding) {
                 pendingRefillOpenRef.current = true;
                 return;
             }
-            refreshCurrentTime();
-            if (
-                isSteppingBack() ||
-                hasLauncherShortcutBlocker() ||
-                (currentView === 'history' && isQuickAddOpen) ||
-                (currentView === 'lab' && isQuickAddLabOpen) ||
-                editFromOverview ||
-                appBackOwners.hasActiveOwner()
-            ) {
-                return;
+            if (refillOpenBlocked()) {
+                // The hook keeps the notification unacknowledged; the effect below replays this tap.
+                pendingRefillOpenRef.current = true;
+                return false;
             }
+            refreshCurrentTime();
             handleViewChange('supplies');
         },
     );
+    useEffect(() => {
+        if (!pendingRefillOpenRef.current || showOnboarding || !hasCurrentRecords()) return;
+        if (refillOpenBlocked()) return;
+        pendingRefillOpenRef.current = false;
+        refreshCurrentTime();
+        handleViewChange('supplies');
+        refillReminders?.presentDeferredOpen();
+    }, [
+        refillOpenBlocked,
+        showOnboarding,
+        hasCurrentRecords,
+        currentTime,
+        refillReminders,
+        refreshCurrentTime,
+        handleViewChange,
+    ]);
     const isWidgetReady = useCallback(
         () => localeReady && !showOnboarding && hasCurrentRecords(),
         [localeReady, showOnboarding, hasCurrentRecords],
@@ -1215,11 +1238,12 @@ const AppContent = ({ session }: { session: UiSession }) => {
                             if (runtime.getState().device[ONBOARDING_KEY] !== 'true') return;
                             setShowOnboarding(false);
                             if (firstRun) setOfferPastDoses(true);
+                            const refillOpen = pendingRefillOpenRef.current;
+                            pendingRefillOpenRef.current = false;
                             if (reminderTarget) {
                                 refreshCurrentTime();
                                 handleViewChange('home');
-                            } else if (pendingRefillOpenRef.current) {
-                                pendingRefillOpenRef.current = false;
+                            } else if (refillOpen) {
                                 refreshCurrentTime();
                                 handleViewChange('supplies');
                             }

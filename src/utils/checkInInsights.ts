@@ -161,11 +161,13 @@ function findTroughTag(nearTrough: readonly DailyCheckIn[], earlier: readonly Da
             count: item.count,
             share: troughShare,
         };
+        // The card calls this the tag noted most often near the next dose, so among the tags
+        // that clear the coverage and lift gates the trough count decides, and lift breaks ties.
         if (
             !best ||
-            lift > best.lift + 1e-9 ||
-            (Math.abs(lift - best.lift) <= 1e-9 &&
-                (stat.count > best.stat.count || (stat.count === best.stat.count && stat.tag < best.stat.tag)))
+            stat.count > best.stat.count ||
+            (stat.count === best.stat.count &&
+                (lift > best.lift + 1e-9 || (Math.abs(lift - best.lift) <= 1e-9 && stat.tag < best.stat.tag)))
         ) {
             best = { stat, lift };
         }
@@ -180,19 +182,39 @@ function computeCycleComparison(
     hormone: LabHormone,
 ): CycleComparisonInsight | null {
     if (!events.length) return null;
-    const nearTrough: DailyCheckIn[] = [];
-    const earlier: DailyCheckIn[] = [];
+    // Keep cycle comparisons within a single route and ester so switching regimens
+    // mid-month never pools trough days of one regimen against mid-cycle days of another.
+    const byRegimen = new Map<string, { nearTrough: DailyCheckIn[]; earlier: DailyCheckIn[]; latestDate: string }>();
 
     for (const entry of entries) {
         const ctx = getLabTroughContextForTime(entry.timeH, hormone, events, plan);
         if (!ctx || ctx.phase === null || ctx.intervalH === null || ctx.intervalH < MIN_MULTI_DAY_CYCLE_H) continue;
-        if (ctx.phase === 'near_trough') nearTrough.push(entry);
-        else earlier.push(entry);
+        const regimenKey = `${ctx.event.route}|${ctx.event.ester}`;
+        let group = byRegimen.get(regimenKey);
+        if (!group) {
+            group = { nearTrough: [], earlier: [], latestDate: entry.date };
+            byRegimen.set(regimenKey, group);
+        }
+        if (entry.date > group.latestDate) group.latestDate = entry.date;
+        if (ctx.phase === 'near_trough') group.nearTrough.push(entry);
+        else group.earlier.push(entry);
     }
 
-    if (nearTrough.length < MIN_CYCLE_BUCKET_CHECK_INS || earlier.length < MIN_CYCLE_BUCKET_CHECK_INS) {
-        return null;
-    }
+    const eligible = [...byRegimen.values()]
+        .filter(
+            group =>
+                group.nearTrough.length >= MIN_CYCLE_BUCKET_CHECK_INS &&
+                group.earlier.length >= MIN_CYCLE_BUCKET_CHECK_INS,
+        )
+        .sort(
+            (a, b) =>
+                b.latestDate.localeCompare(a.latestDate) ||
+                b.nearTrough.length + b.earlier.length - (a.nearTrough.length + a.earlier.length),
+        );
+
+    const chosen = eligible[0];
+    if (!chosen) return null;
+    const { nearTrough, earlier } = chosen;
 
     const rawNearTroughAvg = nearTrough.reduce((sum, item) => sum + item.mood, 0) / nearTrough.length;
     const rawEarlierAvg = earlier.reduce((sum, item) => sum + item.mood, 0) / earlier.length;

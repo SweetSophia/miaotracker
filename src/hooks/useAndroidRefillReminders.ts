@@ -21,7 +21,12 @@ export interface AndroidRefillReminders {
     setEnabled(enabled: boolean): void;
     openSettings(): void;
     retry(): void;
+    /** Acknowledge a tap that a navigation blocker deferred, once Supplies has been presented. */
+    presentDeferredOpen(): void;
 }
+
+/** Return `false` when Supplies could not be presented, so the notification waits for a replay. */
+export type RefillReminderOpenHandler = (target: RefillReminderOpen) => boolean | void;
 
 export function useAndroidRefillReminders(
     mode: HRTMode,
@@ -31,7 +36,7 @@ export function useAndroidRefillReminders(
     leadDays: number,
     nowMs: number,
     text: RefillReminderText,
-    onOpen: (target: RefillReminderOpen) => void,
+    onOpen: RefillReminderOpenHandler,
 ): AndroidRefillReminders | null {
     const [port] = useState(getAndroidRefillReminders);
     const [status, setStatus] = useState<RefillReminderStatus | null>(null);
@@ -40,6 +45,7 @@ export function useAndroidRefillReminders(
     const [settingsError, setSettingsError] = useState(false);
     const [pending, setPending] = useState(false);
     const latestOpen = useRef(onOpen);
+    const deferredOpens = useRef<RefillReminderOpen[]>([]);
     const refreshBridge = useRef<(() => void) | null>(null);
     const submitted = useRef<{ signature: string; attempt: number; resume: number; recovering: boolean } | null>(null);
     const updating = useRef(false);
@@ -78,8 +84,15 @@ export function useAndroidRefillReminders(
                     requested = false;
                     const { target } = await port.takeOpen();
                     if (target && !stopped) {
-                        latestOpen.current(target);
-                        void port.acknowledgeOpen({ token: target.token }).catch(() => undefined);
+                        if (latestOpen.current(target) === false) {
+                            // A navigation blocker kept the current screen. Keep the notification and
+                            // its ledger token until the app presents Supplies.
+                            if (!deferredOpens.current.some(item => item.token === target.token)) {
+                                deferredOpens.current.push(target);
+                            }
+                        } else {
+                            void port.acknowledgeOpen({ token: target.token }).catch(() => undefined);
+                        }
                         requested = true;
                     }
                 }
@@ -194,6 +207,14 @@ export function useAndroidRefillReminders(
         void port.openSettings().catch(() => setSettingsError(true));
     }, [port]);
 
+    const presentDeferredOpen = useCallback(() => {
+        if (!port || deferredOpens.current.length === 0) return;
+        const targets = deferredOpens.current.splice(0);
+        for (const target of targets) {
+            void port.acknowledgeOpen({ token: target.token }).catch(() => undefined);
+        }
+    }, [port]);
+
     const retry = useCallback(() => {
         if (!port) return;
         if (status?.cleanupPending) {
@@ -215,5 +236,6 @@ export function useAndroidRefillReminders(
         setEnabled,
         openSettings,
         retry,
+        presentDeferredOpen,
     };
 }

@@ -15,6 +15,7 @@ interface CheckInInsightsCardProps {
     mode: HRTMode;
     nowMs: number;
     defaultOpen?: boolean;
+    wrapperClassName?: string;
     t: (key: string) => string;
 }
 
@@ -33,6 +34,7 @@ const CheckInInsightsCard: React.FC<CheckInInsightsCardProps> = ({
     mode,
     nowMs,
     defaultOpen = false,
+    wrapperClassName,
     t,
 }) => {
     const [open, setOpen] = useState(defaultOpen);
@@ -72,7 +74,7 @@ const CheckInInsightsCard: React.FC<CheckInInsightsCardProps> = ({
           )
         : null;
 
-    return (
+    const card = (
         <section className="glass-lens px-4 py-1" aria-label={t('checkInInsights.title')}>
             <button
                 type="button"
@@ -238,6 +240,8 @@ const CheckInInsightsCard: React.FC<CheckInInsightsCardProps> = ({
             </div>
         </section>
     );
+
+    return wrapperClassName ? <div className={wrapperClassName}>{card}</div> : card;
 };
 
 export default CheckInInsightsCard;
