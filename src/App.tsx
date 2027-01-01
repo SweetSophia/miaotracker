@@ -61,6 +61,7 @@ import { triggerHaptic } from './platform/haptics';
 import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
 import { useAndroidAppDisguise } from './hooks/useAndroidAppDisguise';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
+import { useAndroidRefillReminders } from './hooks/useAndroidRefillReminders';
 import { useDoseWidgets } from './hooks/useDoseWidgets';
 import { useHormoneWidget } from './hooks/useHormoneWidget';
 import { useLiveShareSync } from './hooks/useLiveShareSync';
@@ -414,6 +415,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
     // --- First run ---
     const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding(runtime));
     const [offerPastDoses, setOfferPastDoses] = useState(false);
+    const pendingRefillOpenRef = useRef(false);
     const reminderReview = session.reminderReview;
     const reminder = useSyncExternalStore(reminderReview.subscribe, reminderReview.getSnapshot);
     const reminderTarget = reminder?.target;
@@ -508,6 +510,40 @@ const AppContent = ({ session }: { session: UiSession }) => {
             )
                 return;
             handleViewChange('home');
+        },
+    );
+    const refillReminders = useAndroidRefillReminders(
+        mode,
+        supplies,
+        events,
+        regimens,
+        supplyLeadDays,
+        currentTime.getTime(),
+        localeReady
+            ? {
+                  title: t('refillReminder.notificationTitle'),
+                  body: t('refillReminder.notificationBody'),
+                  channel: t('refillReminder.channel'),
+              }
+            : { title: '', body: '', channel: '' },
+        () => {
+            if (!hasCurrentRecords()) return;
+            if (showOnboarding) {
+                pendingRefillOpenRef.current = true;
+                return;
+            }
+            refreshCurrentTime();
+            if (
+                isSteppingBack() ||
+                hasLauncherShortcutBlocker() ||
+                (currentView === 'history' && isQuickAddOpen) ||
+                (currentView === 'lab' && isQuickAddLabOpen) ||
+                editFromOverview ||
+                appBackOwners.hasActiveOwner()
+            ) {
+                return;
+            }
+            handleViewChange('supplies');
         },
     );
     const isWidgetReady = useCallback(
@@ -1182,6 +1218,10 @@ const AppContent = ({ session }: { session: UiSession }) => {
                             if (reminderTarget) {
                                 refreshCurrentTime();
                                 handleViewChange('home');
+                            } else if (pendingRefillOpenRef.current) {
+                                pendingRefillOpenRef.current = false;
+                                refreshCurrentTime();
+                                handleViewChange('supplies');
                             }
                         }}
                     />
@@ -1454,6 +1494,9 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onDeleteCheckIn={deleteDailyCheckIn}
                                 onAddCustomCheckInTag={addCustomCheckInTag}
                                 onRemoveCustomCheckInTag={removeCustomCheckInTag}
+                                plan={plan}
+                                mode={mode}
+                                nowMs={currentTime.getTime()}
                             />
                         )}
 
@@ -1750,6 +1793,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                                 onDelete={deleteSupply}
                                 leadDays={supplyLeadDays}
                                 onLeadDaysChange={setSupplyLeadDays}
+                                refillReminders={refillReminders}
                                 events={events}
                                 regimens={regimens}
                                 nowH={nowH}

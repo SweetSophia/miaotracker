@@ -1,13 +1,15 @@
 import { NativeBackScope, useNativeBackOwner } from '../hooks/useNativeBackOwner';
 import React, { useMemo, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { ChevronDown } from '../components/icons';
+import { ChevronDown, ChevronRight } from '../components/icons';
 import { DoseEvent, Ester, Route } from '../../logic';
 import { AddCancelLabel } from '../components/StableLabel';
 import PageHeader, { PAGE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
 import CustomSelect from '../components/CustomSelect';
 import Segmented from '../components/Segmented';
-import { settingsSection } from '../components/SettingsListItem';
+import Switch from '../components/Switch';
+import { settingsSection, rowBleed } from '../components/SettingsListItem';
+import type { AndroidRefillReminders } from '../hooks/useAndroidRefillReminders';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { useDialog } from '../contexts/DialogContext';
@@ -69,6 +71,7 @@ interface SuppliesProps {
     nowH: number;
     leadDays: number;
     onLeadDaysChange: (d: number) => void;
+    refillReminders?: AndroidRefillReminders | null;
 }
 
 /**
@@ -211,10 +214,12 @@ const Supplies: React.FC<SuppliesProps> = ({
     nowH,
     leadDays,
     onLeadDaysChange,
+    refillReminders,
 }) => {
     const { t, lang } = useTranslation();
     const { mode } = useHRTMode();
     const { showDialog } = useDialog();
+    const refillSwitchId = React.useId();
 
     // Whatever is in use now first, then everything else that can be logged.
     const options = useMemo(() => {
@@ -520,6 +525,76 @@ const Supplies: React.FC<SuppliesProps> = ({
                         onChange={v => onLeadDaysChange(Number(v))}
                     />
                 </section>
+
+                {refillReminders && (
+                    <div>
+                        <section className={`glass-lens px-4 py-1 ${settingsSection}`}>
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
+                                <label
+                                    htmlFor={refillSwitchId}
+                                    className="min-w-0 grow basis-[12rem] cursor-pointer [overflow-wrap:anywhere]"
+                                >
+                                    <span className={`block text-sm font-medium ${on}`}>
+                                        {t('refillReminder.title')}
+                                    </span>
+                                    <span id={`${refillSwitchId}-desc`} className={`block text-xs ${muted} mt-0.5`}>
+                                        {t('refillReminder.description')}
+                                    </span>
+                                </label>
+                                <div className="ms-auto flex shrink-0">
+                                    <Switch
+                                        id={refillSwitchId}
+                                        checked={refillReminders.status?.enabled ?? false}
+                                        disabled={!refillReminders.status || refillReminders.pending}
+                                        onChange={refillReminders.setEnabled}
+                                        label={t('refillReminder.title')}
+                                        describedBy={`${refillSwitchId}-desc`}
+                                    />
+                                </div>
+                            </div>
+                            {refillReminders.status?.enabled && !refillReminders.status.notificationsAllowed && (
+                                <button
+                                    type="button"
+                                    onClick={refillReminders.openSettings}
+                                    className={`${rowBleed} w-full min-h-12 py-3.5 flex items-center justify-between gap-3 text-start text-sm font-medium ${on} cursor-pointer`}
+                                >
+                                    <span>{t('refillReminder.notificationsSettings')}</span>
+                                    <ChevronRight size={16} className={`${muted} shrink-0`} />
+                                </button>
+                            )}
+                            {(refillReminders.error || refillReminders.status?.cleanupPending) && (
+                                <button
+                                    type="button"
+                                    onClick={refillReminders.retry}
+                                    disabled={refillReminders.pending}
+                                    className={`${rowBleed} w-full min-h-12 py-3.5 flex items-center justify-between gap-3 text-start text-sm font-medium ${on} cursor-pointer disabled:opacity-40`}
+                                >
+                                    <span>
+                                        {refillReminders.status?.cleanupPending
+                                            ? t('refillReminder.cleanupRetry')
+                                            : t('refillReminder.retry')}
+                                    </span>
+                                    <ChevronRight size={16} className={`${muted} shrink-0`} />
+                                </button>
+                            )}
+                        </section>
+                        {refillReminders.status?.cleanupPending && (
+                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
+                                {t('refillReminder.cleanupPending')}
+                            </p>
+                        )}
+                        {refillReminders.status?.enabled && !refillReminders.status.notificationsAllowed && (
+                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
+                                {t('refillReminder.blocked')}
+                            </p>
+                        )}
+                        {refillReminders.settingsError && (
+                            <p role="status" className={`mt-1.5 text-sm ${muted}`}>
+                                {t('refillReminder.settingsUnavailable')}
+                            </p>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );

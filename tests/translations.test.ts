@@ -6,6 +6,7 @@ import { APP_THEMES } from '../src/constants';
 import { PK_SANDBOX_MODELS } from '../src/domain/pkSandbox';
 import { Route } from '../src/domain/types';
 import { APP_DISGUISE_COPY } from '../src/i18n/appDisguiseCopy';
+import { INSIGHTS_AND_REFILL_COPY } from '../src/i18n/insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
 import { BOOTSTRAP_COPY, BOOTSTRAP_COPY_KEYS } from '../src/i18n/bootstrapCopy';
 import { DOSE_WIDGET_COPY } from '../src/i18n/doseWidgetCopy';
@@ -288,6 +289,7 @@ describe('complete language packs', () => {
             ...CHECK_IN_COPY.de,
             ...SITE_AND_TROUGH_COPY.de,
             ...APP_DISGUISE_COPY.de,
+            ...INSIGHTS_AND_REFILL_COPY.de,
         },
         ru: TRANSLATIONS.ru,
         uk: TRANSLATIONS.uk,
@@ -438,6 +440,22 @@ describe('bootstrap copy parity', () => {
             const pack: Record<string, string> = TRANSLATIONS[locale];
             for (const key of BOOTSTRAP_COPY_KEYS) {
                 expect(BOOTSTRAP_COPY[locale][key], `${locale} ${key}`).toBe(pack[key]);
+            }
+        }
+    });
+});
+
+describe('insights and refill reminder copy', () => {
+    const keys = Object.keys(INSIGHTS_AND_REFILL_COPY.en) as (keyof typeof INSIGHTS_AND_REFILL_COPY.en)[];
+
+    it('ships every insights and refill string across all 10 locales with matching placeholders', () => {
+        expect(Object.keys(INSIGHTS_AND_REFILL_COPY).sort()).toEqual([...locales].sort());
+        for (const locale of locales) {
+            for (const key of keys) {
+                const value = INSIGHTS_AND_REFILL_COPY[locale][key];
+                expect(value?.trim(), `${locale} ${key}`).toBeTruthy();
+                expect(placeholders(value), `${locale} ${key}`).toEqual(placeholders(INSIGHTS_AND_REFILL_COPY.en[key]));
+                expect(TRANSLATIONS[locale][key], `${locale} ${key}`).toBe(value);
             }
         }
     });

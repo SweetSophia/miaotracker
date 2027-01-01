@@ -14,9 +14,9 @@ The maintainer confirmed independent development of the dose, Quick Log and horm
 
 The eight marked Java files in the [update package](./android/app/src/storageQualification/java/org/askarys/hrttracker/updates/) and the [Capacitor update bridge](./src/platform/capacitor/androidUpdates.ts) now use MPL 2.0. They handle release checks, APK downloads, verification and the handoff to Android’s installer. Previously published MIT copies keep their terms. This change excludes the React interface, shared contracts and tests. OkHttp and Okio retain their [Apache 2.0 notices](./android/app/src/offlineBeta/assets/licenses/UPDATE-CLIENT-NOTICE.txt).
 
-## Android dose reminders
+## Android reminders
 
-The seven marked Java files in the [reminder package](./android/app/src/storageQualification/java/org/askarys/hrttracker/reminders/) and the [Capacitor reminder bridge](./src/platform/capacitor/doseReminders.ts) use MPL 2.0. They handle local scheduling, notification delivery, retries and plan cancellations. This includes `ReminderSchedule.java`, which also calculates dates for dose widgets.
+The nine marked Java files in the [reminder package](./android/app/src/storageQualification/java/org/askarys/hrttracker/reminders/) and the Capacitor reminder bridges ([dose reminders](./src/platform/capacitor/doseReminders.ts) and [refill reminders](./src/platform/capacitor/refillReminders.ts)) use MPL 2.0. They handle local scheduling, notification delivery, retries and plan cancellations for dose and supply refill reminders. This includes `ReminderSchedule.java`, which also calculates dates for dose widgets.
 
 Previously published MIT copies keep their terms. The React interface, shared TypeScript scheduling utilities, platform contracts, tests and third-party libraries retain their existing terms.
 

@@ -16,8 +16,20 @@ export function getAndroidDoseReminders() {
     return null;
 }
 
+export function getAndroidRefillReminders() {
+    return null;
+}
+
+export async function onAndroidRefillReminderResume() {
+    return { remove: async () => undefined };
+}
+
 // Match each Android hook’s return value when its feature is unavailable.
 export function useAndroidDoseReminders() {
+    return null;
+}
+
+export function useAndroidRefillReminders() {
     return null;
 }
 

@@ -19,12 +19,21 @@ public final class DoseReminderReceiver extends BroadcastReceiver {
             case DoseReminders.FIRE -> () -> DoseReminders.refresh(app, true);
             case DoseReminders.RECOVER -> () -> DoseReminders.refresh(app, true,
                 intent.getIntExtra(DoseReminders.RECOVERY_ATTEMPT, 1));
-            case Intent.ACTION_TIME_CHANGED -> () -> DoseReminders.clockChanged(app, false);
-            case Intent.ACTION_TIMEZONE_CHANGED -> () -> DoseReminders.clockChanged(app, true);
+            case RefillReminders.FIRE -> () -> RefillReminders.refresh(app, true);
+            case RefillReminders.RECOVER -> () -> RefillReminders.refresh(app, true,
+                intent.getIntExtra(RefillReminders.RECOVERY_ATTEMPT, 1));
+            case Intent.ACTION_TIME_CHANGED -> () -> runBoth(
+                () -> DoseReminders.clockChanged(app, false),
+                () -> RefillReminders.clockChanged(app));
+            case Intent.ACTION_TIMEZONE_CHANGED -> () -> runBoth(
+                () -> DoseReminders.clockChanged(app, true),
+                () -> RefillReminders.clockChanged(app));
             case Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
                 AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
                 NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED,
-                NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED -> () -> DoseReminders.refresh(app, false);
+                NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED -> () -> runBoth(
+                () -> DoseReminders.refresh(app, false),
+                () -> RefillReminders.refresh(app, false));
             default -> null;
         };
         if (work == null) return;
@@ -38,5 +47,20 @@ public final class DoseReminderReceiver extends BroadcastReceiver {
                 pending.finish();
             }
         });
+    }
+
+    private static void runBoth(Runnable first, Runnable second) {
+        RuntimeException failure = null;
+        try {
+            first.run();
+        } catch (RuntimeException error) {
+            failure = error;
+        }
+        try {
+            second.run();
+        } catch (RuntimeException error) {
+            if (failure == null) failure = error;
+        }
+        if (failure != null) throw failure;
     }
 }
