@@ -539,7 +539,12 @@ const AppContent = ({ session }: { session: UiSession }) => {
               }
             : { title: '', body: '', channel: '' },
         () => {
-            if (!hasCurrentRecords()) return false;
+            if (!hasCurrentRecords()) {
+                // Records may briefly reload during a live refresh or scope switch. Keep the tap
+                // pending so the effect below replays it once the record scope is ready.
+                pendingRefillOpenRef.current = true;
+                return false;
+            }
             if (showOnboarding) {
                 pendingRefillOpenRef.current = true;
                 return;
@@ -1246,6 +1251,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                             } else if (refillOpen) {
                                 refreshCurrentTime();
                                 handleViewChange('supplies');
+                                refillReminders?.presentDeferredOpen();
                             }
                         }}
                     />

@@ -346,7 +346,9 @@ test('Supplies toggles offline Android refill reminders with opaque keys and han
     const refillSwitch = page.getByRole('switch', { name: 'Refill reminders' });
     await expect(refillSwitch).toBeVisible();
     await expect(refillSwitch).toHaveAttribute('aria-checked', 'false');
-    // Off by default: nothing reaches Android until the user opts in.
+    // Off by default: nothing reaches Android even after a resume refresh until the user opts in.
+    await page.evaluate(() => window.__refillHarness?.resume());
+    await page.waitForTimeout(100);
     expect(await page.evaluate(() => window.__refillHarness?.syncs.length)).toBe(0);
 
     await refillSwitch.click();
