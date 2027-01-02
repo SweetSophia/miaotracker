@@ -23,7 +23,11 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.FragmentActivity;
+import java.util.HashMap;
+import java.util.Map;
 import org.askarys.hrttracker.disguise.AppDisguise;
 import org.askarys.hrttracker.spike.R;
 
@@ -48,6 +52,7 @@ public final class AppLockController {
     private FrameLayout overlayView;
     private boolean lockOverlayVisible;
     private boolean promptDismissedThisResume;
+    private final Map<View, Integer> hiddenAccessibility = new HashMap<>();
 
     public AppLockController(FragmentActivity activity, Runnable onRevealSplash) {
         this.activity = activity;
@@ -62,6 +67,9 @@ public final class AppLockController {
     }
 
     public void onCreate() {
+        // A newly created Activity cannot receive callbacks from a destroyed Activity's prompt,
+        // so clear any stale authenticating flag before resuming or showing the Unlock button.
+        AppLock.setAuthenticating(false);
         applySecureFlag();
         if (AppLock.shouldLockOnCreate(activity)) {
             showOverlay();
@@ -76,8 +84,9 @@ public final class AppLockController {
             hideOverlay();
             return;
         }
-        if (!AppLock.canAuthenticate(activity)) {
-            // Device screen lock was removed in Android settings; avoid trapping the user.
+        AppLock.Availability availability = AppLock.availability(activity);
+        if (availability == AppLock.Availability.NO_CREDENTIAL) {
+            // The device screen lock was removed in Android settings; avoid trapping the user.
             AppLock.markUnlocked();
             hideOverlay();
             return;
@@ -85,7 +94,8 @@ public final class AppLockController {
         if (AppLock.shouldLockNow(activity, SystemClock.elapsedRealtime())) {
             AppLock.markLocked();
             showOverlay();
-            if (!AppLock.isAuthenticating() && !promptDismissedThisResume) {
+            // A busy or unknown biometric service keeps the lock; the Unlock button still tries.
+            if (availability == AppLock.Availability.READY && !AppLock.isAuthenticating() && !promptDismissedThisResume) {
                 promptUnlock();
             }
         } else {
@@ -101,7 +111,7 @@ public final class AppLockController {
         if (AppLock.isEnabled(activity)
             && AppLock.getTimeoutSeconds(activity) == AppLock.TIMEOUT_IMMEDIATE
             && !AppLock.isAuthenticating()
-            && AppLock.canAuthenticate(activity)) {
+            && AppLock.availability(activity) != AppLock.Availability.NO_CREDENTIAL) {
             showOverlay();
         }
     }
@@ -109,7 +119,8 @@ public final class AppLockController {
     public void applySecureFlag() {
         Window window = activity.getWindow();
         if (window == null) return;
-        boolean secure = AppLock.shouldApplySecureFlag(AppLock.isHideInRecents(activity), lockOverlayVisible);
+        boolean secure = AppLock.shouldApplySecureFlag(
+            AppLock.isHideInRecents(activity), lockOverlayVisible, AppLock.isEnabled(activity));
         if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
@@ -120,9 +131,9 @@ public final class AppLockController {
     }
 
     /** Prompts device authentication before enabling App Lock so a broken prompt cannot lock the user out. */
-    public void authenticateForEnable(Runnable onSuccess, Runnable onCancel) {
+    public void authenticateForEnable(Runnable onSuccess, Runnable onCancel, Runnable onError) {
         if (!AppLock.canAuthenticate(activity) || AppLock.isAuthenticating()) {
-            onCancel.run();
+            onError.run();
             return;
         }
         AppLock.setAuthenticating(true);
@@ -141,7 +152,8 @@ public final class AppLockController {
 
                     @Override public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
                         AppLock.setAuthenticating(false);
-                        onCancel.run();
+                        if (AppLock.isUserCancelError(errorCode)) onCancel.run();
+                        else onError.run();
                     }
                 }
             );
@@ -153,17 +165,19 @@ public final class AppLockController {
             prompt.authenticate(info);
         } catch (RuntimeException unavailable) {
             AppLock.setAuthenticating(false);
-            onCancel.run();
+            onError.run();
         }
     }
 
     private void promptUnlock() {
         if (activity.isFinishing() || activity.isDestroyed() || AppLock.isAuthenticating()) return;
-        if (!AppLock.canAuthenticate(activity)) {
+        if (AppLock.availability(activity) == AppLock.Availability.NO_CREDENTIAL) {
             AppLock.markUnlocked();
             hideOverlay();
             return;
         }
+        // READY or UNAVAILABLE both attempt the prompt: the device credential may still work when
+        // the biometric service cannot answer, and a failed prompt keeps the overlay in place.
         AppLock.setAuthenticating(true);
         try {
             BiometricPrompt prompt = new BiometricPrompt(
@@ -225,6 +239,14 @@ public final class AppLockController {
             overlayView.bringToFront();
         }
         overlayView.setVisibility(View.VISIBLE);
+        // Take focus away from the WebView so a hardware keyboard or a lingering IME cannot edit the
+        // form behind the overlay, and hide any open keyboard.
+        overlayView.setFocusableInTouchMode(true);
+        overlayView.requestFocus();
+        Window window = activity.getWindow();
+        if (window != null) {
+            new WindowInsetsControllerCompat(window, window.getDecorView()).hide(WindowInsetsCompat.Type.ime());
+        }
         setBackgroundChildrenAccessible(content, false);
         lockOverlayVisible = true;
         lockBackCallback.setEnabled(true);
@@ -234,6 +256,7 @@ public final class AppLockController {
     private void hideOverlay() {
         ViewGroup content = activity.findViewById(android.R.id.content);
         if (overlayView != null) {
+            overlayView.clearFocus();
             overlayView.setVisibility(View.GONE);
         }
         if (content != null) {
@@ -245,13 +268,18 @@ public final class AppLockController {
     }
 
     private void setBackgroundChildrenAccessible(ViewGroup content, boolean accessible) {
-        int mode = accessible
-            ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-            : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS;
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
-            if (child != overlayView) child.setImportantForAccessibility(mode);
+            if (child == overlayView) continue;
+            if (accessible) {
+                Integer previous = hiddenAccessibility.get(child);
+                child.setImportantForAccessibility(previous != null ? previous : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            } else {
+                hiddenAccessibility.put(child, child.getImportantForAccessibility());
+                child.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            }
         }
+        if (accessible) hiddenAccessibility.clear();
     }
 
     private boolean isDarkTheme() {

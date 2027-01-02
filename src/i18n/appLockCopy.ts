@@ -11,6 +11,7 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 min',
         'appLock.recents_title': 'Hide in Recents',
         'appLock.recents_desc': 'Blank the app preview in Android Recents and block screenshots',
+        'appLock.recents_desc_locked': 'Always on while App lock is enabled so Android Recents previews stay blank',
         'appLock.unavailable': 'Set a screen lock (PIN, pattern, password, or biometrics) in Android settings first.',
         'appLock.status_enabled': 'App lock is on.',
         'appLock.status_disabled': 'App lock is off.',
@@ -29,6 +30,7 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 分钟',
         'appLock.recents_title': '在最近任务中隐藏',
         'appLock.recents_desc': '在 Android 最近任务预览中隐藏界面并阻止截屏',
+        'appLock.recents_desc_locked': '开启应用锁时会始终启用，避免 Android 最近任务泄露预览',
         'appLock.unavailable': '请先在 Android 设置中配置锁屏方式（PIN、图案、密码或生物识别）。',
         'appLock.status_enabled': '已开启应用锁。',
         'appLock.status_disabled': '已关闭应用锁。',
@@ -47,7 +49,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 分鐘',
         'appLock.recents_title': '在最近使用的應用程式中隱藏',
         'appLock.recents_desc': '在 Android 最近任務預覽中隱藏畫面並禁止截圖',
-        'appLock.unavailable': '請先在 Android 設定中設定螢幕鎖定（PIN、圖形、密碼或生物辨識）。',
+        'appLock.recents_desc_locked': '開啟應用程式鎖時會始終啟用，避免 Android 最近任務洩露預覽',
+        'appLock.unavailable': '請先在 Android 設定中設定螢幕鎖定（PIN、圖案、密碼或生物辨識）。',
         'appLock.status_enabled': '已開啟應用程式鎖。',
         'appLock.status_disabled': '已關閉應用程式鎖。',
         'appLock.status_cancelled': '已取消驗證，應用程式鎖維持關閉。',
@@ -65,10 +68,11 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 分鐘',
         'appLock.recents_title': '喺最近任務度隱藏',
         'appLock.recents_desc': '喺 Android 最近任務預覽度遮住畫面，同時禁止截圖',
+        'appLock.recents_desc_locked': '開咗應用程式鎖嗰陣會一直啟用，避免 Android 最近任務露底',
         'appLock.unavailable': '請先喺 Android 設定度設好鎖屏方式（PIN、圖案、密碼或者生物識別）。',
         'appLock.status_enabled': '已經開啟應用程式鎖。',
         'appLock.status_disabled': '已經閂咗應用程式鎖。',
-        'appLock.status_cancelled': '已取消驗證，應用程式鎖保持關閉。',
+        'appLock.status_cancelled': '已經取消驗證，應用程式鎖維持閂住。',
         'appLock.status_read_error': '讀取唔到 Android 嘅應用程式鎖設定。',
         'appLock.status_error': '更新唔到應用程式鎖設定。',
         'appLock.retry': '重試',
@@ -83,6 +87,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 Min.',
         'appLock.recents_title': 'In der App-Übersicht ausblenden',
         'appLock.recents_desc': 'Vorschau in der Android-App-Übersicht verbergen und Screenshots blockieren',
+        'appLock.recents_desc_locked':
+            'Bei aktiver App-Sperre immer aktiv, damit die Android-App-Übersicht leer bleibt',
         'appLock.unavailable':
             'Richte zuerst eine Displaysperre (PIN, Muster, Passwort oder Biometrie) in den Android-Einstellungen ein.',
         'appLock.status_enabled': 'App-Sperre ist eingeschaltet.',
@@ -102,6 +108,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5分',
         'appLock.recents_title': 'アプリ履歴で非表示にする',
         'appLock.recents_desc': 'Android の最近使ったアプリ一覧で画面を隠し、スクリーンショットを防止します',
+        'appLock.recents_desc_locked':
+            'アプリロックがオンの間は、Android のアプリ履歴プレビューを隠すため常にオンになります',
         'appLock.unavailable':
             '先に Android の設定で画面ロック（PIN、パターン、パスワード、または生体認証）を設定してください。',
         'appLock.status_enabled': 'アプリロックがオンになりました。',
@@ -121,6 +129,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5분',
         'appLock.recents_title': '최근 앱 화면에서 숨기기',
         'appLock.recents_desc': 'Android 최근 앱 미리보기에서 화면을 가리고 스크린샷을 차단합니다',
+        'appLock.recents_desc_locked':
+            '앱 잠금이 켜져 있는 동안 Android 최근 앱 미리보기를 가리기 위해 항상 켜져 있습니다',
         'appLock.unavailable': '먼저 Android 설정에서 화면 잠금(PIN, 패턴, 비밀번호 또는 생체 인증)을 설정해 주세요.',
         'appLock.status_enabled': '앱 잠금이 켜졌습니다.',
         'appLock.status_disabled': '앱 잠금이 꺼졌습니다.',
@@ -139,6 +149,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 dk',
         'appLock.recents_title': 'Son uygulamalarda gizle',
         'appLock.recents_desc': 'Android Son Uygulamalar önizlemesini boşalt ve ekran görüntülerini engelle',
+        'appLock.recents_desc_locked':
+            'Uygulama kilidi açıkken Android Son Uygulamalar önizlemesini boş tutmak için her zaman açıktır',
         'appLock.unavailable':
             'Önce Android ayarlarından bir ekran kilidi (PIN, desen, parola veya biyometri) ayarlayın.',
         'appLock.status_enabled': 'Uygulama kilidi açıldı.',
@@ -158,6 +170,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 мин',
         'appLock.recents_title': 'Скрывать в недавних',
         'appLock.recents_desc': 'Скрывать превью в списке недавних приложений Android и запрещать скриншоты',
+        'appLock.recents_desc_locked':
+            'Всегда включено при активной блокировке, чтобы скрывать превью в недавних приложениях Android',
         'appLock.unavailable':
             'Сначала настройте блокировку экрана (PIN, графический ключ, пароль или биометрию) в настройках Android.',
         'appLock.status_enabled': 'Блокировка приложения включена.',
@@ -177,6 +191,8 @@ export const APP_LOCK_COPY = {
         'appLock.timeout_5m': '5 хв',
         'appLock.recents_title': 'Приховувати в недавніх',
         'appLock.recents_desc': 'Приховувати прев’ю у списку недавніх застосунків Android і забороняти скриншоти',
+        'appLock.recents_desc_locked':
+            'Завжди увімкнено, поки активне блокування, щоб приховувати прев’ю в недавніх застосунках Android',
         'appLock.unavailable':
             'Спочатку налаштуйте блокування екрана (PIN, графічний ключ, пароль або біометрію) в налаштуваннях Android.',
         'appLock.status_enabled': 'Блокування застосунку увімкнено.',

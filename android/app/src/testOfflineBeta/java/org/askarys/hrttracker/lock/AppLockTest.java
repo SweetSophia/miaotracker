@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import org.junit.Test;
 
 public class AppLockTest {
@@ -52,9 +54,53 @@ public class AppLockTest {
     }
 
     @Test public void secureFlagActivatesWhenHideInRecentsOrOverlayIsVisible() {
-        assertFalse(AppLock.shouldApplySecureFlag(false, false));
-        assertTrue(AppLock.shouldApplySecureFlag(true, false));
-        assertTrue(AppLock.shouldApplySecureFlag(false, true));
-        assertTrue(AppLock.shouldApplySecureFlag(true, true));
+        assertFalse(AppLock.shouldApplySecureFlag(false, false, false));
+        assertTrue(AppLock.shouldApplySecureFlag(true, false, false));
+        assertTrue(AppLock.shouldApplySecureFlag(false, true, false));
+        assertTrue(AppLock.shouldApplySecureFlag(false, false, true));
+        assertTrue(AppLock.shouldApplySecureFlag(true, true, true));
+    }
+
+    @Test public void onlyAMissingCredentialIsDefinitiveAndEverythingElseKeepsTheLock() {
+        assertEquals(AppLock.Availability.READY, AppLock.classify(BiometricManager.BIOMETRIC_SUCCESS));
+        assertEquals(
+            AppLock.Availability.NO_CREDENTIAL,
+            AppLock.classify(BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED));
+
+        // A busy, unknown or unsupported biometric service must never read as "no screen lock".
+        assertEquals(
+            AppLock.Availability.UNAVAILABLE,
+            AppLock.classify(BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE));
+        assertEquals(
+            AppLock.Availability.UNAVAILABLE,
+            AppLock.classify(BiometricManager.BIOMETRIC_STATUS_UNKNOWN));
+        assertEquals(
+            AppLock.Availability.UNAVAILABLE,
+            AppLock.classify(BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE));
+        assertEquals(
+            AppLock.Availability.UNAVAILABLE,
+            AppLock.classify(BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED));
+    }
+
+    @Test public void coldStartLocksOnTransientAvailabilityFailuresButNotWithoutACredential() {
+        assertTrue(AppLock.shouldLockOnCreate(true, AppLock.Availability.READY, false));
+        assertTrue(AppLock.shouldLockOnCreate(true, AppLock.Availability.UNAVAILABLE, false));
+        // The device screen lock was removed; do not trap the user on a cold start.
+        assertFalse(AppLock.shouldLockOnCreate(true, AppLock.Availability.NO_CREDENTIAL, false));
+        // Enabling in this session already authenticated; a recreated activity stays unlocked.
+        assertFalse(AppLock.shouldLockOnCreate(true, AppLock.Availability.UNAVAILABLE, true));
+        assertFalse(AppLock.shouldLockOnCreate(false, AppLock.Availability.UNAVAILABLE, false));
+    }
+
+    @Test public void distinguishesUserCancellationFromPromptErrors() {
+        assertTrue(AppLock.isUserCancelError(BiometricPrompt.ERROR_USER_CANCELED));
+        assertTrue(AppLock.isUserCancelError(BiometricPrompt.ERROR_NEGATIVE_BUTTON));
+        assertTrue(AppLock.isUserCancelError(BiometricPrompt.ERROR_CANCELED));
+
+        assertFalse(AppLock.isUserCancelError(BiometricPrompt.ERROR_HW_UNAVAILABLE));
+        assertFalse(AppLock.isUserCancelError(BiometricPrompt.ERROR_LOCKOUT));
+        assertFalse(AppLock.isUserCancelError(BiometricPrompt.ERROR_LOCKOUT_PERMANENT));
+        assertFalse(AppLock.isUserCancelError(BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL));
+        assertFalse(AppLock.isUserCancelError(BiometricPrompt.ERROR_UNABLE_TO_PROCESS));
     }
 }

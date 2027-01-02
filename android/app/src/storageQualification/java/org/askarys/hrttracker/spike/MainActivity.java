@@ -32,7 +32,7 @@ public class MainActivity extends BridgeActivity {
     private AppLockController appLockController;
 
     @Override public void onCreate(Bundle state) {
-        if (AppLock.isHideInRecents(this) || AppLock.shouldLockOnCreate(this)) {
+        if (AppLock.isHideInRecents(this) || AppLock.isEnabled(this)) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
         SplashScreen splash = SplashScreen.installSplashScreen(this);

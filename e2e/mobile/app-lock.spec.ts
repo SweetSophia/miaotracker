@@ -107,6 +107,14 @@ async function installLockBridge(
                             if (method === 'setEnabled') {
                                 const next = Boolean(input.enabled);
                                 setEnabledCalls.push(next);
+                                // Mirror the native plugin: enabling needs a device credential, and an
+                                // already-enabled lock resolves without a prompt (so it cannot cancel).
+                                if (next && !available) {
+                                    throw Object.assign(new Error('No device screen lock is configured.'), {
+                                        code: 'LOCK_UNAVAILABLE',
+                                    });
+                                }
+                                if (next && enabled) return state();
                                 if (next && cancelNextEnable) {
                                     cancelNextEnable = false;
                                     return state(true);
@@ -153,6 +161,21 @@ test('Privacy and lock section stays hidden when HrtAppLock is unavailable or un
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /General/ }).click();
 
+    // Anchor on a row that only exists once the General panel has rendered, so the absence
+    // checks below cannot pass against a page that has not drawn yet.
+    await expect(page.getByRole('button', { name: /^Language\b/ })).toBeVisible();
+    await expect(page.getByText('Privacy and lock')).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'App lock' })).toHaveCount(0);
+});
+
+test('Privacy and lock section hides itself when Android reports LOCK_UNSUPPORTED', async ({ page, context }) => {
+    await installLockBridge(context, { includeLock: true, unsupportedRead: true });
+    await seedStorage(context, baseStorage());
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /General/ }).click();
+
+    await expect(page.getByRole('button', { name: /^Language\b/ })).toBeVisible();
     await expect(page.getByText('Privacy and lock')).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'App lock' })).toHaveCount(0);
 });
@@ -174,19 +197,35 @@ test('Settings toggles App lock, lock timeout, and Hide in Recents with verifica
     await expect(recentsSwitch).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByText('Lock after')).toHaveCount(0);
 
+    // Hide in Recents toggles independently while App lock is off.
+    await recentsSwitch.click();
+    await expect(recentsSwitch).toHaveAttribute('aria-checked', 'true');
+    await recentsSwitch.click();
+    await expect(recentsSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect
+        .poll(() => page.evaluate(() => window.__lockHarness?.setHideInRecentsCalls ?? []))
+        .toEqual([true, false]);
+
     // Cancelled biometric prompt leaves App lock off and reports cancellation.
     await page.evaluate(() => window.__lockHarness?.cancelNextEnable());
     await lockSwitch.click();
-    await expect(lockSwitch).toHaveAttribute('aria-checked', 'false');
     await expect(
         page.getByRole('status').filter({ hasText: 'Verification was cancelled. App lock stayed off.' }),
     ).toBeVisible();
+    // Post-conditions once the cancelled mutation has settled: the call was made and nothing changed.
+    await expect.poll(() => page.evaluate(() => window.__lockHarness?.setEnabledCalls ?? [])).toEqual([true]);
+    await expect(lockSwitch).toHaveAttribute('aria-checked', 'false');
 
-    // Confirmed enable turns App lock on and reveals the timeout segmented control.
+    // Confirmed enable turns App lock on, reveals the timeout control, and locks Hide in Recents on.
     await lockSwitch.click();
     await expect(lockSwitch).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByRole('status').filter({ hasText: 'App lock is on.' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Immediately', exact: true })).toBeVisible();
+    await expect(recentsSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(recentsSwitch).toBeDisabled();
+    await expect(
+        page.getByText('Always on while App lock is enabled so Android Recents previews stay blank').first(),
+    ).toBeVisible();
 
     await page.getByRole('tab', { name: '1 min', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__lockHarness?.setTimeoutCalls ?? [])).toEqual([60]);
@@ -194,17 +233,19 @@ test('Settings toggles App lock, lock timeout, and Hide in Recents with verifica
     await page.getByRole('tab', { name: '5 min', exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.__lockHarness?.setTimeoutCalls ?? [])).toEqual([60, 300]);
 
-    // Hide in Recents toggles independently.
-    await recentsSwitch.click();
-    await expect(recentsSwitch).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => page.evaluate(() => window.__lockHarness?.setHideInRecentsCalls ?? [])).toEqual([true]);
-
-    // Turning App lock off hides the timeout row again while keeping Hide in Recents intact.
+    // Turning App lock off hides the timeout row again and restores independent Hide in Recents control.
     await lockSwitch.click();
     await expect(lockSwitch).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByRole('status').filter({ hasText: 'App lock is off.' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Immediately', exact: true })).toHaveCount(0);
+    await expect(recentsSwitch).toBeEnabled();
+    await expect(recentsSwitch).toHaveAttribute('aria-checked', 'false');
+
+    await recentsSwitch.click();
     await expect(recentsSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect
+        .poll(() => page.evaluate(() => window.__lockHarness?.setHideInRecentsCalls ?? []))
+        .toEqual([true, false, true]);
 });
 
 test('App lock stays disabled with guidance when no device screen lock is set, while Hide in Recents still works', async ({

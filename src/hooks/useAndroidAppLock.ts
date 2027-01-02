@@ -24,13 +24,25 @@ const isUnsupportedError = (error: unknown): boolean =>
 
 const normalizeTimeout = (raw: unknown): AppLockTimeoutSeconds => (raw === 60 || raw === 300 ? raw : 0);
 
-const normalizeState = (raw: AppLockState): AppLockState => ({
-    available: Boolean(raw?.available),
-    enabled: Boolean(raw?.enabled),
-    timeoutSeconds: normalizeTimeout(raw?.timeoutSeconds),
-    hideInRecents: Boolean(raw?.hideInRecents),
-    ...(raw?.cancelled ? { cancelled: true } : {}),
-});
+const normalizeState = (raw: AppLockState): AppLockState => {
+    // A malformed or missing native payload must surface as a read error with Retry. Coercing it
+    // to `available: false` would tell a user who has a screen lock to set one up.
+    if (
+        !raw ||
+        typeof raw.available !== 'boolean' ||
+        typeof raw.enabled !== 'boolean' ||
+        typeof raw.hideInRecents !== 'boolean'
+    ) {
+        throw new Error('Malformed app lock state');
+    }
+    return {
+        available: raw.available,
+        enabled: raw.enabled,
+        timeoutSeconds: normalizeTimeout(raw.timeoutSeconds),
+        hideInRecents: raw.hideInRecents,
+        ...(raw.cancelled ? { cancelled: true } : {}),
+    };
+};
 
 export function useAndroidAppLock(): AndroidAppLock | null {
     const [port] = useState(getAndroidAppLock);

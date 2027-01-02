@@ -77,7 +77,7 @@ public final class HrtAppLockPlugin extends Plugin {
         onBundledPage(call, () -> {
             if (!requested) {
                 if (!AppLock.setEnabled(getContext(), false)) {
-                    reject(call);
+                    rejectWrite(call);
                     return;
                 }
                 AppLockController lock = controller();
@@ -102,9 +102,12 @@ public final class HrtAppLockPlugin extends Plugin {
             lock.authenticateForEnable(
                 () -> {
                     enablePromptActive = false;
-                    if (destroyed) return;
-                    if (!AppLock.setEnabled(getContext(), true)) {
+                    if (destroyed) {
                         reject(call);
+                        return;
+                    }
+                    if (!AppLock.setEnabled(getContext(), true)) {
+                        rejectWrite(call);
                         return;
                     }
                     lock.applySecureFlag();
@@ -112,8 +115,15 @@ public final class HrtAppLockPlugin extends Plugin {
                 },
                 () -> {
                     enablePromptActive = false;
-                    if (destroyed) return;
+                    if (destroyed) {
+                        reject(call);
+                        return;
+                    }
                     call.resolve(stateJson(true));
+                },
+                () -> {
+                    enablePromptActive = false;
+                    reject(call);
                 }
             );
         });
@@ -127,7 +137,7 @@ public final class HrtAppLockPlugin extends Plugin {
         }
         onBundledPage(call, () -> {
             if (!AppLock.setTimeoutSeconds(getContext(), requested)) {
-                reject(call);
+                rejectWrite(call);
                 return;
             }
             call.resolve(stateJson(false));
@@ -142,7 +152,7 @@ public final class HrtAppLockPlugin extends Plugin {
         }
         onBundledPage(call, () -> {
             if (!AppLock.setHideInRecents(getContext(), requested)) {
-                reject(call);
+                rejectWrite(call);
                 return;
             }
             AppLockController lock = controller();
@@ -175,6 +185,11 @@ public final class HrtAppLockPlugin extends Plugin {
 
     private static void reject(PluginCall call) {
         call.reject("App lock unavailable.", "LOCK_UNAVAILABLE");
+    }
+
+    /** A preference write that failed is a settings problem, not an unsupported device. */
+    private static void rejectWrite(PluginCall call) {
+        call.reject("App lock settings could not be saved.", "LOCK_WRITE_FAILED");
     }
 
     @Override protected Bundle saveInstanceState() { return null; }

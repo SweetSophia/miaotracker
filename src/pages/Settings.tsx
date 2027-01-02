@@ -218,16 +218,20 @@ const AppLockSection = ({ lock, t }: { lock: AndroidAppLock; t: SettingsProps['t
     const lockId = React.useId();
     const recentsId = React.useId();
     const { state, pending, feedback } = lock;
+    // The persistent fact that this device cannot lock outranks any stale toggle feedback, and
+    // the status line stays empty whenever the alert line is speaking.
     const statusText =
-        feedback === 'enabled'
-            ? t('appLock.status_enabled')
-            : feedback === 'disabled'
-              ? t('appLock.status_disabled')
-              : feedback === 'cancelled'
-                ? t('appLock.status_cancelled')
-                : state && !state.available
-                  ? t('appLock.unavailable')
-                  : '';
+        feedback === 'readError' || feedback === 'writeError'
+            ? ''
+            : state && !state.available
+              ? t('appLock.unavailable')
+              : feedback === 'enabled'
+                ? t('appLock.status_enabled')
+                : feedback === 'disabled'
+                  ? t('appLock.status_disabled')
+                  : feedback === 'cancelled'
+                    ? t('appLock.status_cancelled')
+                    : '';
     const errorText =
         feedback === 'readError'
             ? t('appLock.status_read_error')
@@ -276,24 +280,27 @@ const AppLockSection = ({ lock, t }: { lock: AndroidAppLock; t: SettingsProps['t
                             options={timeoutOptions}
                             value={String(state.timeoutSeconds)}
                             onChange={v => lock.setTimeoutSeconds(Number(v) as AppLockTimeoutSeconds)}
+                            aria-label={t('appLock.timeout_label')}
                         />
                     </div>
                 )}
                 <div className={`${rowBase} flex-wrap gap-y-2 cursor-default`}>
                     <label
                         htmlFor={recentsId}
-                        className="min-w-0 grow basis-[12rem] cursor-pointer [overflow-wrap:anywhere]"
+                        className={`min-w-0 grow basis-[12rem] [overflow-wrap:anywhere] ${
+                            state?.enabled ? 'cursor-default' : 'cursor-pointer'
+                        }`}
                     >
                         <span className={`block ${rowLabel}`}>{t('appLock.recents_title')}</span>
                         <span id={`${recentsId}-desc`} className={`block text-xs ${muted} mt-0.5`}>
-                            {t('appLock.recents_desc')}
+                            {t(state?.enabled ? 'appLock.recents_desc_locked' : 'appLock.recents_desc')}
                         </span>
                     </label>
                     <div className="ms-auto flex shrink-0">
                         <Switch
                             id={recentsId}
-                            checked={state?.hideInRecents === true}
-                            disabled={state === null || pending}
+                            checked={state?.hideInRecents === true || state?.enabled === true}
+                            disabled={state === null || pending || state.enabled}
                             onChange={lock.setHideInRecents}
                             label={t('appLock.recents_title')}
                             describedBy={`${recentsId}-desc`}
