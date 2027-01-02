@@ -958,7 +958,12 @@ export interface SupplyStatus {
     runOutH: number | null;
 }
 
-export function supplyStatus(s: Supply, events: DoseEvent[], regimens: Regimen[], nowH: number): SupplyStatus {
+export function supplyStatus(
+    s: Supply,
+    events: readonly DoseEvent[],
+    regimens: readonly Regimen[],
+    nowH: number,
+): SupplyStatus {
     const fromH = s.startedAt / 3600000;
     const matches = (e: { route: Route; ester: Ester }) => e.route === s.route && e.ester === s.ester;
     const perDose = (e: { doseMG: number }) => (s.route === Route.patchApply ? 1 : e.doseMG);

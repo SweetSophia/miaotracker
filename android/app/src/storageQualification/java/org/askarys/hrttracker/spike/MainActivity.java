@@ -12,6 +12,7 @@ import org.askarys.hrttracker.files.HrtNativeDocumentsPlugin;
 import org.askarys.hrttracker.haptics.HrtHapticsPlugin;
 import org.askarys.hrttracker.language.HrtAppLanguagePlugin;
 import org.askarys.hrttracker.reminders.HrtDoseRemindersPlugin;
+import org.askarys.hrttracker.reminders.HrtRefillRemindersPlugin;
 import org.askarys.hrttracker.shortcuts.HrtLauncherShortcutPlugin;
 import org.askarys.hrttracker.storage.HrtNativeStoragePlugin;
 import org.askarys.hrttracker.updates.HrtReleaseUpdatesPlugin;
@@ -37,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(HrtHapticsPlugin.class);
         registerPlugin(HrtLauncherShortcutPlugin.class);
         registerPlugin(HrtDoseRemindersPlugin.class);
+        registerPlugin(HrtRefillRemindersPlugin.class);
         registerPlugin(HrtDoseWidgetsPlugin.class);
         // Update checks exist only in the released application id, never in qualification builds.
         if ("org.askarys.hrttracker".equals(getPackageName())) registerPlugin(HrtReleaseUpdatesPlugin.class);

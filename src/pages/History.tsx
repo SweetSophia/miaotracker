@@ -5,7 +5,11 @@ import { AddCancelLabel } from '../components/StableLabel';
 import PageHeader, { PAGE_COLUMN, loggingHeaderAction, loggingHeaderActionAccent } from '../components/PageHeader';
 import { Trash, Select, Repeat, ChevronDown, Icon } from '../components/icons';
 import { DailyCheckInEditor } from '../components/DailyCheckInEditor';
+import CheckInInsightsCard from '../components/CheckInInsightsCard';
 import { MOOD_META, civilDateToLocalNoon, type AddCustomTagResult, type DailyCheckIn } from '../utils/checkIns';
+import type { PlanItem } from '../utils/plan';
+import type { HRTMode } from '../domain/types';
+import { useHRTMode } from '../contexts/HRTModeContext';
 import Tick from '../components/Tick';
 import Switch from '../components/Switch';
 import Doodle from '../components/Doodle';
@@ -154,6 +158,9 @@ interface HistoryProps {
     onDeleteCheckIn?: (idOrDate: string) => Promise<boolean>;
     onAddCustomCheckInTag?: (label: string) => Promise<AddCustomTagResult>;
     onRemoveCustomCheckInTag?: (label: string) => Promise<boolean>;
+    plan?: readonly PlanItem[];
+    mode?: HRTMode;
+    nowMs?: number;
 }
 
 const History: React.FC<HistoryProps> = ({
@@ -181,9 +188,14 @@ const History: React.FC<HistoryProps> = ({
     onDeleteCheckIn,
     onAddCustomCheckInTag,
     onRemoveCustomCheckInTag,
+    plan = [],
+    mode,
+    nowMs,
 }) => {
     const { showDialog } = useDialog();
     const { lang } = useTranslation();
+    const { mode: hrtMode } = useHRTMode();
+    const activeMode = mode ?? hrtMode;
     const locale = LOCALE_MAP[lang] ?? 'en-US';
     const isMounted = useMounted();
     const quickAddId = React.useId();
@@ -1008,6 +1020,22 @@ const History: React.FC<HistoryProps> = ({
                     ))}
                 </div>
             )}
+
+            {!selectMode &&
+                checkIns.length > 0 &&
+                (activeRouteFilter === 'all' || activeRouteFilter === 'check-ins') && (
+                    <CheckInInsightsCard
+                        key={activeRouteFilter === 'check-ins' ? 'check-ins' : 'all'}
+                        checkIns={checkIns}
+                        events={events ?? allEvents}
+                        plan={plan}
+                        mode={activeMode}
+                        nowMs={nowMs ?? nowH * 3600000}
+                        defaultOpen={activeRouteFilter === 'check-ins'}
+                        wrapperClassName={`${PAGE_COLUMN} mb-4`}
+                        t={t}
+                    />
+                )}
 
             {historyDays.length > 0 && (
                 <div ref={pastRowsRef} className={PAGE_COLUMN}>
