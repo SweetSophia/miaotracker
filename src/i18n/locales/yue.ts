@@ -1,4 +1,5 @@
 import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
+import { APP_LOCK_COPY } from '../appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
@@ -21,6 +22,7 @@ export const YUE = {
     ...CHECK_IN_COPY.yue,
     ...SITE_AND_TROUGH_COPY.yue,
     ...APP_DISGUISE_COPY.yue,
+    ...APP_LOCK_COPY.yue,
     ...INSIGHTS_AND_REFILL_COPY.yue,
     'export.pdf.title': 'HRT 記錄報告',
     'export.pdf.generated_on': '報告日期：',

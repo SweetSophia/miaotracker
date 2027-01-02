@@ -6,6 +6,7 @@ import { APP_THEMES } from '../src/constants';
 import { PK_SANDBOX_MODELS } from '../src/domain/pkSandbox';
 import { Route } from '../src/domain/types';
 import { APP_DISGUISE_COPY } from '../src/i18n/appDisguiseCopy';
+import { APP_LOCK_COPY } from '../src/i18n/appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../src/i18n/insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../src/i18n/appearanceCopy';
 import { BOOTSTRAP_COPY, BOOTSTRAP_COPY_KEYS } from '../src/i18n/bootstrapCopy';
@@ -289,6 +290,7 @@ describe('complete language packs', () => {
             ...CHECK_IN_COPY.de,
             ...SITE_AND_TROUGH_COPY.de,
             ...APP_DISGUISE_COPY.de,
+            ...APP_LOCK_COPY.de,
             ...INSIGHTS_AND_REFILL_COPY.de,
         },
         ru: TRANSLATIONS.ru,
@@ -440,6 +442,22 @@ describe('bootstrap copy parity', () => {
             const pack: Record<string, string> = TRANSLATIONS[locale];
             for (const key of BOOTSTRAP_COPY_KEYS) {
                 expect(BOOTSTRAP_COPY[locale][key], `${locale} ${key}`).toBe(pack[key]);
+            }
+        }
+    });
+});
+
+describe('app lock copy', () => {
+    const keys = Object.keys(APP_LOCK_COPY.en) as (keyof typeof APP_LOCK_COPY.en)[];
+
+    it('ships every app lock string across all 10 locales with matching placeholders', () => {
+        expect(Object.keys(APP_LOCK_COPY).sort()).toEqual([...locales].sort());
+        for (const locale of locales) {
+            for (const key of keys) {
+                const value = APP_LOCK_COPY[locale][key];
+                expect(value?.trim(), `${locale} ${key}`).toBeTruthy();
+                expect(placeholders(value), `${locale} ${key}`).toEqual(placeholders(APP_LOCK_COPY.en[key]));
+                expect(TRANSLATIONS[locale][key], `${locale} ${key}`).toBe(value);
             }
         }
     });

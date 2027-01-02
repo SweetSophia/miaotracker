@@ -1,4 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name_discreet">Нотатки</string>
+    <string name="app_lock_prompt_subtitle">Розблокуйте, щоб продовжити</string>
+    <string name="app_lock_enable_subtitle">Підтвердіть блокування екрана, щоб увімкнути блокування застосунку</string>
+    <string name="app_lock_unlock_button">Розблокувати</string>
 </resources>

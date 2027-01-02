@@ -1,4 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name_discreet">Günlük Notlar</string>
+    <string name="app_lock_prompt_subtitle">Devam etmek için kilidi açın</string>
+    <string name="app_lock_enable_subtitle">Uygulama kilidini açmak için ekran kilidinizi doğrulayın</string>
+    <string name="app_lock_unlock_button">Kilidi aç</string>
 </resources>

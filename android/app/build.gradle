@@ -185,12 +185,14 @@ dependencies {
     if (project.hasProperty('storageQualification')) {
         storageQualificationImplementation okHttp
         storageQualificationImplementation project(':native-storage')
+        storageQualificationImplementation "androidx.biometric:biometric:$androidxBiometricVersion"
         storageQualificationImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
     }
     if (isOfflineBeta) {
         offlineBetaImplementation okHttp
         offlineBetaImplementation project(':capacitor-app')
         offlineBetaImplementation project(':native-storage')
+        offlineBetaImplementation "androidx.biometric:biometric:$androidxBiometricVersion"
         offlineBetaImplementation "androidx.webkit:webkit:$androidxWebkitVersion"
     } else {
         implementation project(':capacitor-cordova-android-plugins')

@@ -1,5 +1,6 @@
 import type { Lang } from './languages';
 import { APP_DISGUISE_COPY } from './appDisguiseCopy';
+import { APP_LOCK_COPY } from './appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from './insightsAndRefillCopy';
 import { APPEARANCE_COPY } from './appearanceCopy';
 import { CHECK_IN_COPY } from './checkInCopy';
@@ -20,6 +21,7 @@ const SHARED_PACKS: readonly Record<Lang, Record<string, string>>[] = [
     CHECK_IN_COPY,
     SITE_AND_TROUGH_COPY,
     APP_DISGUISE_COPY,
+    APP_LOCK_COPY,
     INSIGHTS_AND_REFILL_COPY,
 ];
 

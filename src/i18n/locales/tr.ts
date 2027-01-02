@@ -1,4 +1,5 @@
 import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
+import { APP_LOCK_COPY } from '../appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
@@ -23,6 +24,7 @@ export const TR = {
     ...CHECK_IN_COPY.tr,
     ...SITE_AND_TROUGH_COPY.tr,
     ...APP_DISGUISE_COPY.tr,
+    ...APP_LOCK_COPY.tr,
     ...INSIGHTS_AND_REFILL_COPY.tr,
     'storage.startup_title': 'Yerel kayıtlar açılamadı',
     'storage.startup_retry': 'Yeniden yükle',

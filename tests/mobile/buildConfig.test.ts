@@ -40,6 +40,7 @@ describe('web/mobile build boundary', () => {
         expect(web.resolve?.alias).toEqual({
             './androidLanguage': stub,
             './hooks/useAndroidAppDisguise': stub,
+            './hooks/useAndroidAppLock': stub,
             './hooks/useAndroidDoseReminders': stub,
             './hooks/useAndroidRefillReminders': stub,
             './hooks/useAndroidUpdates': stub,
@@ -47,6 +48,7 @@ describe('web/mobile build boundary', () => {
             './hooks/useHormoneWidget': stub,
             '../platform/capacitor/androidLanguage': stub,
             '../platform/capacitor/appDisguise': stub,
+            '../platform/capacitor/appLock': stub,
             '../platform/capacitor/doseReminders': stub,
             '../platform/capacitor/refillReminders': stub,
             '../platform/back': stub,

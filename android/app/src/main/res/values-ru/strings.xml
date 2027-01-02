@@ -1,4 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name_discreet">Заметки</string>
+    <string name="app_lock_prompt_subtitle">Разблокируйте, чтобы продолжить</string>
+    <string name="app_lock_enable_subtitle">Подтвердите блокировку экрана, чтобы включить блокировку приложения</string>
+    <string name="app_lock_unlock_button">Разблокировать</string>
 </resources>
