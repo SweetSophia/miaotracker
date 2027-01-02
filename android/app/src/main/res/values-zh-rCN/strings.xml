@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name_miao">喵值</string>
     <string name="app_name_discreet">日常笔记</string>
+    <string name="app_lock_prompt_subtitle">验证身份以继续</string>
+    <string name="app_lock_enable_subtitle">确认设备锁屏验证以开启应用锁</string>
+    <string name="app_lock_unlock_button">解锁</string>
 </resources>

@@ -1,4 +1,5 @@
 import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
+import { APP_LOCK_COPY } from '../appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
@@ -1678,6 +1679,7 @@ export const EN = {
     ...CHECK_IN_COPY.en,
     ...SITE_AND_TROUGH_COPY.en,
     ...APP_DISGUISE_COPY.en,
+    ...APP_LOCK_COPY.en,
     ...INSIGHTS_AND_REFILL_COPY.en,
     'app.title': 'MiaoTracker',
 } as const;

@@ -12,6 +12,18 @@ export function useAndroidAppDisguise() {
     return null;
 }
 
+export function getAndroidAppLock() {
+    return null;
+}
+
+export async function onAndroidAppLockResume() {
+    return { remove: async () => undefined };
+}
+
+export function useAndroidAppLock() {
+    return null;
+}
+
 export function getAndroidDoseReminders() {
     return null;
 }

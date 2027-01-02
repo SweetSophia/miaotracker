@@ -40,6 +40,10 @@ MPL 2.0 covers the marked Java file in the [haptics package](./android/app/src/s
 
 MPL 2.0 covers the two marked Java files in the [disguise package](./android/app/src/storageQualification/java/org/askarys/hrttracker/disguise/), the [Capacitor disguise adapter](./src/platform/capacitor/appDisguise.ts), and the [disguise hook](./src/hooks/useAndroidAppDisguise.ts). They switch between the default and neutral launcher aliases, keep Recents branding aligned, and suppress the dynamic launcher shortcut while disguised. The React settings interface, alias resources and icons, shared contracts, web stubs and tests retain their existing terms.
 
+## Android app lock and Recents privacy
+
+MPL 2.0 covers the three marked Java files in the [lock package](./android/app/src/storageQualification/java/org/askarys/hrttracker/lock/), the [Capacitor lock adapter](./src/platform/capacitor/appLock.ts), and the [lock hook](./src/hooks/useAndroidAppLock.ts). They provide optional on-device biometric/device-credential app locking with a native lock overlay and `FLAG_SECURE` Recents privacy protection. AndroidX Biometric retains its Apache 2.0 license. The React settings interface, vector icons, shared contracts, web stubs and tests retain their existing terms.
+
 ## Android TypeScript integrations
 
 The [reviewed source list](./src/data/coveredFiles.ts) also covers the marked TypeScript files that start the native runtime, synchronize Android language settings, handle Back, app disguise, haptics and launcher actions, and connect reminders, updates and widgets to the app. This includes the Android dose widget publisher, session and time checks.

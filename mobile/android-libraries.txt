@@ -9,6 +9,7 @@ androidx.appcompat:appcompat-resources:1.7.1
 androidx.appcompat:appcompat:1.7.1
 androidx.arch.core:core-common:2.2.0
 androidx.arch.core:core-runtime:2.2.0
+androidx.biometric:biometric:1.1.0
 androidx.collection:collection-jvm:1.4.2
 androidx.collection:collection:1.4.2
 androidx.concurrent:concurrent-futures:1.1.0

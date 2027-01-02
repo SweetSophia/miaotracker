@@ -1,4 +1,5 @@
 import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
+import { APP_LOCK_COPY } from '../appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
@@ -19,6 +20,7 @@ export const KO = {
     ...CHECK_IN_COPY.ko,
     ...SITE_AND_TROUGH_COPY.ko,
     ...APP_DISGUISE_COPY.ko,
+    ...APP_LOCK_COPY.ko,
     ...INSIGHTS_AND_REFILL_COPY.ko,
     'storage.startup_title': '기기에 저장된 기록을 열 수 없습니다',
     'storage.startup_retry': '새로고침',

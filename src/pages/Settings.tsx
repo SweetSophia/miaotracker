@@ -4,11 +4,12 @@ import { readHelpPlatform } from '../content/help/platform';
 import { getBuildTarget, getCapabilities } from '../platform/runtime';
 import { MOBILE_PROJECT_REPOSITORY, WEB_PROJECT_REPOSITORY } from '../data/projectRepositories';
 import React, { useCallback, useState } from 'react';
-import { Bookmark, ChevronRight, Sliders, Database, Info } from '../components/icons';
+import { Bookmark, ChevronRight, Sliders, Database, Info, Icon } from '../components/icons';
 import { AppTheme } from '../constants';
 import { DoseEvent, PKCustomParams } from '../../logic';
 import { useHRTMode } from '../contexts/HRTModeContext';
 import { usePixelCats, CatStyle } from '../contexts/PixelCatContext';
+import Segmented from '../components/Segmented';
 import Switch from '../components/Switch';
 import { settingsSection, rowBleed } from '../components/SettingsListItem';
 import PageHeader, { PAGE_COLUMN } from '../components/PageHeader';
@@ -17,12 +18,15 @@ import { fill } from '../utils/regimenText';
 import { voteStatusAt } from '../../communityVote';
 import type { AndroidUpdates } from '../hooks/useAndroidUpdates';
 import type { AndroidAppDisguise } from '../hooks/useAndroidAppDisguise';
+import type { AndroidAppLock } from '../hooks/useAndroidAppLock';
+import type { AppLockTimeoutSeconds } from '../platform/contracts/appLock';
 import type { AndroidDoseReminders } from '../hooks/useAndroidDoseReminders';
 import { useMobileCategoryNavigation } from '../hooks/useMobileCategoryNavigation';
 
 interface SettingsProps {
     androidUpdates?: AndroidUpdates;
     appDisguise?: AndroidAppDisguise | null;
+    appLock?: AndroidAppLock | null;
     doseReminders?: AndroidDoseReminders | null;
     t: (key: string) => string;
     languageLabel: string;
@@ -205,6 +209,108 @@ const AndroidUpdateSection = ({ updates, t }: { updates: AndroidUpdates; t: Sett
                     t(settingsError)}
                 {download?.surface === 'about' &&
                     fill(t(`androidUpdate.${download.status}`), { version: download.version })}
+            </p>
+        </div>
+    );
+};
+
+const AppLockSection = ({ lock, t }: { lock: AndroidAppLock; t: SettingsProps['t'] }) => {
+    const lockId = React.useId();
+    const recentsId = React.useId();
+    const { state, pending, feedback } = lock;
+    const statusText =
+        feedback === 'enabled'
+            ? t('appLock.status_enabled')
+            : feedback === 'disabled'
+              ? t('appLock.status_disabled')
+              : feedback === 'cancelled'
+                ? t('appLock.status_cancelled')
+                : state && !state.available
+                  ? t('appLock.unavailable')
+                  : '';
+    const errorText =
+        feedback === 'readError'
+            ? t('appLock.status_read_error')
+            : feedback === 'writeError'
+              ? t('appLock.status_error')
+              : null;
+    const timeoutOptions = [
+        { id: '0', label: t('appLock.timeout_immediate') },
+        { id: '60', label: t('appLock.timeout_1m') },
+        { id: '300', label: t('appLock.timeout_5m') },
+    ];
+    return (
+        <div>
+            <SectionHeading title={t('settings.section.privacy')} />
+            <div className={section}>
+                <div className={`${rowBase} flex-wrap gap-y-2 cursor-default`}>
+                    <div className="flex min-w-0 grow basis-[12rem] items-center gap-3.5">
+                        <span
+                            aria-hidden="true"
+                            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-subtle)] text-[var(--accent-ink)] ring-1 ring-[var(--glass-border-strong)]"
+                        >
+                            <Icon name="lock-keyhole" size={20} />
+                        </span>
+                        <label htmlFor={lockId} className="min-w-0 grow cursor-pointer [overflow-wrap:anywhere]">
+                            <span className={`block ${rowLabel}`}>{t('appLock.title')}</span>
+                            <span id={`${lockId}-desc`} className={`block text-xs ${muted} mt-0.5`}>
+                                {t('appLock.desc')}
+                            </span>
+                        </label>
+                    </div>
+                    <div className="ms-auto flex shrink-0">
+                        <Switch
+                            id={lockId}
+                            checked={state?.enabled === true}
+                            disabled={state === null || pending || (!state.enabled && !state.available)}
+                            onChange={lock.setEnabled}
+                            label={t('appLock.title')}
+                            describedBy={`${lockId}-desc`}
+                        />
+                    </div>
+                </div>
+                {state?.enabled && (
+                    <div className={`${rowBase} flex-wrap justify-between gap-y-2 cursor-default`}>
+                        <span className={rowLabel}>{t('appLock.timeout_label')}</span>
+                        <Segmented
+                            options={timeoutOptions}
+                            value={String(state.timeoutSeconds)}
+                            onChange={v => lock.setTimeoutSeconds(Number(v) as AppLockTimeoutSeconds)}
+                        />
+                    </div>
+                )}
+                <div className={`${rowBase} flex-wrap gap-y-2 cursor-default`}>
+                    <label
+                        htmlFor={recentsId}
+                        className="min-w-0 grow basis-[12rem] cursor-pointer [overflow-wrap:anywhere]"
+                    >
+                        <span className={`block ${rowLabel}`}>{t('appLock.recents_title')}</span>
+                        <span id={`${recentsId}-desc`} className={`block text-xs ${muted} mt-0.5`}>
+                            {t('appLock.recents_desc')}
+                        </span>
+                    </label>
+                    <div className="ms-auto flex shrink-0">
+                        <Switch
+                            id={recentsId}
+                            checked={state?.hideInRecents === true}
+                            disabled={state === null || pending}
+                            onChange={lock.setHideInRecents}
+                            label={t('appLock.recents_title')}
+                            describedBy={`${recentsId}-desc`}
+                        />
+                    </div>
+                </div>
+                {feedback === 'readError' && (
+                    <NavRow label={t('appLock.retry')} onClick={lock.retry} disabled={pending} />
+                )}
+            </div>
+            {errorText && (
+                <p role="alert" className="mt-1 text-sm text-[var(--danger)]">
+                    {errorText}
+                </p>
+            )}
+            <p role="status" aria-live="polite" className={`mt-1 text-sm ${muted} empty:mt-0`}>
+                {statusText}
             </p>
         </div>
     );
@@ -396,6 +502,7 @@ let _savedCat: SettingsCat = 'general';
 const Settings: React.FC<SettingsProps> = ({
     androidUpdates,
     appDisguise,
+    appLock,
     doseReminders,
     t,
     languageLabel,
@@ -575,6 +682,7 @@ const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {doseReminders && <DoseReminderSection reminders={doseReminders} t={t} />}
+            {appLock && <AppLockSection lock={appLock} t={t} />}
             {appDisguise && <AppDisguiseSection disguise={appDisguise} t={t} />}
 
             {/* How the app looks and speaks. */}

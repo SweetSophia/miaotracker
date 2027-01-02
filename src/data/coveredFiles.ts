@@ -18,6 +18,7 @@ const nativeRoot = 'android/app/src/storageQualification/java/org/askarys/hrttra
 const disguiseSourceRoot = `${nativeRoot}disguise/`;
 const documentSourceRoot = `${nativeRoot}files/`;
 const hapticsSourceRoot = `${nativeRoot}haptics/`;
+const lockSourceRoot = `${nativeRoot}lock/`;
 const reminderSourceRoot = `${nativeRoot}reminders/`;
 const storageBridgeRoot = `${nativeRoot}storage/`;
 const storageLibraryRoot = 'android/native-storage/src/main/java/org/askarys/hrttracker/storage/';
@@ -32,6 +33,7 @@ export const coveredFiles = [
     'src/components/MobileLicenses.tsx',
     'src/data/coveredFiles.ts',
     'src/hooks/useAndroidAppDisguise.ts',
+    'src/hooks/useAndroidAppLock.ts',
     'src/hooks/useAndroidDoseReminders.ts',
     'src/hooks/useAndroidRefillReminders.ts',
     'src/hooks/useAndroidUpdates.ts',
@@ -41,6 +43,7 @@ export const coveredFiles = [
     'src/platform/capacitor/androidLanguage.ts',
     'src/platform/capacitor/androidUpdates.ts',
     'src/platform/capacitor/appDisguise.ts',
+    'src/platform/capacitor/appLock.ts',
     'src/platform/capacitor/bridge.ts',
     'src/platform/capacitor/doseReminders.ts',
     'src/platform/capacitor/doseWidgets.ts',
@@ -63,6 +66,9 @@ export const coveredFiles = [
     `${documentSourceRoot}DocumentIo.java`,
     `${documentSourceRoot}HrtNativeDocumentsPlugin.java`,
     `${hapticsSourceRoot}HrtHapticsPlugin.java`,
+    `${lockSourceRoot}AppLock.java`,
+    `${lockSourceRoot}AppLockController.java`,
+    `${lockSourceRoot}HrtAppLockPlugin.java`,
     `${reminderSourceRoot}DoseReminderReceiver.java`,
     `${reminderSourceRoot}DoseReminders.java`,
     `${reminderSourceRoot}HrtDoseRemindersPlugin.java`,

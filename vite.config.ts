@@ -40,6 +40,7 @@ export const createAppConfig =
                           alias: {
                               './androidLanguage': webAndroidFeatures,
                               './hooks/useAndroidAppDisguise': webAndroidFeatures,
+                              './hooks/useAndroidAppLock': webAndroidFeatures,
                               './hooks/useAndroidDoseReminders': webAndroidFeatures,
                               './hooks/useAndroidRefillReminders': webAndroidFeatures,
                               './hooks/useAndroidUpdates': webAndroidFeatures,
@@ -47,6 +48,7 @@ export const createAppConfig =
                               './hooks/useHormoneWidget': webAndroidFeatures,
                               '../platform/capacitor/androidLanguage': webAndroidFeatures,
                               '../platform/capacitor/appDisguise': webAndroidFeatures,
+                              '../platform/capacitor/appLock': webAndroidFeatures,
                               '../platform/capacitor/doseReminders': webAndroidFeatures,
                               '../platform/capacitor/refillReminders': webAndroidFeatures,
                               '../platform/back': webAndroidFeatures,

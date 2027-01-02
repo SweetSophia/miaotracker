@@ -4,6 +4,7 @@
  */
 import type { Lang } from './languages';
 import { APP_DISGUISE_COPY } from './appDisguiseCopy';
+import { APP_LOCK_COPY } from './appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from './insightsAndRefillCopy';
 import { APPEARANCE_COPY } from './appearanceCopy';
 import { HELP_COPY } from './helpCopy';
@@ -43,6 +44,7 @@ export const TRANSLATIONS = {
         ...CHECK_IN_COPY.zh,
         ...SITE_AND_TROUGH_COPY.zh,
         ...APP_DISGUISE_COPY.zh,
+        ...APP_LOCK_COPY.zh,
         ...INSIGHTS_AND_REFILL_COPY.zh,
     },
     'zh-TW': {
@@ -56,6 +58,7 @@ export const TRANSLATIONS = {
         ...CHECK_IN_COPY['zh-TW'],
         ...SITE_AND_TROUGH_COPY['zh-TW'],
         ...APP_DISGUISE_COPY['zh-TW'],
+        ...APP_LOCK_COPY['zh-TW'],
         ...INSIGHTS_AND_REFILL_COPY['zh-TW'],
     },
     yue: YUE,
@@ -71,6 +74,7 @@ export const TRANSLATIONS = {
         ...CHECK_IN_COPY.de,
         ...SITE_AND_TROUGH_COPY.de,
         ...APP_DISGUISE_COPY.de,
+        ...APP_LOCK_COPY.de,
         ...INSIGHTS_AND_REFILL_COPY.de,
     },
     ja: JA,
@@ -87,6 +91,7 @@ export const TRANSLATIONS = {
         ...CHECK_IN_COPY.ru,
         ...SITE_AND_TROUGH_COPY.ru,
         ...APP_DISGUISE_COPY.ru,
+        ...APP_LOCK_COPY.ru,
         ...INSIGHTS_AND_REFILL_COPY.ru,
     },
     uk: {
@@ -100,6 +105,7 @@ export const TRANSLATIONS = {
         ...CHECK_IN_COPY.uk,
         ...SITE_AND_TROUGH_COPY.uk,
         ...APP_DISGUISE_COPY.uk,
+        ...APP_LOCK_COPY.uk,
         ...INSIGHTS_AND_REFILL_COPY.uk,
     },
 } as const satisfies Record<Lang, Record<string, string>>;

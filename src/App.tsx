@@ -60,6 +60,7 @@ import { hasLauncherShortcutBlocker, useLauncherShortcut } from './hooks/useLaun
 import { triggerHaptic } from './platform/haptics';
 import { BOOTSTRAP_COPY } from './i18n/bootstrapCopy';
 import { useAndroidAppDisguise } from './hooks/useAndroidAppDisguise';
+import { useAndroidAppLock } from './hooks/useAndroidAppLock';
 import { useAndroidDoseReminders } from './hooks/useAndroidDoseReminders';
 import { useAndroidRefillReminders } from './hooks/useAndroidRefillReminders';
 import { useDoseWidgets } from './hooks/useDoseWidgets';
@@ -458,6 +459,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
         setDoseSheet(source);
     };
     const androidAppDisguise = useAndroidAppDisguise();
+    const androidAppLock = useAndroidAppLock();
     useLauncherShortcut(
         showOnboarding || !localeReady || androidAppDisguise?.disguised === true ? null : t('btn.add'),
         action => {
@@ -1575,6 +1577,7 @@ const AppContent = ({ session }: { session: UiSession }) => {
                             <Settings
                                 androidUpdates={androidUpdates}
                                 appDisguise={androidAppDisguise}
+                                appLock={androidAppLock}
                                 doseReminders={doseReminders}
                                 t={t}
                                 languageLabel={languageOptions.find(option => option.value === choice)?.label ?? lang}

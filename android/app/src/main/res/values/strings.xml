@@ -4,6 +4,9 @@
     <string name="title_activity_main">@string/app_name</string>
     <string name="app_name_miao">MiaoTracker</string>
     <string name="app_name_discreet">Daily Notes</string>
+    <string name="app_lock_prompt_subtitle">Unlock to continue</string>
+    <string name="app_lock_enable_subtitle">Confirm your screen lock to turn on app lock</string>
+    <string name="app_lock_unlock_button">Unlock</string>
     <string name="package_name">org.askarys.hrttracker.spike</string>
     <string name="custom_url_scheme">org.askarys.hrttracker.spike</string>
 </resources>

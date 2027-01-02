@@ -1,4 +1,5 @@
 import { APP_DISGUISE_COPY } from '../appDisguiseCopy';
+import { APP_LOCK_COPY } from '../appLockCopy';
 import { INSIGHTS_AND_REFILL_COPY } from '../insightsAndRefillCopy';
 import { APPEARANCE_COPY } from '../appearanceCopy';
 import { HELP_COPY } from '../helpCopy';
@@ -19,6 +20,7 @@ export const JA = {
     ...CHECK_IN_COPY.ja,
     ...SITE_AND_TROUGH_COPY.ja,
     ...APP_DISGUISE_COPY.ja,
+    ...APP_LOCK_COPY.ja,
     ...INSIGHTS_AND_REFILL_COPY.ja,
     'storage.startup_title': '端末内の記録を開けませんでした',
     'storage.startup_retry': '再読み込み',
